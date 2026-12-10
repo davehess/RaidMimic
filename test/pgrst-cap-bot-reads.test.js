@@ -363,14 +363,18 @@ describe('Extended Target keeps the debuffs that landed earlier in the 30-minute
 // ── 6. the other raid_roster readers ────────────────────────────────────────────────────────────────
 describe('the raid split sees every uploader', () => {
   it('a second raid whose rows sit past the first 1,000 is found', async () => {
+    // ONE stamp for every row, as the raid-roster ingest writes one nowIso per upload. groupRaids keeps only
+    // the rows carrying an uploader's newest captured_at; a stamp per row let a millisecond tick while raid
+    // B was built drop LeaderB, and raid B with it (failed once in CI, 2026-11-14).
+    const at = ago(10_000);
     const rows = [];
     for (let u = 1; u <= 20; u++) {
       for (let n = 1; n <= 50; n++) {
-        rows.push({ guild_id: GUILD, uploaded_by_discord_id: 'a' + pad(u), name: n === 1 ? 'LeaderA' : 'RaidA' + pad(n), rank: n === 1 ? 'Raid Leader' : null, captured_at: ago(10_000) });
+        rows.push({ guild_id: GUILD, uploaded_by_discord_id: 'a' + pad(u), name: n === 1 ? 'LeaderA' : 'RaidA' + pad(n), rank: n === 1 ? 'Raid Leader' : null, captured_at: at });
       }
     }
     for (let n = 1; n <= 12; n++) {   // a second raid, one uploader, its rows after the 1,000th
-      rows.push({ guild_id: GUILD, uploaded_by_discord_id: 'zz', name: n === 1 ? 'LeaderB' : 'RaidB' + pad(n), rank: n === 1 ? 'Raid Leader' : null, captured_at: ago(10_000) });
+      rows.push({ guild_id: GUILD, uploaded_by_discord_id: 'zz', name: n === 1 ? 'LeaderB' : 'RaidB' + pad(n), rank: n === 1 ? 'Raid Leader' : null, captured_at: at });
     }
     expect(rows.length).toBeGreaterThan(PGRST_MAX_ROWS);
     const sb = makeCapFake({ tables: { raid_roster: rows } });
