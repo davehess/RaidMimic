@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.4": ["Privacy fix: chat channels with a dash in their name, and your own messages to any chat channel, are now kept off a feedback log attachment like every other chat channel."],
   "4.1.3": ["My parses: each fight links to its page on wolfpack.quest, and a new button reports a problem with that parse.", "A report sent from a fight attaches that fight's own log, not the last few minutes, plus a short web-versus-this-PC summary with no names."],
   "4.1.2": ["Map: spread rings. Pick a boss and a radius, or take the guild's, and a ring shows around every raider, red when someone stands inside it.", "Command Center: a Spread out card lists who is too close for the boss's targeted AE, with your own name first."],
   "4.1.1": ["With Zeal's melee option on, your fight reports now note which hand swung and how fast, to check swing timing against the log."],
@@ -335,7 +336,10 @@ const DEFAULT_DROP_PATTERNS = [
   // Officer / sensitive channels (these are the privacy-critical ones)
   /\bWolfpackofficer\b/i,             // catch any line referencing the officer channel
   /\btells\s+Wolfpackofficer:/i,      // outgoing officer
-  /\btells\s+\w+:\d+,\s*['"]/i,       // ALL custom channel tells (Lfg:3, Ports:4, General:2, etc.)
+  // ALL custom channel tells (Lfg:3, Ports:4, General:2, etc.), from others ("tells") and from you ("You tell"),
+  // whatever the channel name holds: a hyphen ("Bcqc-heals:6") or your own outgoing line slipped past the old
+  // `tells\s+\w+:` (2026-12-11).
+  /\btells?\s+[^\s,:'"]+:\d+,\s*['"]/i,
   /\bsay to your officer,/i,          // /officer (built-in)
 
   // Tells (incoming + outgoing) — includes merchant NPC chat which is verbose noise
