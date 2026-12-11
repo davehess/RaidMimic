@@ -3220,6 +3220,15 @@ function _threatDeleteCutoff({ archivedThrough, graphThrough, retentionCutoff })
   return new Date(Math.min(archivedThrough.getTime(), graphThrough.getTime(), retentionCutoff.getTime()));
 }
 
+// Days the Tower archive watermark trails the retention cutoff, or 0. Tower's nightly merge moves it
+// (scripts/refresh-local-archive.sh step 6, DECISIONS §695); hand-set copies went stale twice and kept
+// 48 days under a 30-day rule. More than a few days behind means that step stopped: the midnight job
+// warns once a night so the daily error watch sees it.
+function _threatArchiveLagDays(archivedThrough, retentionCutoff) {
+  if (!archivedThrough || !retentionCutoff) return 0;
+  return Math.max(0, Math.floor((retentionCutoff.getTime() - archivedThrough.getTime()) / 86400000));
+}
+
 // Delete threat snapshots older than `cutoffIso` in small bounded batches via the
 // prune_threat_snapshots RPC (migration 20261015041000), pausing between calls so a
 // small Supabase instance is never hammered. Stops when a call removes 0 rows
@@ -3494,8 +3503,14 @@ function scheduleMidnightSummary(readyClient) {
           }
         }
         if (supabase.isEnabled() && keep > 0) {
-          const cutoffDate = _threatDeleteCutoff({ archivedThrough, graphThrough,
-            retentionCutoff: new Date(Date.now() - keep * 24 * 60 * 60 * 1000) });
+          const retentionCutoff = new Date(Date.now() - keep * 24 * 60 * 60 * 1000);
+          const cutoffDate = _threatDeleteCutoff({ archivedThrough, graphThrough, retentionCutoff });
+          const archiveLag = _threatArchiveLagDays(archivedThrough, retentionCutoff);
+          if (archiveLag > 3) {
+            console.warn(`[midnight] threat archive watermark is ${archiveLag} days behind retention `
+              + `(through ${archivedThrough.toISOString()}): Tower's nightly merge has stopped moving it `
+              + '(scripts/refresh-local-archive.sh step 6). Rows past retention are being kept.');
+          }
           if (!cutoffDate) {
             const why = !archivedThrough ? 'no on-prem archive watermark (bot_kv archive_watermark_threat_snapshots)'
                                          : 'no threat-graph watermark';

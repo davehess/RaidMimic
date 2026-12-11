@@ -29,6 +29,9 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.39': [
+    'Old fight data now clears on schedule again: the nightly cleanup had been holding six weeks of it. Nothing you can see changes.',
+  ],
   '4.1.38': [
     'When you raid with another group, Mimic now records that raid apart from ours and keeps it for a week. It no longer mixes into the Wolf Pack replay, and a raid led by one of our members always counts as ours.',
   ],
