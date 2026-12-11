@@ -61,6 +61,13 @@
 //   RAID_TRACK_MIN_PLACED        a frame with fewer placed raiders is not recorded (default 6)
 //   RAID_TRACK_RETENTION_DAYS    nightly sweep in index.js: unset/0 keeps every raid (the default);
 //                                a number deletes only minutes the Tower archive already holds
+//   RAID_TRACK_OTHER_RETENTION_DAYS   index.js midnight chain: days another group's raid is kept in
+//                                raid_track_minutes_other (default 7; 0 keeps it). DECISIONS §692
+//
+// WHOSE RAID (DECISIONS §692)
+// noteRows takes the uploader's raid kind ('ours' | 'other', index.js decides from the uploader's roster; anything
+// else counts as ours). A minute is written as up to two rows: our raiders to raid_track_minutes, the other
+// group's to raid_track_minutes_other. A raider goes by the raid of the uploader that reported them.
 
 'use strict';
 
@@ -137,11 +144,12 @@ function _raidOfUpload(rows) {
  * Remember the positions in one roster upload. `rows` are the objects _handleAgentRaidRoster builds
  * (name, class, group_num, level, hp_pct, loc_x, loc_y, loc_z, heading). Returns how many were kept.
  */
-function noteRows(rows, src, nowMs = _clock()) {
+function noteRows(rows, src, nowMs = _clock(), raidKind = null) {
   let kept = 0;
   try {
     if (!Array.isArray(rows)) return 0;
     const s = src == null ? '' : String(src);
+    const kind = raidKind === 'other' ? 'other' : 'ours';
     const raid = _raidOfUpload(rows);
     for (const r of rows) {
       if (!r || !Number.isFinite(r.loc_x) || !Number.isFinite(r.loc_y)) continue;
@@ -171,6 +179,7 @@ function noteRows(rows, src, nowMs = _clock()) {
         atMs: nowMs,
         src: s,
         raid,
+        kind,
       });
       kept++;
     }
@@ -248,6 +257,7 @@ function liveSnapshot(nowMs = _clock()) {
   let placed = 0;
   let lastRowAt = null;
   for (const e of latest.values()) {
+    if (e.kind === 'other') continue;   // another group's raid is not "the raid on the ground"
     if (nowMs - e.atMs <= FRESH_MS) placed++;
     if (lastRowAt === null || e.atMs > lastRowAt) lastRowAt = e.atMs;
   }
@@ -265,6 +275,7 @@ function liveRows(nowMs = _clock(), maxAgeMs = 30_000) {
   const out = [];
   for (const e of latest.values()) {
     if (nowMs - e.atMs > maxAgeMs) continue;
+    if (e.kind === 'other') continue;   // the live map shows our raid only
     if (!labels.has(e.src)) labels.set(e.src, 'u' + (labels.size + 1));
     out.push({
       name: e.name, class: e.cls, group_num: e.group, level: e.level, hp_pct: e.hp,
@@ -481,6 +492,51 @@ async function _writeMinute(m) {
   return true;
 }
 
+// One minute's frames cut to the raiders of one raid kind. A frame with fewer than minPlaced raiders left of that
+// kind is dropped (a pair of stragglers from the other raid is not a frame). Targets belong to our raid only.
+// When nothing in the minute is 'other', the minute is returned as it is.
+function _minuteOfKind(m, kind) {
+  const isKind = (r) => (r.kind === 'other' ? 'other' : 'ours') === kind;
+  if (!m.frames.some(fr => fr.rows.some(r => r.kind === 'other'))) return kind === 'ours' ? m : { ...m, frames: [] };
+  const frames = [];
+  for (const fr of m.frames) {
+    const rows = fr.rows.filter(isKind);
+    if (rows.length >= minPlaced()) frames.push({ ...fr, rows, mobs: kind === 'ours' ? fr.mobs : [] });
+  }
+  return { ...m, frames };
+}
+
+// Other-raid write failures: counted, logged on stdout at most once an hour (an expected condition when the table is
+// missing or the database is slow; our own minutes are unaffected).
+let _otherFailures = 0, _otherFailLoggedAt = 0;
+function _noteOtherFailure(err) {
+  _otherFailures++;
+  const now = _clock();
+  if (now - _otherFailLoggedAt < 60 * 60 * 1000) return;
+  _otherFailLoggedAt = now;
+  console.log(`[raid-track] other group's raid minute not stored (${_otherFailures} since start)${err?.message ? ': ' + err.message : ''}`);
+}
+
+// Another group's raid: the same row, in raid_track_minutes_other, swept after RAID_TRACK_OTHER_RETENTION_DAYS.
+// No look snapshot (utils/raidAppearance.js keeps its nights for good) and no targets.
+async function _writeOtherMinute(m) {
+  if (!m.frames.length) return true;
+  const sb = _sb();
+  const excluded = await _excludedSet(sb);
+  if (!excluded) return false;
+  const names = [...new Set(m.frames.flatMap(fr => fr.rows.map(r => r.name)))]
+    .filter(n => !excluded.has(n.toLowerCase()));
+  if (!names.length) return true;
+  const liveIds = await _liveZoneIds(sb, names);
+  const shorts = await _zoneShorts(sb, [...new Set(liveIds.values())]);
+  const liveByName = new Map();
+  for (const [k, id] of liveIds) if (shorts.get(id)) liveByName.set(k, { id, short: shorts.get(id) });
+  const row = buildMinuteRow(m.minuteStartMs, m.frames, { excluded, srcZone: resolveSrcZones(m.frames, liveByName) });
+  if (!row) return true;
+  const res = await sb.upsert('raid_track_minutes_other', [row], 'guild_id,minute_at&select=guild_id,minute_at');
+  return Array.isArray(res);
+}
+
 /**
  * Write the finished minutes. One flush at a time; a failed write waits RETRY_BACKOFF_MS and a minute is
  * dropped after MAX_ATTEMPTS. Never rejects. Resolves when the queue is empty or backing off.
@@ -495,14 +551,24 @@ function flush() {
       try { sb = _sb(); } catch { sb = null; }
       if (!sb || !sb.isEnabled()) { pending.length = 0; break; }
       const m = pending[0];
-      let ok = false;
-      try { ok = await _writeMinute(m); } catch (err) { console.warn('[raid-track] flush failed:', err?.message); }
-      if (ok) { pending.shift(); continue; }
-      m.attempts++;
-      console.warn(`[raid-track] minute ${new Date(m.minuteStartMs).toISOString()} not written (attempt ${m.attempts}/${MAX_ATTEMPTS})`);
-      if (m.attempts >= MAX_ATTEMPTS) pending.shift();
-      _retryAt = _clock() + RETRY_BACKOFF_MS;
-      break;
+      // Our raid first, once. The other group's raid is best effort: it never holds our queue, is never retried,
+      // and a failure is one quiet stdout line an hour (DECISIONS §692, Tribunal Flame + Hanging).
+      if (!m.oursDone) {
+        let ok = false;
+        try { ok = await _writeMinute(_minuteOfKind(m, 'ours')); } catch (err) { console.warn('[raid-track] flush failed:', err?.message); }
+        if (!ok) {
+          m.attempts++;
+          console.warn(`[raid-track] minute ${new Date(m.minuteStartMs).toISOString()} not written (attempt ${m.attempts}/${MAX_ATTEMPTS})`);
+          if (m.attempts >= MAX_ATTEMPTS) pending.shift();
+          _retryAt = _clock() + RETRY_BACKOFF_MS;
+          break;
+        }
+        m.oursDone = true;
+      }
+      let otherOk = false, otherErr = null;
+      try { otherOk = await _writeOtherMinute(_minuteOfKind(m, 'other')); } catch (err) { otherErr = err; }
+      if (!otherOk) _noteOtherFailure(otherErr);
+      pending.shift();
     }
   })();
   // Cleared from outside the async body: a pass that finishes without ever awaiting (backing off) would
@@ -547,6 +613,8 @@ function _reset() {
   pending.length = 0;
   _flushing = null;
   _retryAt = 0;
+  _otherFailures = 0;
+  _otherFailLoggedAt = 0;
   _excl = { at: 0, set: null };
   _zoneCache = { at: 0, map: new Map() };
   _deps = {};

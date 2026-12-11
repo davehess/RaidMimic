@@ -2298,6 +2298,10 @@ next touch one rather than assuming a missing row means a missing doc.
   replay to one session with attendance, kills, loot, rolls and parses; officers make `/share/raid/<token>` links
   (no sign-in, window-bound, opted-out characters scrubbed, 7/30/90-day expiry, revocable; table `raid_shares`).
   Beta also has parchment + shaded floors (1.8.164). Mimic beta agent 3.7.180: kite coach, guild loops, Tail slider.
+- **✅ Other groups' raids are recorded for a week (bot 4.1.38, 2026-12-11, §692).** A raid one of our members joins
+  that is not ours goes to `raid_track_minutes_other` (7-day sweep) instead of being mixed into ours; a raid led by a
+  guild character always counts as ours. Nothing shows it yet; deciding what to show is the next step once a week of
+  rows exists. `docs/HOW-ITS-BUILT.md` (Recording for replay).
 - **✅ Raid replay A: the night scrubber is live [beta] (web 1.8.160, 2026-10-15); C, 3D walls, is on beta
   (web 1.8.162, `https://b.wolfpack.quest/spectator/replay`: 2D/3D, follow + highlight, floors, boss markers,
   split screen), waiting on the guild lead's look. Bot 3.1.274 records the raid's NPC targets from 2026-10-15.**
