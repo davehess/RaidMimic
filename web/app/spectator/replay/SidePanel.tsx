@@ -1,5 +1,5 @@
 // The replay's side list: who is in the zone now, one raider per line (class dot, name, raid group right-aligned).
-// A right column beside the map on a wide screen, a list under it on a phone. Pure rows come from lib/replaySide.ts.
+// A section of the replay's raider drawer (layout B, DECISIONS §693), under the picker. Pure rows come from lib/replaySide.ts.
 'use client';
 import { useMemo } from 'react';
 import { canonicalClass, classColor } from '@/lib/spectator';
@@ -15,8 +15,8 @@ export default function SidePanel({ raiders, mode, onMode, picked, onPick }: {
 }) {
   const sections = useMemo(() => buildSide(raiders, mode), [raiders, mode]);
   return (
-    <aside aria-label="Raiders in this zone" className="relative min-w-0 rounded-md border border-border bg-panel sm:w-56 sm:shrink-0">
-      <div className="flex h-full flex-col sm:absolute sm:inset-0">
+    <aside aria-label="Raiders in this zone" className="min-w-0 border-t border-border bg-panel">
+      <div className="flex flex-col">
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-2 py-1.5">
           <h2 className="text-xs font-semibold text-text">In zone ({raiders.length})</h2>
           <div className="flex overflow-hidden rounded border border-border" role="group" aria-label="Side list view">
@@ -28,7 +28,7 @@ export default function SidePanel({ raiders, mode, onMode, picked, onPick }: {
             ))}
           </div>
         </div>
-        <div className="max-h-64 min-h-0 flex-1 overflow-y-auto py-1 sm:max-h-none">
+        <div className="max-h-64 min-h-0 flex-1 overflow-y-auto py-1">
           {sections.length === 0 && <p className="px-2 py-1 text-xs text-dim">Nobody is recorded in this zone.</p>}
           {sections.map(s => (
             <section key={s.label ?? 'all'}>

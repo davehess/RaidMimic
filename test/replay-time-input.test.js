@@ -62,7 +62,7 @@ describe('fullscreen explorer wiring', () => {
   });
   it('is hidden without the Fullscreen API and drops the height cap only while fullscreen', () => {
     expect(src).toMatch(/\{fsOk && \(\s*<button/);
-    expect(src).toMatch(/fs \? 'flex-1' : 'h-\[52vh\] max-h-\[720px\]/);
+    expect(src).toMatch(/fs \? 'flex-1' : 'h-\[70vh\] sm:h-\[calc\(100vh-16rem\)\]/);
   });
   it('ignores F while typing in a field', () => {
     expect(src).toMatch(/INPUT\|TEXTAREA\|SELECT/);
