@@ -46,6 +46,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { classAbbr, classColor } from '@/lib/spectator';
 import { heightHue, positionsToThree, serverToThree, unpackMesh, type UnpackedMesh } from '@/lib/zoneMesh';
 import { floorVertexColors, shadeFloors } from '@/lib/zoneFloor';
+import { decodeWater, REGION_LAVA, REGION_SLIME, type WaterBounds, type WaterGeometry } from '@/lib/waterMap';
 import { FOLLOW_SETTLED, FOLLOW_TAU_MS } from '@/lib/replayFollow';
 import { exceedsHysteresis } from '@/lib/replayFraming';
 import {
@@ -118,6 +119,10 @@ const FIG_MIN_H = 0.075;          // a figure is never shorter than this share o
 const DISC_R = 0.75;              // a figure's class disc: radius as a share of half its drawn height
 const MIN_ORBIT = 25;
 const MAX_ORBIT = 8000;           // until a mesh says how big the zone is
+const WATER_BLUE = 0x58a6ff;      // --wp-blue: water, v-water and ice
+const LAVA_ORANGE = 0xffa657;     // --wp-orange: lava
+const SLIME_GREEN = 0x56d364;     // --wp-green: slime
+const WATER_OPACITY = 0.3;
 
 type Status = 'idle' | 'loading' | 'ready' | 'none' | 'error';
 type Kind = 'pick' | 'hover' | 'target' | 'spawn' | 'ma' | 'heal';
@@ -125,6 +130,7 @@ type Ctx = {
   renderer: WebGLRenderer; scene: Scene; camera: PerspectiveCamera; controls: OrbitControls;
   inst: InstancedMesh; halo: InstancedMesh; tgt: InstancedMesh; bossDot: InstancedMesh; spawn: InstancedMesh;
   wall: Mesh | null; floor: Mesh | null; tags: HTMLDivElement[];
+  water: Mesh | null; srv: WaterBounds | null;     // the liquid surfaces, and the wall mesh's SERVER-frame box they are cut to
   raiders: Placed3D[]; targets: PlacedTarget3D[]; spawns: PlacedSpawn3D[]; hl: ReadonlySet<string>;
   me: ReadonlySet<string>; ma: string | null; arcs: Arc[]; ring: InstancedMesh; arcLines: Line[];
   healDots: InstancedMesh; pulses: InstancedMesh;     // the dot riding each arch, and the ring where one lands
@@ -228,6 +234,26 @@ export function buildFloorMesh(u: UnpackedMesh): { mesh: Mesh | null; grid: TriG
   return { mesh: m, grid };
 }
 
+/** The liquid surfaces of a decoded water map: translucent, unlit, double-sided, not written to depth (so raiders and floors show through). */
+export function buildWaterMesh(g: WaterGeometry): Mesh {
+  const pos = positionsToThree(g.pos.subarray(0, g.tris * 9));
+  const col = new Float32Array(pos.length);
+  const tint = new Color();
+  for (let t = 0; t < g.tris; t++) {
+    const k = g.kind[t];
+    tint.set(k === REGION_LAVA ? LAVA_ORANGE : k === REGION_SLIME ? SLIME_GREEN : WATER_BLUE);
+    for (let v = 0; v < 3; v++) { const o = 9 * t + 3 * v; col[o] = tint.r; col[o + 1] = tint.g; col[o + 2] = tint.b; }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(pos, 3));
+  geo.setAttribute('color', new BufferAttribute(col, 3));
+  const mat = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: WATER_OPACITY, side: DoubleSide, depthWrite: false });
+  const m = new Mesh(geo, mat);
+  m.renderOrder = 2;   // after the floors (0) and the walls (1)
+  m.frustumCulled = false;
+  return m;
+}
+
 function disposeMesh(c: Ctx, m: Mesh | null) {
   if (!m) return;
   c.scene.remove(m);
@@ -240,6 +266,10 @@ export default function Replay3D({ zone, floors, meshUrl, bridgeRef, onReady, on
   const ctxRef = useRef<Ctx | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [floorStatus, setFloorStatus] = useState<Status>('idle');
+  const [waterStatus, setWaterStatus] = useState<Status>('idle');
+  const [waterOn, setWaterOn] = useState(true);   // on by default; the button only exists in a zone that has liquid
+  const waterRef = useRef(waterOn);
+  waterRef.current = waterOn;
   const [tries, setTries] = useState(0);
   const readyRef = useRef(onReady);
   const failRef = useRef(onFail);
@@ -377,7 +407,7 @@ export default function Replay3D({ zone, floors, meshUrl, bridgeRef, onReady, on
     scene.add(pulses);
 
     const c: Ctx = {
-      renderer, scene, camera, controls, inst, halo, tgt, bossDot, spawn, wall: null, floor: null, tags: [],
+      renderer, scene, camera, controls, inst, halo, tgt, bossDot, spawn, wall: null, floor: null, tags: [], water: null, srv: null,
       ring, arcLines, healDots, pulses, me: new Set(), ma: null, arcs: [],
       raiders: [], targets: [], spawns: [], hl: new Set(), route: null, routes: new RouteLayer3D(scene, camera, host), followName: null, kick: false, off: new Vector3(), lastDraw: 0,
       feedZone: null, fitted: 'none', moved: false, hover: null, box: null,
@@ -798,6 +828,7 @@ export default function Replay3D({ zone, floors, meshUrl, bridgeRef, onReady, on
       controls.dispose();
       disposeMesh(c, c.wall);
       disposeMesh(c, c.floor);
+      disposeMesh(c, c.water);
       c.routes.dispose();
       c.figs?.dispose();
       c.figs = null;
@@ -866,6 +897,7 @@ export default function Replay3D({ zone, floors, meshUrl, bridgeRef, onReady, on
         c.wall = wall;
         c.wallGrid = buildTriGrid(wall.geometry.getAttribute('position').array as Float32Array);
         c.bounds = boundsFromServer(u.min, u.max);
+        c.srv = { min: u.min, max: u.max };
 
         const sx = u.max[0] - u.min[0], sy = u.max[1] - u.min[1];
         const [cx, cy, cz] = serverToThree((u.min[0] + u.max[0]) / 2, (u.min[1] + u.max[1]) / 2, (u.min[2] + u.max[2]) / 2);
@@ -880,11 +912,14 @@ export default function Replay3D({ zone, floors, meshUrl, bridgeRef, onReady, on
 
     return () => {
       ac.abort();
-      if (c.wall || c.floor) {
+      if (c.wall || c.floor || c.water) {
         disposeMesh(c, c.wall);
         disposeMesh(c, c.floor);
+        disposeMesh(c, c.water);
         c.wall = null;
         c.floor = null;
+        c.water = null;
+        c.srv = null;
         c.box = null;
         c.bounds = null;
         c.wallGrid = null;
@@ -932,6 +967,48 @@ export default function Replay3D({ zone, floors, meshUrl, bridgeRef, onReady, on
     if (c?.floor && !floors) { c.floor.visible = false; c.request(); }
   }, [floors]);
 
+  // ── water and lava, once the walls are in (they give the box the water cells are cut to) ──
+  // The raw EQEmu water map comes from the same place as the walls: the water route next to the mesh route.
+  useEffect(() => {
+    const c = ctxRef.current;
+    setWaterStatus('idle');
+    if (!c || !zone || status !== 'ready' || !c.srv) return;
+    const meshHref = meshUrl ? meshUrl(zone, '') : '';
+    const url = meshUrl
+      ? (/\/mesh\?/.test(meshHref) ? meshHref.replace(/\/mesh\?/, '/water?') : '')
+      : '/api/spectator/water?zone=' + encodeURIComponent(zone);
+    if (!url) return;
+    const ac = new AbortController();
+    const srv = c.srv;
+    setWaterStatus('loading');
+    fetch(url, { signal: ac.signal })
+      .then(async res => {
+        if (ac.signal.aborted) return;
+        if (res.status === 404) { setWaterStatus('none'); return; }
+        if (!res.ok) { setWaterStatus('error'); return; }
+        const g = decodeWater(await res.arrayBuffer(), srv);
+        if (ac.signal.aborted || c.dead) return;
+        if (!g || !g.tris) { setWaterStatus('none'); return; }
+        const water = buildWaterMesh(g);
+        water.visible = waterRef.current;
+        c.scene.add(water);
+        c.water = water;
+        setWaterStatus('ready');
+        c.request();
+      })
+      .catch(() => { if (!ac.signal.aborted) setWaterStatus('error'); });
+    return () => {
+      ac.abort();
+      if (c.water) { disposeMesh(c, c.water); c.water = null; c.request(); }
+    };
+  }, [zone, tries, status]);
+
+  // The Water button: show or hide, keep the geometry.
+  useEffect(() => {
+    const c = ctxRef.current;
+    if (c?.water) { c.water.visible = waterOn; c.request(); }
+  }, [waterOn]);
+
   return (
     <div ref={hostRef} tabIndex={0} role="img" aria-label={label} onKeyDown={onKeyDown}
       className="absolute inset-0 overflow-hidden bg-bg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue"
@@ -946,6 +1023,13 @@ export default function Replay3D({ zone, floors, meshUrl, bridgeRef, onReady, on
           The walls did not load.{' '}
           <button type="button" className="pointer-events-auto underline" onClick={() => setTries(t => t + 1)}>Retry</button>
         </Note>
+      )}
+      {waterStatus === 'ready' && (
+        <button type="button" aria-pressed={waterOn} onClick={() => setWaterOn(v => !v)}
+          className={'absolute bottom-2 right-2 rounded border px-2 py-1 text-xs ' +
+            (waterOn ? 'border-accent bg-accent/20 text-text' : 'border-border bg-panel/90 text-dim')}>
+          Water
+        </button>
       )}
       {status === 'ready' && floors && floorStatus === 'loading' && <Note>Loading floors…</Note>}
       {status === 'ready' && floors && floorStatus === 'error' && (

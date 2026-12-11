@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.7": ["My replay 3D: water and lava areas are now drawn, so zones like the Plane of Water no longer look like empty space. The new Water button turns them off."],
   "4.1.6": ["Chat overlay: an item someone links in chat is now a purple link. Click the name to copy it so you can paste it in game; click the small arrow to open it on PQDI."],
   "4.1.5": ["CH chain: a chain is picked up in whatever chat channel it runs in, including names like Bcqc-heals, and the Command Center shows the healers' mana from it.", "Number and letter chains are kept apart; Mimic follows the one you call on, or pick Numbers / Letters on the overlay.", "The metronome needs no setup: it follows the call before yours and the chain's own beat."],
   "4.1.4": ["Privacy fix: chat channels with a dash in their name, and your own messages to any chat channel, are now kept off a feedback log attachment like every other chat channel."],
@@ -58468,6 +58469,42 @@ function _meshPack(T, opts) {
   }
   return { buf, stats: { raw: nTri, kept: keep.length, packed: n } };
 }
+// The zone's water map (EQEmu/maps water/<zone>.wtr, the liquid regions as a BSP tree), kept beside the mesh as <zone>.wtr, or
+// <zone>.nowtr when EQEmu has none. The RAW bytes are served and the page decodes them (web/lib/waterMap.ts), so the agent carries
+// no copy of that decoder. 'ready' | 'loading' | 'none' | 'off', like _mapMeshEnsure.
+const MAP_WATER_BASE = 'https://raw.githubusercontent.com/EQEmu/maps/master/water/';
+const MAP_WATER_MAX_BYTES = 8 * 1024 * 1024;
+const _mapWater = new Map();           // short -> { inflight, retryAt }
+function _mapWaterEnsure(short, now) {
+  const dir = _mapPaths.mesh;
+  if (!dir || !short || !/^[a-z0-9_]{1,32}$/i.test(short)) return 'off';
+  const st = _mapWater.get(short);
+  try { if (fs.statSync(path.join(dir, short + '.wtr')).isFile()) return 'ready'; } catch { /* not yet */ }
+  if (st && st.inflight) return 'loading';
+  if (st && now < st.retryAt) return st.none ? 'none' : 'loading';
+  try {
+    const none = fs.statSync(path.join(dir, short + '.nowtr'));
+    if (now - none.mtimeMs < MAP_MESH_NONE_MS) { _mapWater.set(short, { inflight: false, none: true, retryAt: none.mtimeMs + MAP_MESH_NONE_MS }); return 'none'; }
+  } catch { /* no marker */ }
+  const rec = { inflight: true, retryAt: 0 };
+  _mapWater.set(short, rec);
+  (async () => {
+    try {
+      const got = await _mapMeshNet.get(MAP_WATER_BASE + short + '.wtr');
+      fs.mkdirSync(dir, { recursive: true });
+      if (got.status === 404) { fs.writeFileSync(path.join(dir, short + '.nowtr'), ''); rec.none = true; rec.retryAt = Date.now() + MAP_MESH_NONE_MS; return; }
+      if (got.status !== 200 || !got.buf) { rec.retryAt = Date.now() + MAP_MESH_RETRY_MS; return; }
+      if (got.buf.length > MAP_WATER_MAX_BYTES || got.buf.length < 18 || got.buf.toString('latin1', 0, 10) !== 'EQEMUWATER') throw new Error('not a water map');
+      const f = path.join(dir, short + '.wtr');
+      fs.writeFileSync(f + '.tmp', got.buf); fs.renameSync(f + '.tmp', f);
+      rec.retryAt = Infinity;
+    } catch (e) {
+      rec.retryAt = Date.now() + MAP_MESH_RETRY_MS;
+      console.log('[map] water map for ' + short + ': ' + (e && e.message));
+    } finally { rec.inflight = false; }
+  })();
+  return 'loading';
+}
 // ── end Zone meshes ──
 
 // ── Zone data: disk first, the bot second ───────────────────────────────────────────────────────
@@ -72779,6 +72816,19 @@ async function _localTrackMesh(zone, floorsQ, res) {
     'X-Mesh-Triangles': String(hit.stats.packed), 'X-Mesh-Raw': String(hit.stats.raw) });
   res.end(hit.buf);
 }
+// The zone's raw water map for the 3D replay (the page decodes it, web/lib/waterMap.ts). 404: EQEmu has none; 202: downloading.
+async function _localTrackWater(zone, res) {
+  const json = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
+  if (typeof zone !== 'string' || !/^[a-z0-9_]{2,32}$/.test(zone)) return json(400, { error: 'bad zone' });
+  const until = Date.now() + LOCAL_MESH_WAIT_MS;
+  let st = _mapWaterEnsure(zone, Date.now());
+  while (st === 'loading' && Date.now() < until) { await new Promise((r) => setTimeout(r, 250)); st = _mapWaterEnsure(zone, Date.now()); }
+  if (st === 'loading') return json(202, { status: 'loading' });
+  if (st !== 'ready') return json(404, { error: 'no water map for this zone' });
+  const buf = fs.readFileSync(path.join(_mapPaths.mesh, zone + '.wtr'));
+  res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
+  res.end(buf);
+}
 // Returns true when it answered. Called from the dashboard router, after the local guard.
 function _localTrackRoute(req, res) {
   if (!req || req.method !== 'GET' || !req.url || req.url.indexOf('/api/local/track') !== 0) return false;
@@ -72793,6 +72843,10 @@ function _localTrackRoute(req, res) {
   // 404: EQEmu has no mesh for the zone; 202: still downloading (the first ask for a zone waits a few seconds for it).
   if (u.pathname === '/api/local/track/mesh') {
     _localTrackMesh(u.searchParams.get('zone'), u.searchParams.get('floors'), res).catch(() => send({ status: 500, body: { error: 'mesh unavailable' } }));
+    return true;
+  }
+  if (u.pathname === '/api/local/track/water') {
+    _localTrackWater(u.searchParams.get('zone'), res).catch(() => send({ status: 500, body: { error: 'water map unavailable' } }));
     return true;
   }
   if (u.pathname === '/api/local/track/looks') {
