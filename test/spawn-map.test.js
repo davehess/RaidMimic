@@ -2971,7 +2971,7 @@ describe('live-state carries the target\'s position (agent 3.7.166)', () => {
     expect(fn).toMatch(/const tpos = _liveTargetPosOf\(st\);/);
     expect(fn).toMatch(/\.\.\.\(tpos \? \{ target_map: \{ x: Math\.round\(tpos\.x\), y: Math\.round\(tpos\.y\), z: Math\.round\(tpos\.z\) \}, target_type: 1, target_zone: tpos\.zone \} : \{\}\),/);
     expect(fn).toMatch(/const targetMoved  = _liveTargetPosDue\(_liveTargetPosSent\.get\(ch\), tpos, now\);/);
-    expect(fn).toMatch(/if \(!sigChanged && !heartbeatDue && !targetMoved\) continue;/);
+    expect(fn).toMatch(/if \(!sigChanged && !heartbeatDue && !targetMoved && !targetHpDue\) continue;/);
     expect(fn).toMatch(/if \(tpos\) _liveTargetPosSent\.set\(ch, \{ id: tpos\.id, x: tpos\.x, y: tpos\.y, at: now \}\); else _liveTargetPosSent\.delete\(ch\);/);
     const sigAt = fn.indexOf('const sig = JSON.stringify([');
     const sig = fn.slice(sigAt, fn.indexOf(']);', sigAt));

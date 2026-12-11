@@ -436,6 +436,17 @@ boundaries, `#if 0` C++ — the index above stays the map of intent. The
 
 ## Bot features
 
+### Extended Target stays current: HP rule, local row, tick bar (agent 4.1.9 beta, 2026-12-11)
+Agent + `extarget.html` only, no bot change. **HP:** a target's HP left the live-state signature (it was a 10-point bucket, so the
+board ran up to 9 points behind); `_liveTargetHpDue` sends the same target again at ≥ 2 points moved, ≥ 2 s apart, and any change
+below 20%; the Zeal frame handler calls `_liveTargetHpQuickFlush`, so it goes out within ~2 s instead of waiting for the 5 s loop.
+The proxy cache (`EXT_TARGET_TTL_MS`) is 2 s. **Local row:** `_injectLocalTargetRow` puts my own live target (gauge HP, spawn id)
+at the top when the bot's answer has no row for it (by spawn id first, then name); the bot's row replaces it, with the existing
+live-HP override. **Tick bar:** `_attachTickToExtRows` adds `server_tick_at` (`_serverTicksNow`) and `mob_tick_at`
+(`_mobTickFor`, null until learned) to every row; the overlay draws a 3 px bar per row, a 12 s CSS countdown anchored on the server
+tick (two 6 s halves), the mob's own tick as two orange marks. Row HTML is constant (`tickBarHtml`); `paintTicks` sets only phase
+and marks. Test `test/ext-target-freshness.test.js`.
+
 ### Rathe Council spawn-id board: ring marks the raid shares (bot 4.1.31 · web 2.2.59, 2026-12-07)
 Every Mimic in `poearthb` posts which clock point a councilman spawned on, mez or no mez, its tag, its last position and its ten-minute mez run to `POST /api/agent/ring-marks` and reads the raid's back with `GET ?zone=` (`utils/ringMarks.js`: merge rules, 3 h keep, bot memory written through to `bot_kv` `ring_marks:<zone>`). Agent side: `ringNote` / `_ringMem` / `_ringMezRuns` in `packages/wolfpack-logsync/index.js` (beta). Web (on beta first): the panel at the top of `https://b.wolfpack.quest/pop/raid` (`web/app/pop/raid/RatheCouncilPanel.tsx`, route `web/app/api/raid/ring-marks/route.ts`, pure half `web/lib/ringMarks.ts`). Tests `test/ring-marks.test.js`, `test/ring-marks-web.test.js`.
 

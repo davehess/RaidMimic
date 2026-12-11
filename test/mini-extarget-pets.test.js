@@ -43,6 +43,7 @@ function fakeEl(id) {
     id, innerHTML: '', textContent: '', className: '', value: '', style: {}, children: [], scrollHeight: 120,
     classList: fakeClassList(),
     addEventListener() {}, getAttribute() { return null; }, getBoundingClientRect() { return { top: 0 }; },
+    querySelectorAll() { return []; },   // paintTicks (the rows' tick bar) walks the rows for .tickbar
   };
 }
 // Runs the page's real <script>. `snapId` names the element whose HTML each

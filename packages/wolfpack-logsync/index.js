@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.9": ["Extended Target: a mob's health now keeps up with the fight instead of lagging by up to 9 points, and a mob you just tabbed to shows on your list at once.", "Extended Target: a thin bar on every row counts down the 12-second cycle in two server ticks, with the mob's own tick marked once Mimic has learned it."],
   "4.1.8": ["Experimental, Windows: My replay 3D can build a zone's real textures from your own EverQuest folder and show them with a Textured button. It stays on your PC and may not line up with the walls yet."],
   "4.1.7": ["My replay 3D: water and lava areas are now drawn, so zones like the Plane of Water no longer look like empty space. The new Water button turns them off."],
   "4.1.6": ["Chat overlay: an item someone links in chat is now a purple link. Click the name to copy it so you can paste it in game; click the small arrow to open it on PQDI."],
@@ -40646,7 +40647,7 @@ function startWebDashboard(port) {
           // A targeted player's timers ride their row (the overlay asks with timers=1).
           try { if (/[?&]timers=1(?:&|$)/.test(req.url)) selfPayload = _attachExtRowTimers(selfPayload, Date.now(), fetchCharacterLiveState); }
           catch { /* the chips are extra: never break the list */ }
-          selfPayload = { ...selfPayload, targets: _attachRingToExtRows(selfPayload.targets, selfCharacter, Date.now()) };
+          selfPayload = { ...selfPayload, targets: _attachTickToExtRows(_attachRingToExtRows(selfPayload.targets, selfCharacter, Date.now()), selfCharacter, Date.now()) };
           return res.end(JSON.stringify(selfPayload));
         }
         fetchExtendedTarget(selfCharacter);
@@ -40677,6 +40678,8 @@ function startWebDashboard(port) {
             if (locName && locHp != null) {
               outPayload = { ...outPayload, targets: _overrideExtLocalHp(outPayload.targets, locName, locHp,
                 (Number.isFinite(selfSt.target_id) && selfSt.target_id > 0) ? selfSt.target_id : null) };
+              // A swap: my new target has no row until the bot hears of it. Show it now.
+              outPayload = { ...outPayload, targets: _injectLocalTargetRow(outPayload.targets, selfCharacter, selfSt, locHp, Date.now()) };
             }
           }
         } catch { /* leave the aggregate HP as-is on any error */ }
@@ -40717,6 +40720,8 @@ function startWebDashboard(port) {
         // so only the rows that will be shown are looked up.
         try { if (/[?&]timers=1(?:&|$)/.test(req.url)) outPayload = _attachExtRowTimers(outPayload, Date.now(), fetchCharacterLiveState); }
         catch { /* the chips are extra: never break the proxy */ }
+        // The countdown bar's anchors, on the rows that will be shown.
+        if (Array.isArray(outPayload.targets)) outPayload = { ...outPayload, targets: _attachTickToExtRows(outPayload.targets, selfCharacter, Date.now()) };
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(outPayload));
       }
@@ -41629,6 +41634,7 @@ function startWebDashboard(port) {
           noteSpawnIdSeen(st.target_id);
           noteSpawnIdSeen(st.pet_id);
           try { _noteSelfTarget(character, st, Date.now()); } catch (e) { void e; }   // Extended Target "Self" list
+          try { _liveTargetHpQuickFlush(character, _zealState[character], Date.now()); } catch (e) { void e; }   // a due target HP goes out now, not on the next 5 s loop
           try { _noteOwnPetForLoot(character, st, Date.now()); } catch (e) { void e; }   // own-pet loot flag: remember the pet's id while it lives
           // #105 — mob self-heal: the Zeal target gauge HP% rising for the same
           // target across frames → a mob_heal timeline tick on the live fight.
@@ -62349,7 +62355,7 @@ function fetchPopObjectives(encId) {
 // the requesting character so the bot can scope to that raider's zone (raid).
 const _extTargetCache = new Map();     // characterLower → { at, payload }
 const _extTargetInflight = new Set();
-const EXT_TARGET_TTL_MS = parseInt(process.env.WP_EXT_TARGET_TTL_MS, 10) || 3000;
+const EXT_TARGET_TTL_MS = parseInt(process.env.WP_EXT_TARGET_TTL_MS, 10) || 2000;
 function fetchExtendedTarget(character) {
   const opts = _uploadOpts;
   if (!opts || !opts.botUrl || !opts.token) return;
@@ -63262,6 +63268,51 @@ function _overrideExtLocalHp(targets, locNameLower, locHp, myId) {
   const counts = _extNpcNameCounts(targets);
   return targets.map(t => (_extRowIsMyTarget(t, locNameLower, myId, counts)
     ? { ...t, hp_pct: locHp, hp_source: 'local_live' } : t));
+}
+
+// A target swap adds no row to the bot's answer until its next upload lands, so the mob I just tabbed to was missing
+// from my own board (the guild lead, 2026-12-11: "when you swap targets you should be able to update extended targets
+// locally and add to that list"). When my live target (name + spawn id when Zeal sent one, HP from the slot-6 gauge)
+// has no row, one is injected at the top, marked local; once the bot's row for it arrives it is NOT added again (the
+// bot row wins, with _overrideExtLocalHp's live HP). De-duplicated by spawn id first, then by name.
+function _injectLocalTargetRow(targets, selfCharacter, selfSt, locHp, nowMs) {
+  if (!Array.isArray(targets) || !selfSt || !selfSt.target_name || locHp == null || !Number.isFinite(Number(locHp)) || !(Number(locHp) > 0)) return targets;
+  if ((nowMs - (selfSt.updatedAt || 0)) > 60_000) return targets;
+  if (selfSt.target_type != null && Number(selfSt.target_type) !== 1) return targets;   // players and corpses are not mobs
+  const name = String(selfSt.target_name).replace(/^#/, '').replace(/_/g, ' ').trim();
+  if (!name || /\bcorpse\b/i.test(name)) return targets;
+  const id = Number.isFinite(selfSt.target_id) && selfSt.target_id > 0 ? selfSt.target_id : null;
+  const lc = name.toLowerCase();
+  const have = targets.some(t => {
+    if (!t || t.stale || (t.kind || 'npc') !== 'npc') return false;
+    if (id != null && Number(t.spawn_id) > 0) return Number(t.spawn_id) === id;   // an id on both sides decides
+    return String(t.name || '').toLowerCase() === lc;
+  });
+  if (have) return targets;
+  const article = /^(a|an|the)\s/i.test(name);
+  const row = { name, kind: 'npc', is_named: !article, ambiguous: article && id == null, spawn_id: id, id_proven: id != null,
+    hp_pct: Number(locHp), hp_source: 'local_live', local: true, raider_count: 1,
+    raiders: selfCharacter ? [selfCharacter] : [], debuffs: [] };
+  return [row, ...targets];
+}
+
+// Every row carries the two tick anchors the overlay's countdown bar needs, so it asks for nothing more: the server
+// tick boundary of my own Zeal stream, and, for a mob, its own tick as far as the agent has learned it (null until a
+// DoT tick or a break showed it). Both are absolute times of one boundary (6 s apart in a cycle).
+function _attachTickToExtRows(rows, character, now) {
+  try {
+    if (!Array.isArray(rows) || !rows.length) return rows;
+    const cl = String(character || '').toLowerCase();
+    const srv = _serverTicksNow(now);
+    const mine = srv.find(s => String(s.character).toLowerCase() === cl) || srv[0] || null;
+    const srvAt = mine ? mine.at : null;
+    return rows.map(t => {
+      if (!t) return t;
+      let mobAt = null;
+      if ((t.kind == null || t.kind === 'npc') && t.name) { const m = _mobTickFor(t.name, now); if (m && m.at != null) mobAt = m.at; }
+      return { ...t, server_tick_at: srvAt, mob_tick_at: mobAt };
+    });
+  } catch { return rows; }
 }
 
 // Local and immediate: the Extended Target row that IS my current target gets
@@ -64481,6 +64532,39 @@ function _liveTargetPosDue(prev, cur, now) {
   if (cur.escort) return gap >= LIVE_TPOS_ESCORT_MIN_MS && (moved >= LIVE_TPOS_ESCORT_MOVE_UNITS || gap >= LIVE_TPOS_ESCORT_REFRESH_MS);
   return gap >= LIVE_TPOS_MIN_MS && moved >= LIVE_TPOS_MOVE_UNITS;
 }
+// Target HP rides the live-state upload on its own rule (the guild lead, 2026-12-11: a mob at 40% showed 49% on the
+// Extended Target board). It used to be a 10-point bucket in the signature, so a raider's HP reading reached the raid
+// only when it crossed a multiple of ten (or on the 45 s heartbeat), and the bot's median of those stale readings drove
+// the board. Now: the SAME target (same spawn id, else same name) goes out again when its HP moved >= 2 points since the
+// last send, at most once per 2 s; below 20% any change counts (a kill is decided there), still >= 2 s apart. A target
+// SWAP is not decided here: the signature already trips on it, immediately.
+const LIVE_TARGET_HP_MIN_MS = 2_000;
+const LIVE_TARGET_HP_STEP = 2;
+const LIVE_TARGET_HP_LOW = 20;
+const _liveTargetHpSent = new Map();   // character → { key, hp, at } of the last target HP sent
+function _liveTargetHpKey(st) {
+  if (!st || !st.target_name) return null;
+  return Number(st.target_id) > 0 ? 'id:' + Number(st.target_id) : 'n:' + String(st.target_name).toLowerCase();
+}
+// prev = _liveTargetHpSent's entry or undefined; curKey/curHp = this frame's target. Pure.
+function _liveTargetHpDue(prev, curKey, curHp, now) {
+  if (!prev || curKey == null || prev.key !== curKey) return false;
+  if (typeof curHp !== 'number' || !Number.isFinite(curHp) || typeof prev.hp !== 'number') return false;
+  if (now - prev.at < LIVE_TARGET_HP_MIN_MS) return false;
+  const moved = Math.abs(curHp - prev.hp);
+  if (curHp < LIVE_TARGET_HP_LOW) return moved > 0;
+  return moved >= LIVE_TARGET_HP_STEP;
+}
+// The 5 s uploader loop would add up to 5 s on top of that rule, so a Zeal frame that makes the HP due asks for a flush
+// itself. The due check is cheap; the flush (which builds every character's row) runs at most once a second.
+let _liveTargetHpFlushAt = 0;
+function _liveTargetHpQuickFlush(ch, st, now) {
+  if (!_uploadOpts || !_uploadOpts.botUrl || !_uploadOpts.token || !st) return;
+  if (!_liveTargetHpDue(_liveTargetHpSent.get(ch), _liveTargetHpKey(st), st.target_hp_pct, now)) return;
+  if (now - _liveTargetHpFlushAt < 1000) return;
+  _liveTargetHpFlushAt = now;
+  flushLiveStateToBot(_uploadOpts);
+}
 function _postLiveState(targetUrl, token, payload) {
   if (!token) return;   // Local mode: no token, so the live state (zone, buffs, pet) never leaves the machine.
   if (_playerScope()) return;   // A flag-sync-only session may not post live state (the bot answers 403).
@@ -65341,16 +65425,11 @@ function flushLiveStateToBot(opts) {
     // Signature excludes raw HP% + buff ticks (which churn constantly) — we
     // only re-send on a zone change, a change to the SET of (own or pet) buff
     // names, a target SWAP, the pet appearing/vanishing, or first sight of
-    // this character. Target HP is the ONE exception: a COARSE 10%-bucket of
-    // it rides along, because Extended Target's whole point is showing raid-
-    // wide target HP, and without this a target's health only ever updates
-    // at acquisition + whatever the heartbeat interval happens to catch —
-    // Dave 2026-07-03 screenshotted a raid where every single target read
-    // exactly 100%, which is only plausible for a healthy fight if the value
-    // is frozen at the moment the target was acquired, not tracking it live.
-    // 10-point buckets (not raw %) keep this from re-triggering on every 1%
-    // combat tick the way a plain equality check would.
-    const targetHpBucket = (rec.target_hp_pct != null) ? Math.floor(rec.target_hp_pct / 10) : null;
+    // this character. Target HP is the ONE exception, and it is NOT in the
+    // signature any more: a 10-point bucket here left the raid's board up to
+    // 9 points behind (a mob at 40% read 49%, 2026-12-11). It has its own
+    // rule, _liveTargetHpDue (>= 2 points, >= 2 s apart; below 20% any change).
+    const targetHpDue = _liveTargetHpDue(_liveTargetHpSent.get(ch), _liveTargetHpKey(st), rec.target_hp_pct, now);
     // Same coarse-bucket trick for self mana so the /raid mana list + Twitch
     // Queue track drain without a re-send on every 1% tick.
     const selfManaBucket = (rec.self_mana_pct != null) ? Math.floor(rec.self_mana_pct / 10) : null;
@@ -65404,7 +65483,6 @@ function flushLiveStateToBot(opts) {
       (rec.target_name || '').toLowerCase(),
       targetIdKey,
       totKey,
-      targetHpBucket,
       selfManaBucket,
       selfHpBucket,
       diUp,
@@ -65438,9 +65516,11 @@ function flushLiveStateToBot(opts) {
     const lastSentAt   = _liveStateLastSentAt.get(ch) || 0;
     const heartbeatDue = (now - lastSentAt) >= LIVE_STATE_HEARTBEAT_MS;
     const targetMoved  = _liveTargetPosDue(_liveTargetPosSent.get(ch), tpos, now);   // the same target walked on (see _liveTargetPosDue)
-    if (!sigChanged && !heartbeatDue && !targetMoved) continue;
+    if (!sigChanged && !heartbeatDue && !targetMoved && !targetHpDue) continue;
     _liveStateLastSig.set(ch, sig);
     _liveStateLastSentAt.set(ch, now);
+    if (rec.target_hp_pct != null && st.target_name) _liveTargetHpSent.set(ch, { key: _liveTargetHpKey(st), hp: rec.target_hp_pct, at: now });
+    else _liveTargetHpSent.delete(ch);
     if (tpos) _liveTargetPosSent.set(ch, { id: tpos.id, x: tpos.x, y: tpos.y, at: now }); else _liveTargetPosSent.delete(ch);
     states.push(rec);
   }
