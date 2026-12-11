@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.12": ["Behind the scenes: Mimic now keeps a separate hate list for each mob using the server's own rules (taunts, heals, Evade, deaths, zoning). Nothing you see changes yet; it is being tested before it replaces the threat meter."],
   "4.1.10": ["Extended Target: the countdown bar now shows only on mobs nobody is targeting. Tab through mobs and the ones you left stay on the list and count down; the next tab slides the previous one down.", "Extended Target: new options to keep the mobs you tabbed (12 seconds, 30 seconds, 1 or 2 minutes) and to keep still mobs while you stay near them."],
   "4.1.9": ["Extended Target: a mob's health now keeps up with the fight instead of lagging by up to 9 points, and a mob you just tabbed to shows on your list at once.", "Extended Target: a thin bar on every row counts down the 12-second cycle in two server ticks, with the mob's own tick marked once Mimic has learned it."],
   "4.1.8": ["Experimental, Windows: My replay 3D can build a zone's real textures from your own EverQuest folder and show them with a Textured button. It stays on your PC and may not line up with the walls yet."],
@@ -416,6 +417,9 @@ const PRIORITY_KEEP_PATTERNS = [
   // flag catalog, so the NPC list can grow data-only with no agent release.
   // Recorded in docs/PRIVACY.md.
   /\bsays,?\s*['"]Hail[,!. ]/i,
+  // A successful taunt, seen by everyone: the mob says "I'll teach you to interfere with me <name>." (hate model).
+  // Only a multi-word speaker (an NPC; a player's name is one word), so a player's own /say stays dropped.
+  /^\[[^\]]+\]\s+[^,'"\]:]*\s[^,'"\]:]*\s+says,\s*['"]I'll teach you to interfere with me \S+\.['"]\s*$/i,
   // Charm-pet attribution. EQ only tells the CHARMER about its pet's target:
   //   "A Soriz Skeleton tells you, 'Attacking A Shissar Taskmaster Master.'"
   // Without this priority-keep, the line is dropped by the generic
@@ -570,6 +574,8 @@ const KEEP_PATTERNS = [
   /\byou have fallen to the ground\b/i,
   /\byou have momentarily ducked away from the main combat\b/i,
   /\byour attempts at ducking clear of combat fail\b/i,
+  // Memory Blur landing (hate model: the mob's whole list is wiped).
+  /\byour mind fogs\.\s+who are my friends\?/i,
   // /who output — needed so these survive shouldKeep() and reach parseEvent.
   // Matches '[60 Druid] Bob (Human) <Wolf Pack>' and the AFK/LFG/ANON/GM forms.
   /^\[.+?\]\s+(?:AFK\s+|LFG\s+)?\[\s*(?:\d+\s+\w|ANONYMOUS|GM)\b/i,
@@ -1381,6 +1387,14 @@ function parseEvent(line, ts) {
   if (m) {
     return { ts: tsIso, type: 'cast', attacker: m[1], ability: m[2] };
   }
+
+  // ── Hate-model lines (docs/DESIGN-hate-model.md) ─────────────────────────
+  // A successful taunt shows only as the mob saying "I'll teach you to interfere with me <name>." (special_attacks.cpp),
+  // so every observer in range sees it. The speaker is a mob (the keep-list narrows it to a multi-word speaker).
+  m = line.match(/\]\s+(.+?)\s+says,\s*['"]I'll teach you to interfere with me (\S+?)\.['"]\s*$/i);
+  if (m) return { ts: tsIso, type: 'taunt_hit', mob: m[1], target: m[2] };
+  // Memory Blur, as the server prints it on success; it names no mob. Handled by the hate model only.
+  if (/\]\s+Your mind fogs\.\s+Who are my friends\?/i.test(line)) return { ts: tsIso, type: 'memory_blur' };
 
   // ── Taunt skill ──────────────────────────────────────────────────────────
   // "You attempt to taunt Lord Nagafen."  — attempt (always logged, even if resisted)
@@ -11402,6 +11416,268 @@ function _ownClassOf(character) {
 // the log stamps whole seconds, so allow a second either side of the line (see _noteAbilityLand).
 const HT_PAIR_MS = 1500;
 
+// ── Per-mob hate model (docs/DESIGN-hate-model.md, slice 1) ─────────────────────────────────────
+// One hate list per mob, built from the server's own rules (the design doc's table is the source of
+// truth for every number). It sits NEXT TO EncounterBuilder.threatBy: nothing here changes the old
+// meter, nothing is uploaded, no overlay reads it yet. One model lives on each EncounterBuilder, which is
+// one per watched log, so each model is one OBSERVER's view (only that observer's own zoning is visible,
+// and only lines that observer's log shows). It is NOT reset when a fight flushes: a mob's list belongs
+// to the mob, which can outlive the builder's idle-timeout fight.
+const HATE_ENTRY_TIMEOUT_MS = 10 * 60 * 1000;   // an entry with no hate added for 10 minutes is dropped
+const HATE_FLAT_DETRIMENTAL = 120;               // the old flat value, when neither the catalog nor a mob HP is known
+const HATE_SWING_K_DEFAULT  = 0.5;               // swing hate = largest observed hit x k (tunable: hate_swing_k)
+const HATE_MAX_LISTS        = 120;               // prune idle lists past this many mobs
+const HATE_TAUNT_DEDUPE_MS  = 2000;              // the mob's say line and the taunter's own line are one taunt
+// Class skills whose hate is the skill's base damage, not the swing rule (bash, kick and the monk/rogue/berserker line).
+const HATE_SPECIAL_ABILITIES = new Set([
+  'bash', 'kick', 'round kick', 'flying kick', 'dragon punch', 'eagle strike', 'tiger claw', 'backstab', 'frenzy', 'tail rake',
+]);
+class HateModel {
+  // opts (all optional, for tests): spellHate(name) -> catalog hate or null; mobMaxHp(mob) -> number or null;
+  // mobLevel(mob) -> number or null; swingK() -> number.
+  constructor(opts = {}) {
+    this.lists    = new Map();   // mobKey -> { key, mob, entries: Map(player -> entry), nextOrder }
+    this.maxHit   = new Map();   // player -> largest observed melee hit (the swing-hate estimate)
+    this.notes    = [];          // [{ kind, mob, ms, est }] the last wipes the model could not pin to a mob for sure
+    this._lastKey = null;        // the mob most recently damaged (Memory Blur names no mob)
+    this._tauntAt = new Map();   // mobKey|player -> ms of the last counted taunt success
+    this.spellHate = opts.spellHate || _hateSpellHate;
+    this.mobMaxHp  = opts.mobMaxHp  || _hateMobMaxHp;
+    this.mobLevel  = opts.mobLevel  || _hateMobLevel;
+    this.swingK    = opts.swingK    || (() => tuneNum('hate_swing_k', HATE_SWING_K_DEFAULT));
+  }
+  static _t(ms) { return Number.isFinite(ms) ? ms : Date.now(); }
+  static _key(mob) { return _normMobName(mob); }
+  _expire(list, ms) {
+    for (const [k, e] of list.entries) if (ms - e.lastHateMs > HATE_ENTRY_TIMEOUT_MS) list.entries.delete(k);
+    return list.entries.size > 0;
+  }
+  _prune(ms) {
+    for (const [k, l] of this.lists) if (!this._expire(l, ms)) this.lists.delete(k);
+  }
+  _list(mob, ms, create) {
+    const key = HateModel._key(mob);
+    if (!key) return null;
+    let list = this.lists.get(key);
+    if (list && !this._expire(list, ms)) { this.lists.delete(key); list = null; }
+    if (!list && create) {
+      if (this.lists.size >= HATE_MAX_LISTS) this._prune(ms);
+      list = { key, mob: String(mob).trim().replace(/^#/, '').replace(/_/g, ' '), entries: new Map(), nextOrder: 0 };
+      this.lists.set(key, list);
+    }
+    return list;
+  }
+  _ensure(list, player, ms, petOwner) {
+    let e = list.entries.get(player);
+    if (!e) {
+      e = { name: player, hate: 0, damage: 0, lastHateMs: ms, firstMs: ms, addOrder: list.nextOrder++, pet_owner: null, est: new Set() };
+      list.entries.set(player, e);
+    }
+    if (petOwner && petOwner !== player) {
+      e.pet_owner = petOwner;
+      if (!list.entries.has(petOwner)) this._ensure(list, petOwner, ms, null);   // adding a pet adds its owner, at 0
+    }
+    return e;
+  }
+  // Every add floors the entry at 1 (hate_list.cpp); only a positive add counts as "hate seen" for the timeout.
+  _add(e, amount, ms) {
+    e.hate += amount;
+    if (e.hate < 1) e.hate = 1;
+    if (amount > 0) e.lastHateMs = ms;
+  }
+  // A melee swing, hit or miss: the weapon's base damage + bonus is added per swing and the damage dealt adds none.
+  // Other players' weapons are not visible, so the per-swing amount is estimated from their largest observed hit.
+  onSwing(player, mob, opts, ms) {
+    ms = HateModel._t(ms); opts = opts || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player) return;
+    const e = this._ensure(list, player, ms, opts.petOwner);
+    if (opts.hit && opts.amount > 0) {
+      e.damage += opts.amount;
+      if (opts.amount > (this.maxHit.get(player) || 0)) this.maxHit.set(player, opts.amount);
+      this._lastKey = list.key;
+    }
+    e.est.add('swing');
+    const mh = this.maxHit.get(player) || 0;
+    if (mh > 0) this._add(e, Math.max(1, Math.round(mh * this.swingK())), ms);   // a miss before any observed hit adds 0
+  }
+  // Bash, kick and the other class skills: the skill's base damage (the observed hit stands in for it).
+  onSpecial(player, mob, amount, ms, opts) {
+    ms = HateModel._t(ms); opts = opts || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player || !(amount > 0)) return;
+    const e = this._ensure(list, player, ms, opts.petOwner);
+    e.damage += amount;
+    e.est.add('special');
+    this._add(e, Math.max(1, amount), ms);
+    this._lastKey = list.key;
+  }
+  // A damage spell or DoT tick: the damage value (the sum of the spell's damage base values on the server).
+  onSpellDamage(player, mob, amount, ms, opts) {
+    ms = HateModel._t(ms); opts = opts || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player || !(amount > 0)) return;
+    const e = this._ensure(list, player, ms, opts.petOwner);
+    e.damage += amount;
+    this._add(e, amount, ms);
+    this._lastKey = list.key;
+  }
+  // A non-damage detrimental spell (stun, mez, slow, snare, root, fear, charm, an AC debuff...). A resisted one still adds.
+  // The spell's own hate wins; else min(mob max HP / 15, 1200) with a floor of 25; else the old flat value, marked est.
+  // Returns the amount added (the caller keeps it to hand back on a fizzle).
+  onDetrimental(player, mob, spellName, ms, opts) {
+    ms = HateModel._t(ms); opts = opts || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player) return 0;
+    const e = this._ensure(list, player, ms, opts.petOwner);
+    const own = Number(this.spellHate(spellName));
+    let amt, est = false;
+    if (own > 0) amt = own;
+    else {
+      const hp = Number(this.mobMaxHp(mob));
+      if (hp > 0) amt = Math.max(25, Math.min(1200, Math.floor(hp / 15)));
+      else { amt = HATE_FLAT_DETRIMENTAL; est = true; }
+    }
+    if (est) e.est.add('detrimental');
+    this._add(e, amt, ms);
+    return amt;
+  }
+  // Hand back a cast that fizzled or was interrupted inside its cast time.
+  retract(player, mob, amount, ms) {
+    ms = HateModel._t(ms);
+    const list = this._list(mob, ms, false);
+    const e = list && list.entries.get(player);
+    if (e && amount > 0) { e.hate -= amount; if (e.hate < 1) e.hate = 1; }
+  }
+  // A heal seen by this observer. Each NPC with the healed player on its list has a 50% chance to notice and then adds
+  // 1 + 2*healed/3 (capped 800 when the mob is level 50 or under, else 1500); the log cannot say which did, so the
+  // expected value (half) goes onto every list that holds the healed player. The cap is the server's per-notice cap.
+  onHeal(healer, target, amount, ms, mobLevel) {
+    ms = HateModel._t(ms);
+    if (!healer || !target || !(amount > 0)) return 0;
+    let touched = 0;
+    for (const list of [...this.lists.values()]) {
+      if (!this._expire(list, ms)) { this.lists.delete(list.key); continue; }
+      if (!list.entries.has(target)) continue;
+      const lvl = Number(mobLevel != null ? mobLevel : this.mobLevel(list.mob));
+      const cap = lvl > 0 && lvl <= 50 ? 800 : 1500;
+      const e = this._ensure(list, healer, ms, null);
+      e.est.add('heal');
+      this._add(e, 0.5 * Math.min(cap, 1 + Math.floor(2 * amount / 3)), ms);
+      touched++;
+    }
+    return touched;
+  }
+  // Any taunt attempt adds the taunter at 20 when absent.
+  onTauntAttempt(player, mob, ms, opts) {
+    ms = HateModel._t(ms); opts = opts || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player) return;
+    const had = list.entries.has(player);
+    const e = this._ensure(list, player, ms, opts.petOwner);
+    if (!had) this._add(e, 20, ms);
+  }
+  // A success sets hate to the top raw hate + 10, or +10 when the taunter is already on top. Seen by everyone as the mob's
+  // "I'll teach you to interfere with me <name>." line; the taunter's own line for the same taunt is counted once.
+  onTauntSuccess(player, mob, ms, opts) {
+    ms = HateModel._t(ms); opts = opts || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player) return false;
+    const dk = list.key + '|' + player;
+    const prev = this._tauntAt.get(dk);
+    if (prev != null && ms - prev >= 0 && ms - prev < HATE_TAUNT_DEDUPE_MS) return false;
+    this._tauntAt.set(dk, ms);
+    if (this._tauntAt.size > 500) this._tauntAt.clear();
+    this.onTauntAttempt(player, mob, ms, opts);
+    const e = list.entries.get(player);
+    let topOther = 0;
+    for (const o of list.entries.values()) if (o !== e && o.hate > topOther) topOther = o.hate;
+    this._add(e, e.hate >= topOther ? 10 : topOther + 10 - e.hate, ms);
+    return true;
+  }
+  // Rogue Evade: subtract min(level*10, 500). When the rogue was the mob's top and the list has more than 2 haters, the
+  // hate becomes the midpoint of #2 and #3 if that is lower. The evade line names no mob, so `mob` null means every list
+  // that holds the rogue.
+  onEvade(player, mob, level, ms) {
+    ms = HateModel._t(ms);
+    if (!player) return;
+    const lists = mob ? [this._list(mob, ms, false)] : [...this.lists.values()].filter(l => this._expire(l, ms));
+    const cut = Math.min(Math.max(0, Number(level) || 0) * 10, 500);
+    for (const list of lists) {
+      const e = list && list.entries.get(player);
+      if (!e) continue;
+      const ranked = [...list.entries.values()].sort((a, b) => b.hate - a.hate || a.addOrder - b.addOrder);
+      const wasTop = ranked[0] === e;
+      this._add(e, -cut, ms);
+      if (wasTop && ranked.length > 2) {
+        const mid = (ranked[1].hate + ranked[2].hate) / 2;
+        if (mid < e.hate) e.hate = Math.max(1, mid);
+      }
+    }
+  }
+  // Memory Blur wipes the mob's whole list.
+  onMemoryBlur(mob, ms, opts) {
+    ms = HateModel._t(ms);
+    const key = HateModel._key(mob);
+    if (!key) return;
+    this.lists.delete(key);
+    this.notes.push({ kind: 'memory_blur', mob: String(mob), ms, est: !!(opts && opts.est) });
+    if (this.notes.length > 20) this.notes.shift();
+  }
+  // The mob the observer's Memory Blur most likely hit when the line does not say: the mob most recently damaged.
+  lastDamagedMob() {
+    const l = this._lastKey && this.lists.get(this._lastKey);
+    return l ? l.mob : null;
+  }
+  hasMob(mob) { return this.lists.has(HateModel._key(mob)); }
+  onPlayerDeath(player, ms) {
+    ms = HateModel._t(ms);
+    for (const [k, list] of this.lists) {
+      list.entries.delete(player);
+      if (!this._expire(list, ms)) this.lists.delete(k);
+    }
+  }
+  onMobDeath(mob) { this.lists.delete(HateModel._key(mob)); }
+  // The observer zoned: every list in the zone is gone from their view (their pet is despawned with them).
+  onSelfZone(selfName, petNames) {
+    this.lists.clear();
+    this._lastKey = null;
+    this.notes.push({ kind: 'zone', mob: null, ms: Date.now(), est: false, self: selfName || null, pets: Array.isArray(petNames) ? petNames.length : 0 });
+    if (this.notes.length > 20) this.notes.shift();
+  }
+  // [{ mob, top, entries: [{ name, hate, damage, pet_owner, est }] by hate desc, rampage: [names by first-added order] }]
+  snapshot(nowMs) {
+    const ms = HateModel._t(nowMs);
+    this._prune(ms);
+    const out = [];
+    for (const list of this.lists.values()) {
+      const all = [...list.entries.values()];
+      const byHate = all.slice().sort((a, b) => b.hate - a.hate || a.addOrder - b.addOrder);
+      out.push({
+        mob: list.mob,
+        top: byHate.length ? byHate[0].name : null,
+        entries: byHate.map(e => ({ name: e.name, hate: Math.round(e.hate * 10) / 10, damage: e.damage, pet_owner: e.pet_owner, est: [...e.est] })),
+        rampage: all.slice().sort((a, b) => a.addOrder - b.addOrder).map(e => e.name),
+      });
+    }
+    return out;
+  }
+}
+// Default resolvers, read from the agent's own caches at call time (the mob-info cache and the spell catalog are
+// filled after boot, and may be empty).
+function _hateSpellHate(name) {
+  try {
+    const e = _spellByNameLower.get(String(name || '').toLowerCase());
+    return e && Number(e.hate) > 0 ? Number(e.hate) : null;
+  } catch { return null; }
+}
+function _hateMobMaxHp(mob) {
+  try { const m = _npcMobInfoFor(mob); return m && Number(m.hp) > 0 ? Number(m.hp) : null; } catch { return null; }
+}
+function _hateMobLevel(mob) {
+  try { const m = _npcMobInfoFor(mob); return m && Number(m.level) > 0 ? Number(m.level) : null; } catch { return null; }
+}
+
 class EncounterBuilder {
   constructor({ character, onFlush, silent = false }) {
     this.character  = character;
@@ -11429,6 +11705,9 @@ class EncounterBuilder {
     // often the opener, before the fight is open.
     this._htPending        = null;    // { tgt: lowercase name, tsMs } — a landing line waiting for its damage
     this._lastSelfNonMelee = null;    // { ev, tsMs } — the uploader's last own spell hit, for damage-before-landing order
+    // The per-mob hate model (HateModel above): this observer's view, kept across fights like petLeaders.
+    this.hate = new HateModel();
+    this._hateCastPending = null;     // { spell, mob, amount, atMs, windowMs } — own detrimental cast counted, to hand back on a fizzle
     this.reset();
   }
   reset() {
@@ -11796,6 +12075,8 @@ class EncounterBuilder {
     if (line.indexOf('LOADING, PLEASE WAIT') !== -1) {
       if (!/\]\s+LOADING, PLEASE WAIT/.test(line)) return;
       this._castHatePending = null;
+      this._hateCastPending = null;
+      if (!this.silent) this.hate.onSelfZone(this.character, Object.keys(this.petLeaders));
       const me = this.character;
       for (const [name, t] of this.threatBy) {
         const nl = name.toLowerCase();
@@ -11811,6 +12092,15 @@ class EncounterBuilder {
       }
       return;
     }
+    // The hate model's own detrimental cast, handed back on a fizzle or an interrupt inside its cast time.
+    const hp = this._hateCastPending;
+    if (hp && (line.indexOf('interrupted') !== -1 || line.indexOf('fizzles') !== -1 || line.indexOf('miss the gem') !== -1)
+        && _CAST_FAIL_RX.test(line)) {
+      this._hateCastPending = null;
+      const hts = parseEqTimestamp(line);
+      const hMs = hts ? hts.getTime() : Date.now();
+      if (hMs - hp.atMs <= hp.windowMs) this.hate.retract(this.character, hp.mob, hp.amount, hMs);
+    }
     const p = this._castHatePending;
     if (!p) return;
     if (line.indexOf('interrupted') === -1 && line.indexOf('fizzles') === -1
@@ -11824,6 +12114,76 @@ class EncounterBuilder {
     if (!t) return;
     t.spell -= p.hate;
     if (t.procDetail && t.procDetail[p.spell] > 0) t.procDetail[p.spell]--;
+  }
+
+  // ── Feeds for the per-mob hate model (HateModel) ──────────────────────────────────────────────────
+  // Each is called from the same place in add() that already handles the event for threatBy, and none of them
+  // touches threatBy. A silent (backfill) builder never feeds the model.
+  _hatePetOwner(name) {
+    const l = String(name || '').toLowerCase();
+    let o = this.petLeaders[l] || this._activeCharms?.get(l)?.owner
+      || (_charmTickTracker.get(l)?.is_active ? _charmTickTracker.get(l).owner : null) || null;
+    if (o === '__SELF__') o = this.character;
+    return o;
+  }
+  // A defender that looks like a mob: multi-word, lowercase-led, already damaged this fight, or in the catalog.
+  _hateMobish(def) {
+    if (!def || /^you$/i.test(def) || isConfirmedPlayer(def)) return false;
+    if (this.character && def.toLowerCase() === this.character.toLowerCase()) return false;
+    return /\s/.test(def) || /^[a-z]/.test(def) || this.targets.has(def) || _isCatalogNpcName(def);
+  }
+  // The observer's own current target (Zeal), when fresh: the mob their own spell line is about.
+  _hateSelfTarget() {
+    try {
+      const st = _meZealFor(String(this.character || '').toLowerCase());
+      if (!st || !st.target_name || (Date.now() - (st.updatedAt || 0)) > 2 * 60_000) return null;
+      return String(st.target_name).replace(/^#/, '').replace(/_/g, ' ');
+    } catch { return null; }
+  }
+  _hateDamage(event, attacker) {
+    if (this.silent || event.ds) return;
+    const def = event.defender;
+    if (!this._hateMobish(def)) return;
+    const a = String(event.ability || '').toLowerCase();
+    const selfLine = event.attacker === null || /^you$/i.test(event.attacker || '');
+    // Unsourced hits ("X was hit by non-melee", a bare DoT tick) name no caster, so they are nobody's hate.
+    if (selfLine && (event.spellName || a === 'dot' || a === 'non-melee')) return;
+    if (!a || a === 'dot' || a === 'non-melee' || PROC_HATE[a] !== undefined) return;
+    const ms = Date.parse(event.ts);
+    const petOwner = attacker === this.character ? null : this._hatePetOwner(attacker);
+    if (HATE_SPECIAL_ABILITIES.has(a)) {
+      this.hate.onSpecial(attacker, def, event.amount, ms, { petOwner });
+    } else if (event.nonMelee || a === 'harm touch' || !(MELEE_ABILITIES.has(a) || a === 'hit')) {
+      this.hate.onSpellDamage(attacker, def, event.amount, ms, { petOwner });
+    } else {
+      this.hate.onSwing(attacker, def, { hit: true, amount: event.amount, petOwner }, ms);
+    }
+  }
+  // "X tries to hit Y, but ..." — a miss, dodge, parry, riposte or block is still a swing, and the swing adds its hate.
+  _hateAvoid(event) {
+    if (this.silent || !event.defender) return;
+    const atkRaw = event.attacker;
+    const attacker = (atkRaw === null || /^you$/i.test(atkRaw || '')) ? this.character : atkRaw;
+    if (!attacker || !this._hateMobish(event.defender)) return;
+    const petOwner = attacker === this.character ? null : this._hatePetOwner(attacker);
+    if (attacker !== this.character && !petOwner) {
+      if (/\s/.test(attacker) || !/^[A-Z]/.test(attacker) || this.targets.has(attacker) || _isCatalogNpcName(attacker)) return;
+    }
+    this.hate.onSwing(attacker, event.defender, { hit: false, amount: 0, petOwner }, Date.parse(event.ts));
+  }
+  _hateTauntSay(event) {
+    if (this.silent || !event.mob || !event.target) return;
+    const who = /^you$/i.test(event.target) ? this.character : event.target;
+    if (who) this.hate.onTauntSuccess(who, event.mob, Date.parse(event.ts), { petOwner: this._hatePetOwner(who) });
+  }
+  // The Memory Blur line names no mob: the observer's current target when its list is known, else the mob most recently damaged.
+  _hateMemoryBlur(event) {
+    if (this.silent) return;
+    const ms = Date.parse(event.ts);
+    const tgt = this._hateSelfTarget();
+    if (tgt && this.hate.hasMob(tgt)) { this.hate.onMemoryBlur(tgt, ms, { est: true }); return; }
+    const last = this.hate.lastDamagedMob();
+    if (last) this.hate.onMemoryBlur(last, ms, { est: true });
   }
 
   _publishLiveThreat() {
@@ -12365,6 +12725,11 @@ class EncounterBuilder {
       const evTsMs = Date.parse(event.ts) || Date.now();
       if (evTsMs - this._dsPending.tsMs > DS_PAIR_WINDOW_MS) this._settleDsPending(null);
     }
+
+    // Hate-model-only lines (never added to this.events, so they are never uploaded): a mob's
+    // "I'll teach you to interfere with me <name>." is a successful taunt, and the Memory Blur line wipes a list.
+    if (event.type === 'taunt_hit') { this._hateTauntSay(event); return; }
+    if (event.type === 'memory_blur') { this._hateMemoryBlur(event); return; }
 
     // Dire Charm cast → flag the next charm-land within ~10s as a DC
     // session, not a regular Charm cycle. Stored on the builder so it's
@@ -13095,6 +13460,7 @@ class EncounterBuilder {
           this.threatBy.set(attacker, { swing: 0, proc: 0, spell: 0, heal: 0, dmg: 0, healRaw: 0, procDetail: {} });
         }
         const t = this.threatBy.get(attacker);
+        this._hateDamage(event, attacker);
         // RAW damage to current-encounter mobs (un-weighted) — feeds the
         // per-fight damage overlay. Threat (swing/proc/spell) stays weighted
         // for the Tanks threat meter; this is the honest damage number.
@@ -13229,6 +13595,11 @@ class EncounterBuilder {
         this.threatBy.set(attacker, { swing: 0, proc: 0, spell: 0, heal: 0, procDetail: {} });
       }
       const t = this.threatBy.get(attacker);
+      if (event.type === 'taunt' && !this.silent && event.target) {
+        const tms = Date.parse(event.ts);
+        if (event.success) this.hate.onTauntSuccess(attacker, event.target, tms);
+        else this.hate.onTauntAttempt(attacker, event.target, tms);
+      }
       const label = event.type === 'taunt' ? 'Taunt' : 'Stun';
       t.procDetail[label] = (t.procDetail[label] || 0) + 1;
       if (event.type === 'taunt' && event.success) {
@@ -13258,6 +13629,14 @@ class EncounterBuilder {
       // the server applies that same amount on a resist, so nothing more here.
       const hate = CAST_HATE[sl] !== undefined ? 0
         : RESIST_HATE[sl] != null ? RESIST_HATE[sl] : RESIST_HATE_DEFAULT;
+      // Hate model: a resisted spell still adds its hate, unless the cast itself already counted it (_hateCastPending).
+      if (!this.silent && CAST_HATE[sl] === undefined) {
+        const hcp = this._hateCastPending;
+        const rms = Date.parse(event.ts);
+        const counted = hcp && String(hcp.spell).toLowerCase() === sl && rms - hcp.atMs <= hcp.windowMs;
+        const rMob = event.defender || this._hateSelfTarget();
+        if (!counted && rMob && this._hateMobish(rMob)) this.hate.onDetrimental(attacker, rMob, event.ability, rms);
+      }
       if (!this.threatBy.has(attacker)) {
         this.threatBy.set(attacker, { swing: 0, proc: 0, spell: 0, heal: 0, dmg: 0, healRaw: 0, procDetail: {} });
       }
@@ -13274,6 +13653,12 @@ class EncounterBuilder {
     // threat buckets (swing/proc/spell/heal) are touched by evade;
     // dmg/healRaw/took are damage-meter numbers and must survive untouched
     // (evading doesn't un-deal your damage).
+    // Hate model: a successful Evade (self-only line, no mob named) cuts the rogue's hate on every list that holds them.
+    // Feign Death is not modelled yet: success is silent, so the entries stay (TODO once fixtures show what the client logs).
+    if (event.type === 'evade' && event.success && this.character && !this.silent) {
+      const lvl = Number((whoData.get(String(this.character).toLowerCase()) || {}).level) || _assumedCasterLevel();
+      this.hate.onEvade(this.character, null, lvl, Date.parse(event.ts));
+    }
     if (event.type === 'feign_death' || event.type === 'evade') {
       // FD bystander form carries the faller's name; self forms resolve to
       // the uploader. Single-capitalized-word gate keeps NPC corpses and
@@ -13316,6 +13701,7 @@ class EncounterBuilder {
       }
     }
     if (event.type === 'avoid' && event.defender) {
+      this._hateAvoid(event);
       const def = /^you$/i.test(event.defender) ? (this.character || 'You') : event.defender;
       const k = event.kind || 'miss';
       const col = k === 'miss' ? 'misses'
@@ -13419,6 +13805,19 @@ class EncounterBuilder {
           this._castHatePending = { spell, hate: ch, atMs: Date.parse(event.ts) || Date.now(),
                                     windowMs: _spellCastSecs(spell) * 1000 + 1500 };
         }
+        // Hate model: an own non-damage detrimental (a crowd-control, slow or snare spell, or one that adds hate)
+        // adds its hate at the cast, on the observer's own target. _threatLine hands it back on a fizzle.
+        if (ch === undefined && this.character && !this.silent) {
+          const ce = _spellByNameLower.get(sl);
+          if (ce && ce.good === 0 && ((Array.isArray(ce.cc) && ce.cc.length) || Number(ce.hate) > 0)) {
+            const hMob = this._hateSelfTarget();
+            if (hMob && this._hateMobish(hMob)) {
+              const hMs = Date.parse(event.ts) || Date.now();
+              const hAmt = this.hate.onDetrimental(this.character, hMob, spell, hMs);
+              this._hateCastPending = { spell, mob: hMob, amount: hAmt, atMs: hMs, windowMs: _spellCastSecs(spell) * 1000 + 1500 };
+            }
+          }
+        }
       }
       // Bard melody tracker — singing-only (the parseEvent split tags bard
       // songs with event.singing=true). Move-to-front a song-name cycle per
@@ -13502,6 +13901,10 @@ class EncounterBuilder {
         const ht = this.threatBy.get(healer);
         ht.heal += Math.min(event.amount * (2 / 3), 1500);   // threat-weighted (Tanks meter)
         ht.healRaw = (ht.healRaw || 0) + event.amount;   // raw healing (per-fight overlay)
+        if (!this.silent) {
+          const hTarget = /^you$/i.test(event.defender || '') ? this.character : event.defender;
+          if (hTarget) this.hate.onHeal(healer, hTarget, event.amount, Date.parse(event.ts));
+        }
       }
       // ── Boss self-heal (Lady Vox, Naggy, Vyrkma etc. Complete Heal themselves) ──
       // If the same name appears on both sides of a heal AND it's a name we've
@@ -13569,6 +13972,11 @@ class EncounterBuilder {
       const deathTsPre = Date.parse(event.ts) || Date.now();
       const selfDupe = isPlayer && defName === this.character && this.deaths.some(d =>
         d && d.name === defName && Math.abs(deathTsPre - (Date.parse(d.ts) || 0)) <= SELF_DEATH_DEDUP_MS);
+      // Hate model: a dead player leaves every list; a dead mob's list is wiped. (A feign is not a death line any more.)
+      if (!this.silent && defName) {
+        if (isPlayer) this.hate.onPlayerDeath(defName, Date.parse(event.ts));
+        else this.hate.onMobDeath(defName);
+      }
       if (isPlayer && !selfDupe) {
         const deathTs      = Date.parse(event.ts) || Date.now();
         const lastRip      = this.recentRiposteDmg.get(defName);
@@ -20701,6 +21109,25 @@ function _freshEncounterThreat(t) {
   return t;
 }
 
+// The per-mob hate model's lists (HateModel.snapshot) for the watched character the dashboard follows: the one Zeal last
+// heard from, else the first live builder with a list. [] when nothing is on a list. Served on /api/state as `hate` and
+// at GET /api/hate (slice 1: no upload, no overlay).
+function _hateSnapshotLive() {
+  const now = Date.now();
+  let want = null, wantTs = 0;
+  for (const ch of Object.keys(_zealState || {})) {
+    const ts = (_zealState[ch] && _zealState[ch].updatedAt) || 0;
+    if (ts > wantTs && (now - ts) < 60_000) { wantTs = ts; want = String(ch).toLowerCase(); }
+  }
+  let first = null;
+  for (const b of _liveBuilders) {
+    if (!b || !b.hate) continue;
+    const snap = b.hate.snapshot(now);
+    if (want && String(b.character || '').toLowerCase() === want) return snap;
+    if (!first && snap.length) first = snap;
+  }
+  return first || [];
+}
 function _serializeForDashboard() {
   const healersOut = {};
   for (const [name, s] of Object.entries(stats.sessionHealers || {})) {
@@ -20917,6 +21344,7 @@ function _serializeForDashboard() {
     // Prefer the focused character's encounter when the agent is watching
     // multiple logs (one player, several characters). Falls back to the last-write-wins global
     // when no per-character entry exists, preserving single-character UX.
+    hate: _hateSnapshotLive(),
     currentEncounterThreat: (() => {
       const map = stats.currentEncounterThreatByChar || {};
       const active = _activeCharacter;
@@ -40110,6 +40538,11 @@ function startWebDashboard(port) {
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(_stateJsonCache.body);
+      }
+      // The per-mob hate model, slice 1 (docs/DESIGN-hate-model.md): the same lists /api/state carries as `hate`.
+      if (req.method === 'GET' && req.url && req.url.split('?')[0] === '/api/hate') {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify(_hateSnapshotLive()));
       }
       // The DPS meter's History: the fights, newest first, read only while that tab is open.
       if (req.url && (req.url === '/api/fight-history' || req.url.indexOf('/api/fight-history?') === 0)) {
@@ -77035,7 +77468,7 @@ module.exports = {
   buffDurationFactorFor,
   _durationWithExtensions, _reinforcementPct, _setDurationFociCatalog, _castingKit, _ownDurTicks, _statsForTest: () => stats,
   SOURCELESS_SPELLS, BARD_SONGS,
-  EncounterBuilder, characterFromFilename, isBackupLogFile, _splitBackupSuffix,
+  EncounterBuilder, HateModel, _hateSnapshotLive, characterFromFilename, isBackupLogFile, _splitBackupSuffix,
   trackChChainLine, chChainSnapshot, chChainOwnKind, _serializeCommandCenterState, removeChChainSlot, chChainLettersSnapshot, chParseLetters,
   _parseSntpReply,
   // Roll-call item labels — pure parser, tested against real captured chat.

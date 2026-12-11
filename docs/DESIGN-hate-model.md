@@ -1,6 +1,6 @@
 # Per-mob hate model (agent) — design
 
-Status: slice 1 in progress (2026-12-11, DECISIONS §696). Owner surface: the agent
+Status: slice 1 on `beta` as agent 4.1.12 (2026-12-11, DECISIONS §696); not yet scored against ground truth. Owner surface: the agent
 (`packages/wolfpack-logsync/index.js`). Ground truth: a local EQMacEmu server's `#hatelist` and Aggro log
 (fixtures under `test/fixtures/threat-groundtruth/`, coming).
 

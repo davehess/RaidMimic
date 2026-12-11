@@ -5992,6 +5992,16 @@ on the site at **wolfpack.quest/roadmap** (source: `web/lib/roadmapData.ts`).*
   number to a different item (an item-less set: only a call 2+ min after its
   last roll); `trackRollLine` then opens a new set and `rollSetsSnapshot` reports
   the old one `open: false`. `test/roll-sets-new-call.test.js`. DECISIONS §116.
+- **Per-mob hate model (agent 4.1.12, beta, slice 1; `docs/DESIGN-hate-model.md`, DECISIONS §696)** — `class HateModel`
+  in the agent, one per `EncounterBuilder` (`this.hate`, kept across `reset()`), keeps a hate list per mob built from the
+  server's rules (EQMacEmu `9e215290`): swings count hit or miss at an estimated per-swing value (`max hit × hate_swing_k`,
+  default 0.5), bash and kick at the hit, spell damage 1:1, non-damage detrimentals at `min(maxHP/15, 1200)` floor 25 (or
+  the catalog's hate, else a flat 120 marked est), heals at half of `1 + 2×healed/3` capped 800/1500 on every list holding
+  the healed player, taunt success (own line or the mob's *"I'll teach you to interfere with me <name>."*) to top + 10,
+  Evade by `min(level×10, 500)` with the midpoint rule, Memory Blur wiping a list, deaths and the observer's own zoning
+  removing entries, a 10-minute timeout, pets adding their owner at 0, rampage order by first add. It runs beside the old
+  `threatBy` meter and changes no overlay or upload; it is served as `hate` on `/api/state` and at `GET /api/hate`.
+  `test/hate-model.test.js` (34 tests, mutation-checked). Not yet scored against `#hatelist` ground truth.
 - **Threat meter: cast hate, fizzles, zoning (agent 3.7.57, beta)** — `CAST_HATE`
   holds flat hate per self-cast, valued from each spell's own SPA 92 (Concussion
   −400, Ancient: Greater Concussion −600, Jolt and Cinder Jolt −500). Stamped at cast

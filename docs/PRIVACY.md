@@ -316,6 +316,10 @@ The NPC lines guild triggers watch today:
   (Plane of Water).
 - **A grimling warder**: the Ring of Fire reset (Acrylia Caverns).
 
+Since agent 4.1.12, Mimic's threat estimate also reads one NPC line on your PC: any mob saying
+*"I'll teach you to interfere with me <name>."*, which is how the server shows a taunt that worked. The speaker must
+have a space in its name, so a player's speech never matches. The line is not a trigger and is never uploaded.
+
 In code: `npcSpeechLine` in the agent, ORed in at the live trigger gate and the
 trigger replay only; `triggerVisibleLine` (which the feedback excerpt uses) is
 unchanged.
