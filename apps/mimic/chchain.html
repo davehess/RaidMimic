@@ -567,6 +567,10 @@
         <input id="metroWait" type="number" min="0" max="15" step="0.5" value="" placeholder="auto" style="width:3.8em" title="Override: seconds to wait. Empty = the chain's measured beat." />
         <span class="val">s</span>
       </div>
+      <div class="row" title="Watch: when you are not in the chain, the metronome follows each call and counts one beat to the next. Test runs a 15 s simulated chain here only; nothing is sent to the game.">
+        <label for="metroWatch"><input id="metroWatch" type="checkbox" checked /> Watch (not in chain)</label>
+        <button id="metroTest" type="button">Test metronome</button>
+      </div>
       <div class="hint"><b>Auto</b> (default) tracks this chain's own measured beat — the gap between callouts — and sets the lead to ~25% of it, so a tight 2-4s chain doesn't fire <b>CH GAP SOON</b> on nearly every single call. Drag the slider to pin a manual value instead (switches off Auto). Persists per-machine.</div>
     </div>
     <!-- Learn a CH call (setup mode only). Hint: a chat line looked like a CH call but matched nothing. Panel:
@@ -840,9 +844,10 @@
   }
   // Zero setup: with no saved numbers the metronome follows the chain by itself (metroAuto). A typed "after #" or "wait" is a manual
   // override and is the only thing saved; leaving a box empty goes back to auto.
-  var M = { on: false, after: null, waitMs: null, startAt: 0, seenAt: 0, lastSec: null, went: false };
+  var M = { on: false, after: null, waitMs: null, startAt: 0, seenAt: 0, lastSec: null, went: false, watch: true, testAt: 0 };
   try {
     M.on = localStorage.getItem('chchain_metro_on') === '1';
+    M.watch = localStorage.getItem('chchain_metro_watch') !== '0';   // default on: a non-healer can watch the chain
     var _ma = parseInt(localStorage.getItem('chchain_metro_after'), 10); if (_ma >= 1 && _ma <= 99) M.after = _ma;
     var _mw = parseFloat(localStorage.getItem('chchain_metro_wait')); if (_mw >= 0 && _mw <= 15) M.waitMs = Math.round(_mw * 1000);   // null stays auto
   } catch (e) {}
@@ -863,6 +868,21 @@
     }
     return best ? { after: best.after, waitMs: Math.round(c.beat_ms || c.declared_beat_ms || 3000) } : null;
   }
+  // FB-144: watch mode (not in the chain) follows the call that just landed and counts one beat to the next; test mode runs a
+  // simulated 4-healer chain from now (METRO_TEST_MS) entirely in this page: nothing is uploaded or sent to game chat.
+  var METRO_TEST_MS = 15000;
+  function metroWatch(c) {
+    if (!c || !c.slots) return null;
+    var nums = Object.keys(c.slots).map(Number), best = null;
+    if (nums.length < 2) return null;
+    nums.forEach(function (n) { var at = c.slots[n].lastAtMs || 0; if (at && (!best || at > best.at)) best = { after: n, at: at }; });
+    return best ? { after: best.after, waitMs: Math.round(c.beat_ms || c.declared_beat_ms || 3000) } : null;
+  }
+  function metroTestChain(now) {
+    var i = Math.floor((now - M.testAt) / 3000), slots = {};
+    for (var k = 1; k <= 4; k++) { var j = i - ((i - (k - 1)) % 4 + 4) % 4; slots[k] = { lastAtMs: j >= 0 ? M.testAt + j * 3000 : 0 }; }
+    return { slots: slots, you_nums: [4], beat_ms: 3000 };
+  }
   var _metroAudio = null;
   function metroClick(hz, ms) {
     try {
@@ -876,12 +896,20 @@
   function metroUpdate(c, now) {
     var el = document.getElementById('metro');
     if (!el) return;
-    if (!M.on) { el.style.display = 'none'; return; }
-    var A = metroAuto(c);
-    var after = M.after != null ? M.after : (A ? A.after : null);
-    var waitMs = M.waitMs != null ? M.waitMs : (A ? A.waitMs : 3000);
+    var testing = M.testAt && now - M.testAt < METRO_TEST_MS;
+    if (M.testAt && !testing) { M.testAt = 0; M.startAt = 0; M.seenAt = 0; }
+    if (!M.on && !testing) { el.style.display = 'none'; return; }
+    if (testing) c = metroTestChain(now);
+    var A = metroAuto(c), W = !A && (M.watch || testing) ? metroWatch(c) : null;
+    var after = testing ? A.after : M.after != null ? M.after : (A ? A.after : W ? W.after : null);
+    var waitMs = testing ? A.waitMs : M.waitMs != null ? M.waitMs : (A ? A.waitMs : W ? W.waitMs : 3000);
     el.style.display = 'block';
-    if (after == null) { el.className = 'metro'; el.textContent = '♩ waiting for your slot'; return; }
+    if (after == null) {
+      var nSlots = c && c.slots ? Object.keys(c.slots).length : 0;
+      el.className = 'metro';
+      el.textContent = !nSlots ? '♩ waiting for a CH chain · Test in ⚙' : nSlots < 2 ? '♩ waiting for a 2nd healer' : M.watch ? '♩ waiting for the next call' : '♩ not in the chain · tick Watch';
+      return;
+    }
     var lbl = c && c.letters ? String.fromCharCode(64 + after) : after;
     var s = c && c.slots ? c.slots[after] : null, at = s && s.lastAtMs ? s.lastAtMs : 0;
     if (at && at !== M.seenAt) {
@@ -891,15 +919,25 @@
     var p = metroPhase(M.startAt, waitMs, now);
     if (p.phase === 'count') {
       if (p.sec !== M.lastSec) { M.lastSec = p.sec; metroClick(880, 60); }
-      el.className = 'metro count'; el.textContent = '♩ #' + lbl + ' called · ' + (p.remMs / 1000).toFixed(1) + 's';
+      el.className = 'metro count'; el.textContent = (testing ? '♩ TEST #' : '♩ #') + lbl + ' called · ' + (p.remMs / 1000).toFixed(1) + 's';
     } else if (p.phase === 'go') {
       if (!M.went) { M.went = true; metroClick(1760, 220); }
-      el.className = 'metro go'; el.textContent = 'GO';
+      el.className = 'metro go'; el.textContent = W ? 'NEXT' : 'GO';
     } else {
       el.className = 'metro'; el.textContent = '♩ waiting for #' + lbl + ' · ' + (waitMs / 1000).toFixed(1) + 's after';
     }
   }
   (function () {
+    var wc = document.getElementById('metroWatch'), tb = document.getElementById('metroTest');
+    if (wc && tb) {
+      wc.checked = M.watch;
+      [wc, tb].forEach(function (el) {
+        el.addEventListener('mouseenter', function(){ try { window.mimic.overlayHoverInteractive(true); } catch (e) {} });
+        el.addEventListener('mouseleave', function(){ try { window.mimic.overlayHoverInteractive(false); } catch (e) {} });
+      });
+      wc.addEventListener('change', function () { M.watch = !!wc.checked; try { localStorage.setItem('chchain_metro_watch', M.watch ? '1' : '0'); } catch (e) {} });
+      tb.addEventListener('click', function () { M.testAt = Date.now(); M.startAt = 0; M.seenAt = 0; M.lastSec = null; M.went = false; });
+    }
     var on = document.getElementById('metroOn'), af = document.getElementById('metroAfter'), wt = document.getElementById('metroWait');
     if (!on || !af || !wt) return;
     on.checked = M.on; af.value = M.after != null ? String(M.after) : ''; wt.value = M.waitMs != null ? String(M.waitMs / 1000) : '';

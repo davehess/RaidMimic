@@ -26,7 +26,7 @@ function boot({ on = true, after = 2, wait = 3, auto = false } = {}) {
   if (!auto) { store.chchain_metro_after = String(after); store.chchain_metro_wait = String(wait); }
   const f = new Function('document', 'localStorage', 'window',
     BLOCK.replace('\n  function metroUpdate(c, now) {', '') + '\n' + UPDATE.replace(/function metroClick[\s\S]*?\n  \}\n/, '')
-    + '\nreturn { metroPhase, metroUpdate, metroSlot, metroAuto, M };');
+    + '\nreturn { metroPhase, metroUpdate, metroSlot, metroAuto, metroWatch, metroTestChain, M };');
   const api = f({ getElementById: () => el }, { getItem: (k) => store[k] ?? null }, {});
   return { api, el, clicks };
 }
@@ -147,14 +147,61 @@ describe('automatic metronome (no numbers typed)', () => {
     api.metroUpdate(mk(), 3600);
     expect(el.className).toBe('metro go');
   });
-  it('before you own a slot it says so', () => {
+  it('with Watch off and no slot of your own it says why, never blank', () => {
     const { api, el } = boot({ auto: true });
+    api.M.watch = false;
     api.metroUpdate(mk({ you_nums: [] }), 1200);
-    expect(el.textContent).toBe('♩ waiting for your slot');
+    expect(el.textContent).toBe('♩ not in the chain · tick Watch');
+  });
+  it('no chain yet says what it waits for', () => {
+    const { api, el } = boot({ auto: true });
+    api.metroUpdate(null, 1200);
+    expect(el.textContent).toBe('♩ waiting for a CH chain · Test in ⚙');
+    api.metroUpdate({ slots: { 1: { lastAtMs: 1000 } } }, 1200);
+    expect(el.textContent).toBe('♩ waiting for a 2nd healer');
   });
   it('a typed number still overrides', () => {
     const { api, el } = boot({ after: 2, wait: 3 });
     api.metroUpdate(mk(), 1200);   // slot 3 called, but the override follows 2
     expect(el.textContent).toBe('♩ waiting for #2 · 3.0s after');
+  });
+});
+
+// FB-144 (a member, 2026-12-11): "This can't be empty for CH metronome. There should be a 'test metronome' or toggle on as well
+// for nonhealers to watch the chain go off."
+describe('watch mode and the test chain', () => {
+  const mk = () => ({ you_nums: [], beat_ms: 2500, slots: { 1: { lastAtMs: 0 }, 2: { lastAtMs: 1000 }, 3: { lastAtMs: 0 } } });
+  it('a non-healer follows the call that just landed and counts one beat to the next', () => {
+    const { api, el } = boot({ auto: true });
+    expect(api.metroWatch(mk())).toEqual({ after: 2, waitMs: 2500 });
+    api.metroUpdate(mk(), 1200);
+    expect(el.className).toBe('metro count');
+    expect(el.textContent).toBe('♩ #2 called · 2.3s');
+    api.metroUpdate(mk(), 3600);
+    expect(el.textContent).toBe('NEXT');
+  });
+  it('a chain you own a slot in still says GO', () => {
+    const { api, el } = boot({ auto: true });
+    api.metroUpdate(Object.assign(mk(), { you_nums: [3] }), 3600 - 2400);
+    api.metroUpdate(Object.assign(mk(), { you_nums: [3] }), 3600);
+    expect(el.textContent).toBe('GO');
+  });
+  it('the test chain runs with the metronome off, ignores typed overrides, then ends', () => {
+    const { api, el } = boot({ on: false, after: 9, wait: 1 });
+    api.M.testAt = 100000;
+    const c = api.metroTestChain(100000 + 7000);   // calls 0,1,2 landed: slots 1,2,3
+    expect(Object.keys(c.slots).map((k) => c.slots[k].lastAtMs > 0)).toEqual([true, true, true, false]);
+    api.metroUpdate(null, 100000 + 6100);          // slot 3 called at +6000, you are #4
+    expect(el.style.display).toBe('block');
+    expect(el.textContent).toBe('♩ TEST #3 called · 2.9s');
+    api.metroUpdate(null, 100000 + 15000);
+    expect(el.style.display).toBe('none');
+    expect(api.M.testAt).toBe(0);
+  });
+  it('the page has the Watch box and the Test button, and nothing in the test path sends', () => {
+    expect(SRC).toMatch(/<input id="metroWatch" type="checkbox" checked \/> Watch/);
+    expect(SRC).toMatch(/<button id="metroTest"[^>]*>Test metronome<\/button>/);
+    const test = stripJs(BLOCK + UPDATE);
+    expect(test).not.toMatch(/fetch|mimic\.|sendBeacon|XMLHttpRequest/);
   });
 });
