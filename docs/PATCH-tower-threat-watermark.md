@@ -32,9 +32,9 @@ If it prints anything else, **stop and send the line back.** Tower is running so
 ```bash
 cp scripts/refresh-local-archive.sh scripts/refresh-local-archive.sh.bak-20261211
 curl -fsSL -o scripts/refresh-local-archive.sh \
-  https://raw.githubusercontent.com/davehess/raidmimic/<COMMIT>/scripts/refresh-local-archive.sh
+  https://raw.githubusercontent.com/davehess/raidmimic/c0e37c4f/scripts/refresh-local-archive.sh
 md5sum scripts/refresh-local-archive.sh
-# expect <MD5>
+# expect 9e904805aa3968703f68ebbf74fdf0ca
 chmod +x scripts/refresh-local-archive.sh
 ```
 
