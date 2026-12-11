@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.3": ["My parses: each fight links to its page on wolfpack.quest, and a new button reports a problem with that parse.", "A report sent from a fight attaches that fight's own log, not the last few minutes, plus a short web-versus-this-PC summary with no names."],
   "4.1.2": ["Map: spread rings. Pick a boss and a radius, or take the guild's, and a ring shows around every raider, red when someone stands inside it.", "Command Center: a Spread out card lists who is too close for the boss's targeted AE, with your own name first."],
   "4.1.1": ["With Zeal's melee option on, your fight reports now note which hand swung and how fast, to check swing timing against the log."],
   "4.1.0": ["Command Center: a list of raiders standing in the boss's AE rampage range (non-tanks in red, your own name on top), and the boss's debuffs fold to one line with the real slow.", "Map: a band (green, or blue with colour-blind colours) shows where melee can hit the boss without being hit by its AE rampage.", "Warriors: the Shield timer counts the Living Shield AA, and warriors' shields show in the Command Center's Defensives list."],
@@ -22940,8 +22941,9 @@ function renderFeedback(s) {
     + '<div id="wpFbShots" style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"></div>'
     + '<div id="wpFbAttachRow" style="margin-top:8px;display:none;align-items:center;gap:8px;flex-wrap:wrap">'
     +   '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px">'
-    +     '<input type="checkbox" id="wpFbAttach"> Attach a slice of my EverQuest log</label>'
+    +     '<input type="checkbox" id="wpFbAttach"> <span id="wpFbAttachLbl">Attach a slice of my EverQuest log</span></label>'
     +   '<span id="wpFbMins" style="display:none;gap:4px">'
+    +     (_wpFbFight ? '<button type="button" class="wp-fb-fight" id="wpFbFightBtn">This fight</button>' : '')
     +     '<button type="button" class="wp-fb-min" data-min="15">15 min</button>'
     +     '<button type="button" class="wp-fb-min" data-min="30">30 min</button>'
     +     '<button type="button" class="wp-fb-min" data-min="60">60 min</button>'
@@ -22966,6 +22968,31 @@ function renderFeedback(s) {
 // selected minutes must survive a preview refresh.
 var _wpFbKind = 'bug';
 var _wpFbMin  = 30;
+// FB-143: the fight a report is about, from /?feedback=1&fight=<id>&web=<id>&from=<iso>&to=<iso> (the local
+// "My parses" page opens it). Ids and ISO times only; anything else is ignored. With a fight, the log slice
+// defaults to that fight's window; 15/30/60 stay as alternatives. The box is still unticked until the reporter ticks it.
+function _wpFbFightFromSearch(search) {
+  var q = {};
+  String(search || '').replace(/^\\?/, '').split('&').forEach(function (kv) {
+    var i = kv.indexOf('=');
+    if (i > 0) { try { q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); } catch (e) { void e; } }
+  });
+  if (!/^[0-9a-z]{1,12}-[0-9a-f]{6}$/.test(q.fight || '')) return null;
+  var from = Date.parse(q.from || ''), to = Date.parse(q.to || '');
+  if (!(from > 0) || !(to >= from)) return null;
+  return {
+    id: q.fight,
+    web_id: /^[0-9a-f-]{8,64}$/i.test(q.web || '') ? q.web : null,
+    from: new Date(from).toISOString(), to: new Date(to).toISOString(),
+  };
+}
+function _wpFbHm(iso) {
+  var d = new Date(iso);
+  return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+}
+var _wpFbFight = null;
+try { _wpFbFight = _wpFbFightFromSearch(location.search); } catch (e) { void e; }
+var _wpFbUseFight = !!_wpFbFight;
 // The words typed so far, so a rebuilt card gets them back (FB-47: "This send
 // feedback section refreshes and we lose what we were ready to submit").
 var _wpFbDraft = '';
@@ -23088,6 +23115,10 @@ function _wpFbRenderPreview(slice) {
       + esc(slice.reason || 'could not read the log') + '</div>';
     return;
   }
+  if (slice.window_unavailable) {
+    el.innerHTML = '<div style="color:var(--orange);font-size:11px">This fight is older than the part of the log Mimic can read back, so no log is attached. The fight itself is still reported.</div>';
+    return;
+  }
   var head = '<div class="dim" style="font-size:11px;margin-bottom:4px">'
     + slice.lines + ' lines'
     + (slice.removed ? ' · <b style="color:var(--green)">' + slice.removed + ' private lines removed</b>' : '')
@@ -23110,7 +23141,7 @@ async function _wpFbPreviewNow() {
   try {
     var r = await fetch('/api/feedback-preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ minutes: _wpFbMin }),
+      body: JSON.stringify(Object.assign({ minutes: _wpFbMin }, _wpFbFightBody())),
     });
     _wpFbRenderPreview(await r.json());
   } catch (e) { _wpFbRenderPreview({ ok: false, reason: 'could not read the log' }); }
@@ -23168,8 +23199,9 @@ function _wpFbWire() {
       if (picked) await _wpFbAddShots([picked.dataUrl]); else _wpFbRenderShots();
       return;
     }
+    if (t.id === 'wpFbFightBtn') { _wpFbUseFight = true; _wpFbSetMin(_wpFbMin); _wpFbPreviewNow(); return; }
     var min = t.closest('.wp-fb-min');
-    if (min) { _wpFbSetMin(parseInt(min.getAttribute('data-min'), 10) || 30); _wpFbPreviewNow(); return; }
+    if (min) { _wpFbUseFight = false; _wpFbSetMin(parseInt(min.getAttribute('data-min'), 10) || 30); _wpFbPreviewNow(); return; }
     if (t.id === 'wpFbSend') { _wpFbSend(); return; }
     if (t.id === 'wpFbWeb') { _wpFbWeb(); return; }
   });
@@ -23183,11 +23215,20 @@ function _wpFbWire() {
 }
 function _wpFbSetMin(m) {
   _wpFbMin = m;
+  var fightOn = !!(_wpFbFight && _wpFbUseFight);
   var btns = document.querySelectorAll('.wp-fb-min');
   for (var i = 0; i < btns.length; i++) {
-    btns[i].style.opacity = (parseInt(btns[i].getAttribute('data-min'), 10) === m) ? '1' : '0.55';
+    btns[i].style.opacity = (!fightOn && parseInt(btns[i].getAttribute('data-min'), 10) === m) ? '1' : '0.55';
   }
+  var fb = document.getElementById('wpFbFightBtn');
+  if (fb) fb.style.opacity = fightOn ? '1' : '0.55';
+  var lbl = document.getElementById('wpFbAttachLbl');
+  if (lbl) lbl.textContent = fightOn
+    ? 'Attach this fight (' + _wpFbHm(_wpFbFight.from) + '–' + _wpFbHm(_wpFbFight.to) + ')'
+    : 'Attach a slice of my EverQuest log';
 }
+// What the fight context adds to a preview or send call; null when the page was not opened from a fight.
+function _wpFbFightBody() { return _wpFbFight ? { fight: _wpFbFight, use_fight: !!_wpFbUseFight } : {}; }
 // Signed-out path: the link to the anonymous form on eqmimic.quest. The words ride in the URL FRAGMENT
 // (after #), which a browser never sends to a server, so the text cannot land in anyone's request log.
 // Capped at 1800 characters to keep the link a sane length. Returns { url, trimmed }.
@@ -23235,11 +23276,11 @@ async function _wpFbSend() {
   try {
     var r = await fetch('/api/feedback-send', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      body: JSON.stringify(Object.assign({
         category: _wpFbKind, message: text,
         attach_log: !!(cb && cb.checked), minutes: _wpFbMin,
         screenshots: _wpFbShots.slice(0, WP_FB_MAX_SHOTS),
-      }),
+      }, _wpFbFightBody())),
     });
     var j = await r.json();
     if (j && j.ok) {
@@ -40645,7 +40686,8 @@ function startWebDashboard(port) {
       if (req.url === '/api/feedback-preview' && req.method === 'POST') {
         const body = await _readBody(req, 4 * 1024);
         let p = null; try { p = JSON.parse(body); } catch { p = null; }
-        const slice = buildFeedbackLogSlice((p && p.minutes) || 30, Date.now());
+        const pf = p && p.use_fight ? _feedbackFightClean(p.fight) : null;
+        const slice = buildFeedbackLogSlice((p && p.minutes) || 30, Date.now(), pf ? { fromMs: Date.parse(pf.from), toMs: Date.parse(pf.to) } : null);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         // Cap what the PREVIEW ships back to the local page — the full slice can
         // be half a megabyte and the dashboard only shows the head of it. The
@@ -40668,11 +40710,15 @@ function startWebDashboard(port) {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ ok: false, reason: 'not connected to your guild — sign in from Settings first' }));
         }
-        let slice = null;
+        let slice = null, windowUnavailable = false;
+        const fightClean = p ? _feedbackFightClean(p.fight) : null;
         if (p && p.attach_log) {
-          const built = buildFeedbackLogSlice(p.minutes || 30, Date.now());
-          if (built.ok && !_isGuestChar(built.character)) slice = built;   // a guest's log excerpt never goes up
+          const useFight = !!(p.use_fight && fightClean);
+          const built = buildFeedbackLogSlice(p.minutes || 30, Date.now(), useFight ? { fromMs: Date.parse(fightClean.from), toMs: Date.parse(fightClean.to) } : null);
+          if (built.ok && built.window_unavailable) windowUnavailable = true;   // say so; never send a different window
+          else if (built.ok && !_isGuestChar(built.character)) slice = built;   // a guest's log excerpt never goes up
         }
+        const fightMeta = fightClean ? await _feedbackFightMeta(fightClean) : null;
         // Screenshots the reporter chose on the card. Passed through as image
         // data URLs; the bot checks every byte (utils/feedbackShots.js).
         const screenshots = (p && Array.isArray(p.screenshots) ? p.screenshots : [])
@@ -40696,8 +40742,13 @@ function startWebDashboard(port) {
               bytes: slice.bytes, truncated: slice.truncated,
               from: slice.from, to: slice.to, character: slice.character,
               ...(targetInfo ? { target_info: targetInfo } : {}),
+              ...(fightMeta || {}),
+              ...(slice.window ? { window: slice.window } : {}),
+              ...(slice.omitted ? { omitted: slice.omitted } : {}),
             },
-          } : (targetInfo ? { log_meta: { target_info: targetInfo } } : {})),
+          } : ((targetInfo || fightMeta || windowUnavailable)
+            ? { log_meta: { ...(targetInfo ? { target_info: targetInfo } : {}), ...(fightMeta || {}), ...(windowUnavailable ? { window_unavailable: true } : {}) } }
+            : {})),
           ...(screenshots.length ? { screenshots } : {}),
         };
         const url = opts.botUrl.replace(/\/encounter(\?.*)?$/, '/feedback');
@@ -40714,6 +40765,7 @@ function startWebDashboard(port) {
             ok,
             reason: ok ? null : ((j && j.error) || ('bot said ' + r.status)),
             attached_lines: slice ? slice.lines : 0,
+            window_unavailable: windowUnavailable,
             attached_shots: (j && Number.isFinite(j.screenshots)) ? j.screenshots : 0,
           }));
         } catch (err) {
@@ -55960,14 +56012,84 @@ function _feedbackSourceLog() {
 
 // Slice the last `minutes` of that log. Returns a preview-able object; the
 // caller decides whether to send it.
-function buildFeedbackLogSlice(minutes, nowMs) {
+//
+// FB-143: `win` = { fromMs, toMs } cuts the slice to one fight instead (60 s of padding each side) and replaces the
+// minutes cutoff; the same _feedbackLineAllowed filter applies. A window over the caps keeps its beginning AND its
+// end and drops the middle (the report is about the whole fight, not only its last minute). When the 24 MB tail read
+// does not reach back to the window's start, the slice says `window_unavailable` rather than sending a different window.
+const FEEDBACK_WINDOW_PAD_MS = 60_000;
+const FEEDBACK_WINDOW_MAX_MS = 3 * 3600_000;
+function _feedbackWindow(win) {
+  if (!win || !Number.isFinite(win.fromMs) || !Number.isFinite(win.toMs) || win.toMs < win.fromMs) return null;
+  const toMs = Math.min(win.toMs, win.fromMs + FEEDBACK_WINDOW_MAX_MS);
+  return { lo: win.fromMs - FEEDBACK_WINDOW_PAD_MS, hi: toMs + FEEDBACK_WINDOW_PAD_MS };
+}
+// Beginning + end of `cand` within the line and byte caps, a one-line marker between them. Pure.
+function _feedbackHeadTail(cand, maxLines, maxBytes) {
+  const MARK = 80;                                  // room for the marker line
+  let bytes = 0;
+  for (const l of cand) bytes += l.length + 1;
+  if (cand.length <= maxLines && bytes <= maxBytes) return { head: cand.length, tail: 0, bytes };
+  const lineBudget = maxLines - 1, byteBudget = maxBytes - MARK;
+  let head = 0, hb = 0;
+  while (head < cand.length && head < Math.floor(lineBudget / 2) && hb + cand[head].length + 1 <= Math.floor(byteBudget / 2)) { hb += cand[head].length + 1; head++; }
+  let tail = 0, tb = 0;
+  while (head + tail < cand.length && head + tail < lineBudget && hb + tb + cand[cand.length - 1 - tail].length + 1 <= byteBudget) { tb += cand[cand.length - 1 - tail].length + 1; tail++; }
+  return { head, tail, bytes: hb + tb + MARK };
+}
+// FB-143: the fight a report is about. Ids and ISO times only; anything else is dropped, so the body cannot smuggle text in.
+const FEEDBACK_FIGHT_ID_RX = /^[0-9a-z]{1,12}-[0-9a-f]{6}$/;
+const FEEDBACK_WEB_ID_RX = /^[0-9a-f-]{8,64}$/i;
+function _feedbackFightClean(f) {
+  if (!f || typeof f !== 'object' || typeof f.id !== 'string' || !FEEDBACK_FIGHT_ID_RX.test(f.id)) return null;
+  const from = typeof f.from === 'string' ? Date.parse(f.from) : NaN;
+  const to = typeof f.to === 'string' ? Date.parse(f.to) : NaN;
+  if (!(from > 0) || !(to >= from)) return null;
+  const web = typeof f.web_id === 'string' && FEEDBACK_WEB_ID_RX.test(f.web_id) ? f.web_id : null;
+  return { id: f.id, web_id: web, from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+}
+function _feedbackParseUrl(webId) {
+  return typeof webId === 'string' && FEEDBACK_WEB_ID_RX.test(webId) ? 'https://wolfpack.quest/parses/' + webId : null;
+}
+// Totals only: counts and the reporter's own numbers. No other raider's name, no character names at all.
+function _feedbackDiffSummary(diff) {
+  if (!diff || !diff.raid) return null;
+  const n = (v) => (Number.isFinite(v) ? v : null);
+  return {
+    start_offset_sec: n(diff.start_offset_sec),
+    guild_damage: n(diff.raid.guild_damage), seen_damage: n(diff.raid.seen_damage), seen_pct: n(diff.raid.seen_pct),
+    guild_players: diff.hub ? n(diff.hub.players) : null,
+    only_others: diff.players_only_others ? n(diff.players_only_others.count) : null,
+    only_here: diff.players_only_here ? n(diff.players_only_here.count) : null,
+    duration_here: diff.duration ? n(diff.duration.here) : null, duration_guild: diff.duration ? n(diff.duration.guild) : null,
+    mine: (diff.mine || []).slice(0, 8).map(m => ({ here: n(m.here), guild: n(m.guild), delta: n(m.delta), delta_pct: n(m.delta_pct), guild_place: n(m.guild_place) })),
+  };
+}
+// The log_meta a fight report carries: the fight, the wolfpack.quest link when known, and the name-free diff summary.
+// The agent's own record decides the web id (the client's is only a fallback), so a stale form cannot point elsewhere.
+async function _feedbackFightMeta(fight) {
+  const clean = _feedbackFightClean(fight);
+  if (!clean) return null;
+  let webId = clean.web_id, summary = null;
+  try {
+    const ans = await _localParsesAnswer('/api/local/parses/' + clean.id);
+    if (ans && ans.status === 200 && ans.body) {
+      if (ans.body.guild && typeof ans.body.guild.id === 'string' && FEEDBACK_WEB_ID_RX.test(ans.body.guild.id)) webId = ans.body.guild.id;
+      summary = _feedbackDiffSummary(ans.body.diff);
+    }
+  } catch { void 0; }
+  return { fight: { id: clean.id, web_id: webId, from: clean.from, to: clean.to }, url: _feedbackParseUrl(webId), diff: summary };
+}
+function buildFeedbackLogSlice(minutes, nowMs, win) {
   const mins = Math.max(1, Math.min(180, parseInt(minutes, 10) || 30));
+  const fw = _feedbackWindow(win);
   const src = _feedbackSourceLog();
   if (!src) return { ok: false, reason: 'no EQ log is being watched' };
-  let buf;
+  let buf, tailCut = false;
   try {
     const size = fs.statSync(src.logPath).size;
     const start = Math.max(0, size - FEEDBACK_TAIL_BYTES);
+    tailCut = start > 0;
     const fd = fs.openSync(src.logPath, 'r');
     try {
       const len = size - start;
@@ -55983,11 +56105,21 @@ function buildFeedbackLogSlice(minutes, nowMs) {
   if (all.length && !/^\[/.test(all[0])) all.shift();
 
   const cutoff = (Number.isFinite(nowMs) ? nowMs : Date.now()) - mins * 60_000;
+  // A fight window needs the read to reach back to its start; otherwise say so rather than send a different window.
+  if (fw) {
+    let firstTs = null;
+    for (let i = 0; i < all.length && firstTs == null; i++) { const t = all[i] ? parseEqTimestamp(all[i]) : null; if (t) firstTs = t.getTime(); }
+    if (firstTs == null || (tailCut && firstTs > fw.lo) || firstTs > fw.hi) {
+      return { ok: true, character: src.character || null, minutes: mins, lines: 0, removed: 0, bytes: 0, truncated: false,
+        from: null, to: null, text: '', window_unavailable: true,
+        window: { from: new Date(fw.lo).toISOString(), to: new Date(fw.hi).toISOString() } };
+    }
+  }
   // Collect the whole window, then trim from the FRONT: a busy window that
   // overflows the caps must keep the NEWEST lines, because the report is about
   // what just happened (FB-51: the excerpt ended 44 minutes before it was sent).
   const cand = [], candTs = [];
-  let removed = 0;
+  let removed = 0, inWin = false;
   for (let i = 0; i < all.length; i++) {
     const line = all[i];
     if (!line) continue;
@@ -55995,9 +56127,34 @@ function buildFeedbackLogSlice(minutes, nowMs) {
     const tsMs = ts ? ts.getTime() : null;
     // Lines older than the window are outside the slice entirely — not
     // "removed" in the redaction sense, so they are not counted as such.
-    if (tsMs != null && tsMs < cutoff) continue;
+    if (fw) {
+      if (tsMs != null) inWin = tsMs >= fw.lo && tsMs <= fw.hi;
+      if (!inWin) continue;
+    } else if (tsMs != null && tsMs < cutoff) continue;
     if (!_feedbackLineAllowed(line)) { removed++; continue; }
     cand.push(line); candTs.push(tsMs);
+  }
+  if (fw) {
+    // A fight keeps its beginning AND its end; the middle goes, with a marker, when the caps are hit.
+    const ht = _feedbackHeadTail(cand, FEEDBACK_MAX_LINES, FEEDBACK_MAX_BYTES);
+    const omitted = cand.length - ht.head - ht.tail;
+    const keepIdx = [];
+    for (let i = 0; i < ht.head; i++) keepIdx.push(i);
+    for (let i = cand.length - ht.tail; i < cand.length; i++) keepIdx.push(i);
+    const outLines = [];
+    for (let k = 0; k < keepIdx.length; k++) {
+      if (omitted > 0 && k === ht.head) outLines.push('[... ' + omitted + ' lines omitted from the middle of this fight ...]');
+      outLines.push(cand[keepIdx[k]]);
+    }
+    let fTs = null, lTs = null;
+    for (const i of keepIdx) if (candTs[i] != null) { if (fTs == null) fTs = candTs[i]; lTs = candTs[i]; }
+    return {
+      ok: true, character: src.character || null, minutes: mins, lines: keepIdx.length, removed, bytes: ht.bytes,
+      truncated: omitted > 0, omitted, window_unavailable: false,
+      from: fTs ? new Date(fTs).toISOString() : null, to: lTs ? new Date(lTs).toISOString() : null,
+      window: { from: new Date(fw.lo).toISOString(), to: new Date(fw.hi).toISOString() },
+      text: outLines.join('\n'),
+    };
   }
   let from = cand.length, bytes = 0;
   while (from > 0 && cand.length - from < FEEDBACK_MAX_LINES && bytes + cand[from - 1].length + 1 <= FEEDBACK_MAX_BYTES) {
@@ -76317,7 +76474,7 @@ module.exports = {
   _iconCellOf, _iconDecodeTga, _iconDecodeDds, _iconPng, _iconCut, _localIconPng, _localIconRoute,
   parseEvent, shouldKeep, parseEqTimestamp, histQuantile, funEventBuffer,
   DEFAULT_DROP_PATTERNS, KEEP_PATTERNS,
-  buildFeedbackLogSlice, _feedbackLineAllowed,
+  buildFeedbackLogSlice, _feedbackLineAllowed, _feedbackFightClean, _feedbackParseUrl, _feedbackDiffSummary, _feedbackFightMeta,
   // Mimic's Chat overlay feed (2026-10-14). The buffers are exposed so a test can prove nothing here lands in an upload queue.
   classifyChatLine, classifyMeleeLine, noteLocalChatLine, serializeLocalChat, setChatPolicy, chatPolicyNow, chatChannelAllowed,
   CHAT_GROUPS, CHAT_CHANNELS, CHAT_RING_MAX, CHAT_PAGE_MAX, CHAT_POLICY_TTL_MS, _resetLocalChatForTest,

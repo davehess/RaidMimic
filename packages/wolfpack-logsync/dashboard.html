@@ -1086,8 +1086,9 @@ function renderFeedback(s) {
     + '<div id="wpFbShots" style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"></div>'
     + '<div id="wpFbAttachRow" style="margin-top:8px;display:none;align-items:center;gap:8px;flex-wrap:wrap">'
     +   '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px">'
-    +     '<input type="checkbox" id="wpFbAttach"> Attach a slice of my EverQuest log</label>'
+    +     '<input type="checkbox" id="wpFbAttach"> <span id="wpFbAttachLbl">Attach a slice of my EverQuest log</span></label>'
     +   '<span id="wpFbMins" style="display:none;gap:4px">'
+    +     (_wpFbFight ? '<button type="button" class="wp-fb-fight" id="wpFbFightBtn">This fight</button>' : '')
     +     '<button type="button" class="wp-fb-min" data-min="15">15 min</button>'
     +     '<button type="button" class="wp-fb-min" data-min="30">30 min</button>'
     +     '<button type="button" class="wp-fb-min" data-min="60">60 min</button>'
@@ -1112,6 +1113,31 @@ function renderFeedback(s) {
 // selected minutes must survive a preview refresh.
 var _wpFbKind = 'bug';
 var _wpFbMin  = 30;
+// FB-143: the fight a report is about, from /?feedback=1&fight=<id>&web=<id>&from=<iso>&to=<iso> (the local
+// "My parses" page opens it). Ids and ISO times only; anything else is ignored. With a fight, the log slice
+// defaults to that fight's window; 15/30/60 stay as alternatives. The box is still unticked until the reporter ticks it.
+function _wpFbFightFromSearch(search) {
+  var q = {};
+  String(search || '').replace(/^\?/, '').split('&').forEach(function (kv) {
+    var i = kv.indexOf('=');
+    if (i > 0) { try { q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); } catch (e) { void e; } }
+  });
+  if (!/^[0-9a-z]{1,12}-[0-9a-f]{6}$/.test(q.fight || '')) return null;
+  var from = Date.parse(q.from || ''), to = Date.parse(q.to || '');
+  if (!(from > 0) || !(to >= from)) return null;
+  return {
+    id: q.fight,
+    web_id: /^[0-9a-f-]{8,64}$/i.test(q.web || '') ? q.web : null,
+    from: new Date(from).toISOString(), to: new Date(to).toISOString(),
+  };
+}
+function _wpFbHm(iso) {
+  var d = new Date(iso);
+  return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+}
+var _wpFbFight = null;
+try { _wpFbFight = _wpFbFightFromSearch(location.search); } catch (e) { void e; }
+var _wpFbUseFight = !!_wpFbFight;
 // The words typed so far, so a rebuilt card gets them back (FB-47: "This send
 // feedback section refreshes and we lose what we were ready to submit").
 var _wpFbDraft = '';
@@ -1234,6 +1260,10 @@ function _wpFbRenderPreview(slice) {
       + esc(slice.reason || 'could not read the log') + '</div>';
     return;
   }
+  if (slice.window_unavailable) {
+    el.innerHTML = '<div style="color:var(--orange);font-size:11px">This fight is older than the part of the log Mimic can read back, so no log is attached. The fight itself is still reported.</div>';
+    return;
+  }
   var head = '<div class="dim" style="font-size:11px;margin-bottom:4px">'
     + slice.lines + ' lines'
     + (slice.removed ? ' · <b style="color:var(--green)">' + slice.removed + ' private lines removed</b>' : '')
@@ -1256,7 +1286,7 @@ async function _wpFbPreviewNow() {
   try {
     var r = await fetch('/api/feedback-preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ minutes: _wpFbMin }),
+      body: JSON.stringify(Object.assign({ minutes: _wpFbMin }, _wpFbFightBody())),
     });
     _wpFbRenderPreview(await r.json());
   } catch (e) { _wpFbRenderPreview({ ok: false, reason: 'could not read the log' }); }
@@ -1314,8 +1344,9 @@ function _wpFbWire() {
       if (picked) await _wpFbAddShots([picked.dataUrl]); else _wpFbRenderShots();
       return;
     }
+    if (t.id === 'wpFbFightBtn') { _wpFbUseFight = true; _wpFbSetMin(_wpFbMin); _wpFbPreviewNow(); return; }
     var min = t.closest('.wp-fb-min');
-    if (min) { _wpFbSetMin(parseInt(min.getAttribute('data-min'), 10) || 30); _wpFbPreviewNow(); return; }
+    if (min) { _wpFbUseFight = false; _wpFbSetMin(parseInt(min.getAttribute('data-min'), 10) || 30); _wpFbPreviewNow(); return; }
     if (t.id === 'wpFbSend') { _wpFbSend(); return; }
     if (t.id === 'wpFbWeb') { _wpFbWeb(); return; }
   });
@@ -1329,11 +1360,20 @@ function _wpFbWire() {
 }
 function _wpFbSetMin(m) {
   _wpFbMin = m;
+  var fightOn = !!(_wpFbFight && _wpFbUseFight);
   var btns = document.querySelectorAll('.wp-fb-min');
   for (var i = 0; i < btns.length; i++) {
-    btns[i].style.opacity = (parseInt(btns[i].getAttribute('data-min'), 10) === m) ? '1' : '0.55';
+    btns[i].style.opacity = (!fightOn && parseInt(btns[i].getAttribute('data-min'), 10) === m) ? '1' : '0.55';
   }
+  var fb = document.getElementById('wpFbFightBtn');
+  if (fb) fb.style.opacity = fightOn ? '1' : '0.55';
+  var lbl = document.getElementById('wpFbAttachLbl');
+  if (lbl) lbl.textContent = fightOn
+    ? 'Attach this fight (' + _wpFbHm(_wpFbFight.from) + '–' + _wpFbHm(_wpFbFight.to) + ')'
+    : 'Attach a slice of my EverQuest log';
 }
+// What the fight context adds to a preview or send call; null when the page was not opened from a fight.
+function _wpFbFightBody() { return _wpFbFight ? { fight: _wpFbFight, use_fight: !!_wpFbUseFight } : {}; }
 // Signed-out path: the link to the anonymous form on eqmimic.quest. The words ride in the URL FRAGMENT
 // (after #), which a browser never sends to a server, so the text cannot land in anyone's request log.
 // Capped at 1800 characters to keep the link a sane length. Returns { url, trimmed }.
@@ -1381,11 +1421,11 @@ async function _wpFbSend() {
   try {
     var r = await fetch('/api/feedback-send', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      body: JSON.stringify(Object.assign({
         category: _wpFbKind, message: text,
         attach_log: !!(cb && cb.checked), minutes: _wpFbMin,
         screenshots: _wpFbShots.slice(0, WP_FB_MAX_SHOTS),
-      }),
+      }, _wpFbFightBody())),
     });
     var j = await r.json();
     if (j && j.ok) {

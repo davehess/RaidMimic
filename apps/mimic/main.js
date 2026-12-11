@@ -7088,15 +7088,26 @@ function openModels() {
 // overlay feature-parity checklist, _overlayEntries and _HIDEALL_FLAGS stay out of it. Returns
 // false when the agent has no port yet, so the caller can fall back to the browser route.
 let feedbackWindow = null;
-function openFeedback() {
+// FB-143: the fight a report is about, from a page's `openFeedback({ fight, web, from, to })`. Ids and ISO times only; a
+// bad value drops the whole context (the form then opens plain). Returns '' or '&fight=…&web=…&from=…&to=…'.
+function _feedbackFightQuery(ctx) {
+  if (!ctx || typeof ctx !== 'object' || typeof ctx.fight !== 'string' || !/^[0-9a-z]{1,12}-[0-9a-f]{6}$/.test(ctx.fight)) return '';
+  const from = typeof ctx.from === 'string' ? Date.parse(ctx.from) : NaN;
+  const to = typeof ctx.to === 'string' ? Date.parse(ctx.to) : NaN;
+  if (!(from > 0) || !(to >= from)) return '';
+  const web = typeof ctx.web === 'string' && /^[0-9a-f-]{8,64}$/i.test(ctx.web) ? '&web=' + ctx.web : '';
+  return '&fight=' + ctx.fight + web + '&from=' + encodeURIComponent(new Date(from).toISOString()) + '&to=' + encodeURIComponent(new Date(to).toISOString());
+}
+function openFeedback(ctx) {
   if (!agentPort) return false;
-  const url = `http://127.0.0.1:${agentPort}/?feedback=1`;
+  const fightQ = _feedbackFightQuery(ctx);
+  const url = `http://127.0.0.1:${agentPort}/?feedback=1` + fightQ;
   if (feedbackWindow && !feedbackWindow.isDestroyed()) {
     try { if (feedbackWindow.isMinimized()) feedbackWindow.restore(); } catch (e) { void e; }
     feedbackWindow.show();
     feedbackWindow.focus();
-    // The agent came back on another port: this window is pointed at nothing, so follow it.
-    if (!feedbackWindow.webContents.getURL().startsWith(`http://127.0.0.1:${agentPort}/`)) {
+    // The agent came back on another port: this window is pointed at nothing, so follow it. A new fight context reloads it too.
+    if (fightQ || !feedbackWindow.webContents.getURL().startsWith(`http://127.0.0.1:${agentPort}/`)) {
       feedbackWindow.loadURL(url).catch((err) => appendAgentLog(`[mimic] feedback window reload REJECTED — ${err && err.message}\n`));
     }
     return true;
@@ -16053,7 +16064,7 @@ ipcMain.handle('open-party-card', () => { showDashboardTab('party'); return true
 ipcMain.handle('party-share-get', async () => { const r = await _agentCall('GET', '/api/party'); return { ok: !!(r && r.ok), on: !!(r && r.share) }; });
 ipcMain.handle('party-share-set', (_e, on) => _partySetShare(!!on));
 // 💬 Feedback in its own window (the dashboard button and the tray item). False = no agent port yet.
-ipcMain.handle('open-feedback', () => openFeedback());
+ipcMain.handle('open-feedback', (_e, ctx) => openFeedback(ctx));
 // 🎒 "On this PC" pages (the dashboard rail group and the tray item). False = no agent port yet.
 ipcMain.handle('open-local-site', (_e, page) => openLocalSite(page));
 // "Send this panel to its own overlay window" — increment 2d of the
