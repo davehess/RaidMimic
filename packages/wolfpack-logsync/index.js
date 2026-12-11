@@ -70,7 +70,8 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
-  "4.1.12": ["Behind the scenes: Mimic now keeps a separate hate list for each mob using the server's own rules (taunts, heals, Evade, deaths, zoning). Nothing you see changes yet; it is being tested before it replaces the threat meter."],
+  "4.1.12": ["Behind the scenes: Mimic now keeps a separate hate list for each mob using the server's own rules (taunts, heals, Evade, deaths, zoning).", "Nothing you see changes yet: it is being tested before it replaces the threat meter."],
+  "4.1.11": ["My replay 3D: raiders now wear their armour's dye colours, read from Zeal for everyone in your raid or group. Turn on /pipeverbose in game for it to work. It stays on your PC."],
   "4.1.10": ["Extended Target: the countdown bar now shows only on mobs nobody is targeting. Tab through mobs and the ones you left stay on the list and count down; the next tab slides the previous one down.", "Extended Target: new options to keep the mobs you tabbed (12 seconds, 30 seconds, 1 or 2 minutes) and to keep still mobs while you stay near them."],
   "4.1.9": ["Extended Target: a mob's health now keeps up with the fight instead of lagging by up to 9 points, and a mob you just tabbed to shows on your list at once.", "Extended Target: a thin bar on every row counts down the 12-second cycle in two server ticks, with the mob's own tick marked once Mimic has learned it."],
   "4.1.8": ["Experimental, Windows: My replay 3D can build a zone's real textures from your own EverQuest folder and show them with a Textured button. It stays on your PC and may not line up with the walls yet."],
@@ -41947,6 +41948,13 @@ function startWebDashboard(port) {
             // Type 5 = Zeal raid roster. Decode + upload (debounced) so the
             // group-based /buffs grid knows the live raid composition.
             if (type === '5') _maybeUploadRaidRoster(e.sample);
+            // Types 5 (raid) and 6 (group) carry each member's look when that raider runs /pipeverbose: kept on
+            // this PC for the local replay's figures (see _looksNoteAppearance). Never queued or uploaded. Zeal sends
+            // the list about ten times a second and a look rarely changes, so each type is read at most every 2 s.
+            if ((type === '5' || type === '6') && Date.now() - (_zeal.looksAt[type] || 0) >= 2000) {
+              _zeal.looksAt[type] = Date.now();
+              _looksNoteZealSample(e.sample);
+            }
           }
         }
         if (events.length) _zeal.lastEventAt = Date.now();
@@ -57505,6 +57513,7 @@ const _zeal = {
   total:         0,
   byType:        {},          // type → count
   lastSamples:   {},          // type → { at, obj }
+  looksAt:       {},          // type → when the raid/group looks were last read (2 s apart)
   lastEventAt:   0,
   updatedAt:     0,
 };
@@ -73691,7 +73700,7 @@ function _looksMap() {
     for (const [k, v] of Object.entries((j && j.looks) || {})) {
       if (!Array.isArray(v)) continue;
       const race = LOOK_RACE_IDS.has(v[0]) ? v[0] : null, gender = v[1] === 0 || v[1] === 1 ? v[1] : null;
-      if (race || gender != null) _looks.map.set(String(k).toLowerCase(), { race, gender, at: Number(v[2]) || 0 });
+      if (race || gender != null) _looks.map.set(String(k).toLowerCase(), { race, gender, at: Number(v[2]) || 0, ap: _looksCleanAp(v[3]) });
     }
   } catch { /* none yet, or unreadable: start empty */ }
   return _looks.map;
@@ -73702,7 +73711,7 @@ function _looksFlush() {
   _looks.dirty = false;
   try {
     const out = {};
-    for (const [k, v] of _looks.map) out[k] = [v.race, v.gender, v.at];
+    for (const [k, v] of _looks.map) out[k] = v.ap ? [v.race, v.gender, v.at, v.ap] : [v.race, v.gender, v.at];
     fs.mkdirSync(path.dirname(_looks.file), { recursive: true });
     fs.writeFileSync(_looks.file + '.tmp', JSON.stringify({ v: 1, looks: out }));
     fs.renameSync(_looks.file + '.tmp', _looks.file);
@@ -73722,13 +73731,72 @@ function _looksNote(name, race, gender, nowMs = Date.now()) {
   if (r == null && g == null) return false;
   const m = _looksMap();
   const cur = m.get(k) || { race: null, gender: null, at: 0 };
-  const next = { race: r != null ? r : cur.race, gender: g != null ? g : cur.gender, at: nowMs };
+  const next = { race: r != null ? r : cur.race, gender: g != null ? g : cur.gender, at: nowMs, ap: cur.ap || null };
   if (next.race === cur.race && next.gender === cur.gender) return false;
   m.delete(k);
   m.set(k, next);   // newest last, so the cap drops the longest-unchanged first
   while (m.size > LOOKS_MAX) m.delete(m.keys().next().value);
   _looksSave();
   return true;
+}
+// Armour dye for the local replay's figures (slice 1 of the dressed figures). The Zeal fork puts `appearance` on every
+// raid (type 5) and group (type 6) entry when the raider runs /pipeverbose: race, gender, face and hair, the material id of
+// head, chest, arms, wrist, hands, legs and feet (equipment[0..6]), the weapons' model numbers (equipment[7..8]) and the
+// tint of each of those seven slots (equipment_colors[0..6], 0xRRGGBB, 0 = undyed). Kept on the looks entry as `ap` and
+// served with the looks; local only, never queued or uploaded.
+function _looksCleanAp(a) {
+  if (!a || typeof a !== 'object') return null;
+  const int = (x, max) => { const n = Math.trunc(Number(x)); return Number.isFinite(n) && n >= 0 && n <= max ? n : 0; };
+  const seven = (v, max) => (Array.isArray(v) ? Array.from({ length: 7 }, (_, i) => int(v[i], max)) : null);
+  const size = Number(a.size);
+  return {
+    face: int(a.face, 255), hair_style: int(a.hair_style, 255), hair_color: int(a.hair_color, 255),
+    beard_style: int(a.beard_style, 255), beard_color: int(a.beard_color, 255), texture: int(a.texture, 255),
+    size: Number.isFinite(size) && size > 0 && size < 100 ? size : 0,
+    mat: seven(a.mat, 0xFFFF), tint: seven(a.tint, 0xFFFFFF), prim_it: int(a.prim_it, 0xFFFFF), sec_it: int(a.sec_it, 0xFFFFF),
+    seenAt: int(a.seenAt, Number.MAX_SAFE_INTEGER), spawn_id: int(a.spawn_id, 0xFFFFFF), zone_id: int(a.zone_id, 0xFFFF),
+  };
+}
+// What makes two looks the same: everything but when and where the raider was seen.
+function _looksApKey(ap) { return JSON.stringify(Object.assign({}, ap, { seenAt: 0, spawn_id: 0, zone_id: 0 })); }
+// Learn the dye of the raiders in one Zeal raid/group sample (an array of entries). Returns true when a look changed;
+// an unchanged look only refreshes its seenAt in memory and writes nothing.
+function _looksNoteAppearance(members, nowMs = Date.now()) {
+  let changed = false;
+  try {
+    if (!Array.isArray(members)) return false;
+    for (const m of members) {
+      const app = m && m.appearance;
+      if (!app || typeof app !== 'object') continue;
+      const name = String(m.name || '').trim();
+      _looksNote(name, Number(app.race), Number(app.gender), nowMs);
+      const e = _looksMap().get(name.toLowerCase());
+      if (!e) continue;
+      const eq = Array.isArray(app.equipment) ? app.equipment : [];
+      const col = Array.isArray(app.equipment_colors) ? app.equipment_colors.map(c => (Number(c) || 0) & 0xFFFFFF) : null;
+      const ap = _looksCleanAp({
+        face: app.face, hair_style: app.hair_style, hair_color: app.hair_color, beard_style: app.beard_style,
+        beard_color: app.beard_color, texture: app.texture, size: app.size,
+        mat: Array.isArray(app.equipment) ? eq : null, tint: col, prim_it: eq[7], sec_it: eq[8],
+        seenAt: nowMs, spawn_id: m.spawn_id, zone_id: m.zone_id,
+      });
+      if (e.ap && _looksApKey(e.ap) === _looksApKey(ap)) { e.ap.seenAt = nowMs; continue; }
+      e.ap = ap;
+      e.at = nowMs;
+      changed = true;
+      _looksSave();
+    }
+  } catch { /* a look is a nicety: never break the pipe handler */ }
+  return changed;
+}
+// The pipe sample carries its entries as a JSON string in `data` (as the raid roster reads it).
+function _looksNoteZealSample(sample) {
+  try {
+    const d = sample && sample.data;
+    if (typeof d === 'string' && d.indexOf('"appearance"') < 0) return false;   // the usual case: nobody verbose
+    const members = typeof d === 'string' ? JSON.parse(d) : d;
+    return _looksNoteAppearance(members);
+  } catch { return false; }
 }
 // One recorder tick: the races /who has told us for the raiders in this frame, and the gender of whoever this PC
 // targets (Zeal's target look), when that target is a raider in the frame or someone a /who listed.
@@ -73813,7 +73881,7 @@ function _localTrackLooks(nowMs = Date.now()) {
     }
   }
   const looks = {};
-  for (const [k, v] of _looksMap()) if (v.race) looks[k] = [v.race, v.gender];
+  for (const [k, v] of _looksMap()) if (v.race) looks[k] = v.ap ? [v.race, v.gender, v.ap] : [v.race, v.gender];
   // Races a /who told us this run that the recorder has not met yet.
   for (const [k, w] of whoData) {
     if (looks[k] || !w || !w.race) continue;
@@ -77429,7 +77497,7 @@ module.exports = {
   AGENT_VERSION,
   // Local store + own position recorder (2026-10-21): see the block above module.exports.
   _trackBackfillRun, _trackBackfillSeen, _applyTuningResponse, _localStore, _localStoreOpen, _localTrackFrame, _localTrackMinuteRow, _localTrackNightKey, _localTrackTick, _localTrackClose, _localTrackPush,
-  _localTrackNights, _localTrackWindow, _localTrackBosses, _localTrackMap, _mapPaths, _localTrackRoute, _localTrackSetStoreForTest, _localTrackLooks, _looksNote, _looksNoteFrame, _looksFlush, _looksModelFile, _zoneModelFile, _looksResetForTest, _deathNoteEvent, _deathNoteFrame, _deathBuildStory, _relvLogZone, _localDeathsRoute, _deathHits, _deathLast, _deathPrefsForTest: (p) => { stats.characterPrefs = p; }, _localRecorderStart, _localRecorderStop,
+  _localTrackNights, _localTrackWindow, _localTrackBosses, _localTrackMap, _mapPaths, _localTrackRoute, _localTrackSetStoreForTest, _localTrackLooks, _looksNote, _looksNoteFrame, _looksNoteAppearance, _looksNoteZealSample, _looksFlush, _looksModelFile, _zoneModelFile, _looksResetForTest, _deathNoteEvent, _deathNoteFrame, _deathBuildStory, _relvLogZone, _localDeathsRoute, _deathHits, _deathLast, _deathPrefsForTest: (p) => { stats.characterPrefs = p; }, _localRecorderStart, _localRecorderStop,
   // My parses on the local site + the guild's record kept beside it (2026-10-21): see the block above module.exports.
   _localParsesAnswer, _localParsesRoute, _localFights, _localFoldPlayers, _localParseDiff, _localHubMatch, _localHubClean, _localHubApply, _localHubEncounters, _localHubSync,
   _localHubStatus, _localHubResetForTest, LOCAL_HUB_KIND, LOCAL_HUB_STATE_KIND, LOCAL_HUB_MATCH_MS,

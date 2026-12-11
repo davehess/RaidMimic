@@ -3717,6 +3717,15 @@ bugs were a missing item from that list.
   mesh's box and `Replay3D.tsx` `buildWaterMesh` draws the surfaces behind a Water button; `test/replay-water.test.js`. Mimic passes the models folder
   and the Models window's "My replay shows" pick to the agent as `WOLFPACK_MODELS_DIR` / `WOLFPACK_MODELS_PREFS`.
   `models-prefs-set` and `models-build-all` are STRICT. The website passes no source and keeps its spheres (§220).
+  **Armour dye (agent 4.1.11, web 2.2.68, slice 1):** the Zeal fork's raid (type 5) and group (type 6) entries carry each
+  member's `appearance` when that raider runs `/pipeverbose` (equipment[0..6] material per armour slot, [7..8] weapon models,
+  equipment_colors[0..6] dye as 0xRRGGBB). The agent reads them at most every 2 s per type (`_looksNoteZealSample` →
+  `_looksNoteAppearance`), keeps them on the looks entry as `ap` (written to `local/looks.json` only when the look changes)
+  and serves `looks:{ name:[race, gender, ap?] }`. `Figures3D` maps each material to a slot by the EQ texture name's part code
+  (`web/app/spectator/replay/figureTint.ts`: he, ch, ua, fa, hn, lg, ft) and multiplies its colour by that slot's dye on the
+  figure's own clone. Unconfirmed on a real PC: whether the converted models' material names carry those codes; the Models
+  window's "Material names" toggle lists them. Real armour textures and weapon models are slice 2. Nothing is uploaded.
+  `test/dressed-figures.test.js`.
   **Textured zone (agent 4.1.8, web 2.2.67, DECISIONS §693, experimental, alignment unverified):** `apps/mimic/modelLibrary.js`
   `loadZone` runs the pinned converter on `<zone>.s3d` into `<userData>/zones/<zone>/<zone>.glb` (IPC `zone-export`, not strict;
   `zoneExportBlocked` waits for a fight or raid, read from the agent's `/api/state` `fightLive` / `raidHold`); the agent serves it at
