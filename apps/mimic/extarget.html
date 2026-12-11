@@ -104,6 +104,17 @@
     border-radius:2px;overflow:hidden;margin-top:3px}
   .bar .fill{height:100%;transition:width 250ms ease,background 250ms ease}
   .bar .fill.hi{background:var(--wp-green)} .bar .fill.mid{background:#f0b429} .bar .fill.lo{background:#f87171}
+  /* Tick bar — the bottom edge of every row. One 12 s cycle drained by CSS (no JS per frame): two 6 s halves, the
+     divider at the middle and the empty end are the SERVER tick; the orange marks are this mob's OWN tick, drawn only
+     once the agent has learned it. Markup is constant per row; JS sets only the phase and the marks (paintTicks). */
+  .tickbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,0.07);overflow:hidden;
+    border-radius:0 0 3px 3px;pointer-events:none}
+  .tickbar .tb-fill{position:absolute;top:0;bottom:0;left:0;right:0;background:var(--wp-blue);opacity:.8;
+    transform-origin:left center;animation:tbdrain 12s linear infinite;animation-delay:var(--tb-delay,0s)}
+  .tickbar .tb-div{position:absolute;top:0;bottom:0;left:50%;width:1px;background:rgba(0,0,0,0.7)}
+  .tickbar .tb-m{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--wp-orange);display:none}
+  .tickbar.off .tb-fill{animation:none;transform:scaleX(0)}
+  @keyframes tbdrain{from{transform:scaleX(1)}to{transform:scaleX(0)}}
   /* Debuff chips — the detrimental casts landed on this target. */
   .debuffs{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
   .debuffs .chip{font-size:8px;line-height:1.4;padding:0 4px;border-radius:2px;
@@ -518,6 +529,63 @@
   function rowKey(t){
     return 'row:' + (t.name || '?') + '|' + (t.kind || '') + '|' + (t.dup_index || '') + '|' + (t.owner || '');
   }
+  function selfKey(t){ return 'self:' + (t.spawn_id > 0 ? t.spawn_id : t.name); }
+  // ── Tick bar ───────────────────────────────────────────────────────────────
+  // Rows carry server_tick_at / mob_tick_at (absolute ms of ONE tick boundary, set by the agent; mob null until
+  // learned). Both are 6 s periodic, so we keep a smoothed anchor and let CSS run the 12 s cycle from it. The HTML of
+  // a row never changes with them (byte-stable across polls): paintTicks restarts the animation only when an anchor
+  // moved by more than the smoothing allows. smoothAnchor is the same function as in zealhealth.html / triggers.html.
+  var TB_TICK = 6000, TB_CYCLE = 12000;
+  function smoothAnchor(prev, next, cycle){
+    if (prev == null || !(cycle > 0)) return next;
+    var err = (((next - prev) % cycle) + cycle) % cycle;
+    if (err > cycle / 2) err -= cycle;
+    var a = Math.abs(err);
+    if (a < 250) return prev;
+    if (a > 1500) return next;
+    return prev + err * 0.25;
+  }
+  function _mod(a, n){ return ((a % n) + n) % n; }
+  var _tbSrv = null;     // the smoothed server tick anchor, shared by every row
+  var _tbMob = {};       // row key → the smoothed mob tick anchor
+  function noteTicks(list, keyFn){
+    var kept = {}, srv = null;
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (srv == null && t.server_tick_at != null && isFinite(Number(t.server_tick_at))) srv = Number(t.server_tick_at);
+      if (t.mob_tick_at != null && isFinite(Number(t.mob_tick_at))) {
+        var k = keyFn(t);
+        kept[k] = smoothAnchor(_tbMob[k], Number(t.mob_tick_at), TB_TICK);
+      }
+    }
+    _tbMob = kept;
+    _tbSrv = srv == null ? null : smoothAnchor(_tbSrv, srv, TB_TICK);
+  }
+  function tickBarHtml(key){
+    return '<div class="tickbar off" data-tbk="' + esc(key) + '"><i class="tb-fill"></i><i class="tb-div"></i><i class="tb-m"></i><i class="tb-m"></i></div>';
+  }
+  function paintTicks(root){
+    var els = root.querySelectorAll('.tickbar');
+    var now = Date.now();
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i], mob = _tbMob[el.getAttribute('data-tbk')];
+      mob = mob == null ? null : mob;
+      var base = _tbSrv != null ? _tbSrv : mob;
+      var sig = base == null ? 'off' : Math.round(base) + '|' + (mob == null ? '' : Math.round(mob));
+      if (el.__tb === sig) continue;
+      el.__tb = sig;
+      if (base == null) { el.classList.add('off'); continue; }
+      el.classList.remove('off');
+      var fill = el.querySelector('.tb-fill'), ms = el.querySelectorAll('.tb-m');
+      fill.style.animation = 'none'; void fill.offsetWidth; fill.style.animation = '';   // restart so the new phase counts from now
+      fill.style.setProperty('--tb-delay', (-_mod(now - base, TB_CYCLE)) + 'ms');
+      if (mob == null) { ms[0].style.display = 'none'; ms[1].style.display = 'none'; continue; }
+      var m0 = _mod(mob - base, TB_TICK);
+      ms[0].style.left = ((1 - m0 / TB_CYCLE) * 100) + '%';
+      ms[1].style.left = ((1 - (m0 + TB_TICK) / TB_CYCLE) * 100) + '%';
+      ms[0].style.display = 'block'; ms[1].style.display = 'block';
+    }
+  }
   // Zeal /tag shapes → glyphs, colored like Zeal's arrows. P = pet paw,
   // S = stop sign; unknown/absent shapes render nothing.
   var ZTAG_SHAPES = { R:['\u25B2','#f85149'], O:['\u25B2','#f0883e'], Y:['\u25B2','#f0b429'],
@@ -668,6 +736,7 @@
       +    whoLine
       +    timersLine(t.timers)
       +    deb
+      +    tickBarHtml(key)
       +  '</div>';
   }
 
@@ -722,6 +791,7 @@
       +    '<span class="hp ' + tier + ' wp-mini-num">' + (t.hp_pct != null ? Math.round(t.hp_pct) + '%' : '—') + '</span>'
       +    '<div class="bar wp-mini-bar"><div class="fill ' + tier + '" style="width:' + bw + '%"></div></div>'
       +    '<span class="mtail">' + tail + '</span>'
+      +    tickBarHtml(rowKey(t))
       +  '</div>';
   }
 
@@ -834,18 +904,20 @@
     var id = (t.spawn_id != null && t.spawn_id > 0)
       ? '<span class="known" title="Spawn id from the game client">#' + esc(t.spawn_id) + '</span>'
       : '<span class="noid" title="Zeal gave no spawn id for this one, so it is listed by name">no id</span>';
-    return '<div class="row selfrow' + (age < 5 ? ' now' : '') + (fade ? ' fade-' + fade : '') + '" data-k="' + esc('self:' + (t.spawn_id > 0 ? t.spawn_id : t.name)) + '">'
+    return '<div class="row selfrow' + (age < 5 ? ' now' : '') + (fade ? ' fade-' + fade : '') + '" data-k="' + esc(selfKey(t)) + '">'
       +    '<span class="nm-wrap"><span class="nm">' + esc(t.name) + '</span>' + id + '</span>'
       +    '<span class="ago">' + selfAgo(age) + '</span>'
       +    '<span class="hp ' + tier + '">' + (t.hp_pct != null ? Math.round(t.hp_pct) + '%' : '—') + '</span>'
       +    '<div class="bar"><div class="fill ' + tier + '" style="width:' + bw + '%"></div></div>'
       +    timersLine(t.timers)
+      +    tickBarHtml(selfKey(t))
       +  '</div>';
   }
   function renderSelf(payload){
     var rowsEl = document.getElementById('rows'), emptyEl = document.getElementById('empty');
     var cntEl = document.getElementById('cnt'), footEl = document.getElementById('foot');
     var list = Array.isArray(payload.targets) ? payload.targets : [];
+    noteTicks(list, selfKey);
     var html = '';
     for (var i = 0; i < list.length; i++) html += selfRowHtml(list[i], payload.keep_secs);
     cntEl.innerHTML = '<span>' + list.length + ' kept</span>';
@@ -857,6 +929,7 @@
       rowsEl.__wpHtml = html;
       try { window.mimic && window.mimic.autoFitOverlay && window.mimic.autoFitOverlay(document.getElementById('wrap')); } catch (e) {}
     }
+    paintTicks(rowsEl);
   }
 
   var _lastPayload = null;
@@ -868,6 +941,7 @@
     var cntEl   = document.getElementById('cnt');
     var footEl  = document.getElementById('foot');
     var all = (payload && Array.isArray(payload.targets)) ? payload.targets : [];
+    noteTicks(all, rowKey);
     var hiddenNow = 0;
     var targets = all.filter(function(t){
       if (!_showOffTank && t.off_tank && !t.raider_count) return false;
@@ -993,6 +1067,7 @@
       }
       try { window.mimic && window.mimic.autoFitOverlay && window.mimic.autoFitOverlay(document.getElementById('wrap')); } catch (e) {}
     }
+    paintTicks(rowsEl);
     var footParts = [];
     if (anyAmb) footParts.push('<span><b>*</b> non-unique name — buffs/debuffs may be inaccurate (same-name mobs share a name on the pipe).</span>');
     if (hiddenNow > 0) footParts.push('<span>' + hiddenNow + ' hidden<span class="unhide" data-wp-interact data-unhide="1">show all</span></span>');
