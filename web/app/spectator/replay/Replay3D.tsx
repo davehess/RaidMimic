@@ -37,10 +37,11 @@
 // raider); the raider's own movement carries the camera with it, so playback has no lag. See lib/replayFollow.ts.
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import {
-  AmbientLight, BufferAttribute, BufferGeometry, CircleGeometry, Color, DirectionalLight, DoubleSide, InstancedMesh, Matrix4, Mesh,
+  AmbientLight, BufferAttribute, BufferGeometry, CircleGeometry, Color, DirectionalLight, DoubleSide, Group, InstancedMesh, Matrix4, Mesh,
   Line, LineBasicMaterial, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, PerspectiveCamera, Quaternion,
   RingGeometry, Scene, SphereGeometry, SRGBColorSpace, Vector3, WebGLRenderer,
 } from 'three';
+import { glbToThreeMatrix } from '@/lib/zoneModel';
 import { GUIDE_ALPHA, healLabel, labelledArcs, landPulse, type Arc } from '@/lib/replayHeals';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { classAbbr, classColor } from '@/lib/spectator';
@@ -84,6 +85,8 @@ type Props = {
   floors: boolean;
   /** Where the packed walls come from; the members' route when omitted (the public share page passes its own). */
   meshUrl?: (zone: string, floors: '' | '1' | 'only') => string;
+  /** Where the textured zone comes from (Mimic's local replay only; absent on the website, which never has client art). */
+  texturedUrl?: (zone: string, probe: boolean) => string;
   bridgeRef: MutableRefObject<Bridge3D | null>;
   onReady: () => void;                      // the bridge is live: ask for a frame
   onFail: () => void;                       // no WebGL: the board goes back to 2D
@@ -261,12 +264,39 @@ function disposeMesh(c: Ctx, m: Mesh | null) {
   (m.material as MeshLambertMaterial | MeshBasicMaterial).dispose();
 }
 
-export default function Replay3D({ zone, floors, meshUrl, bridgeRef, onReady, onFail, onPick, onPanAway, onKeyDown, label, figures }: Props) {
+/** The textured zone's geometry, materials and their images, all of it. */
+function disposeGroup(c: Ctx, g: Group | null) {
+  if (!g) return;
+  c.scene.remove(g);
+  g.traverse(o => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    m.geometry.dispose();
+    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+      for (const v of Object.values(mat)) if (v && (v as { isTexture?: boolean }).isTexture) (v as { dispose(): void }).dispose();
+      mat.dispose();
+    }
+  });
+}
+
+/** Mimic's own bridge, present in its windows only: asks for the zone to be converted from the player's EverQuest folder. */
+type ZoneExportBridge = { zoneExport?: (zone: string) => Promise<{ ok: boolean; error?: string }> };
+const mimicBridge = (): ZoneExportBridge | null => (typeof window === 'undefined' ? null : (window as unknown as { mimic?: ZoneExportBridge }).mimic || null);
+
+export default function Replay3D({ zone, floors, meshUrl, texturedUrl, bridgeRef, onReady, onFail, onPick, onPanAway, onKeyDown, label, figures }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const ctxRef = useRef<Ctx | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [floorStatus, setFloorStatus] = useState<Status>('idle');
   const [waterStatus, setWaterStatus] = useState<Status>('idle');
+  // The textured zone (Mimic's local replay only). 'none' = this PC has not converted the zone; 'ready' = it answers.
+  const [texStatus, setTexStatus] = useState<Status | 'building'>('idle');
+  const [texOn, setTexOn] = useState(false);          // off by default: the walls stay the baseline
+  const [texNote, setTexNote] = useState('');
+  const texOnRef = useRef(texOn);
+  texOnRef.current = texOn;
+  const texGroupRef = useRef<Group | null>(null);
+  const [texTries, setTexTries] = useState(0);
   const [waterOn, setWaterOn] = useState(true);   // on by default; the button only exists in a zone that has liquid
   const waterRef = useRef(waterOn);
   waterRef.current = waterOn;
@@ -893,6 +923,7 @@ export default function Replay3D({ zone, floors, meshUrl, bridgeRef, onReady, on
         if (!u.tris) { setStatus('none'); return; }
 
         const wall = buildMesh(u);
+        wall.visible = !texOnRef.current;
         c.scene.add(wall);
         c.wall = wall;
         c.wallGrid = buildTriGrid(wall.geometry.getAttribute('position').array as Float32Array);
@@ -951,7 +982,7 @@ export default function Replay3D({ zone, floors, meshUrl, bridgeRef, onReady, on
         c.floorGrid = built.grid;
         if (!built.mesh) { setFloorStatus('none'); c.request(); return; }
         const floor = built.mesh;
-        floor.visible = floorsRef.current;
+        floor.visible = floorsRef.current && !texOnRef.current;
         c.scene.add(floor);
         c.floor = floor;
         setFloorStatus('ready');
@@ -1009,6 +1040,84 @@ export default function Replay3D({ zone, floors, meshUrl, bridgeRef, onReady, on
     if (c?.water) { c.water.visible = waterOn; c.request(); }
   }, [waterOn]);
 
+  // ── the textured zone: only where a source is given (Mimic's local replay). One small probe per zone says whether this PC
+  // has converted it; the glb itself is fetched, with its loader, only when the Textured button is turned on.
+  useEffect(() => {
+    setTexOn(false);
+    setTexNote('');
+    if (!zone || !texturedUrl) { setTexStatus('idle'); return; }
+    const ac = new AbortController();
+    setTexStatus('loading');
+    fetch(texturedUrl(zone, true), { signal: ac.signal })
+      .then(res => { if (!ac.signal.aborted) setTexStatus(res.ok ? 'ready' : 'none'); })
+      .catch(() => { if (!ac.signal.aborted) setTexStatus('none'); });
+    return () => ac.abort();
+  }, [zone, texturedUrl, texTries]);
+
+  useEffect(() => {
+    const c = ctxRef.current;
+    if (!c || !zone || !texturedUrl || texStatus !== 'ready' || !texOn) return;
+    const ac = new AbortController();
+    const show = (on: boolean) => {
+      if (c.wall) c.wall.visible = !on;
+      if (c.floor) c.floor.visible = !on && floorsRef.current;
+      if (texGroupRef.current) texGroupRef.current.visible = on;
+      c.request();
+    };
+    if (texGroupRef.current) { show(true); return () => show(false); }
+    setTexNote('Loading textures…');
+    (async () => {
+      try {
+        const [{ GLTFLoader }, res] = await Promise.all([
+          import('three/examples/jsm/loaders/GLTFLoader.js'),
+          fetch(texturedUrl(zone, false), { signal: ac.signal }),
+        ]);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const gltf = await new GLTFLoader().parseAsync(await res.arrayBuffer(), '');
+        if (ac.signal.aborted || c.dead) { disposeGroup(c, gltf.scene as Group); return; }
+        // The model is in the client's frame; one matrix (lib/zoneModel.ts) puts it in the walls' world. That swap is a
+        // reflection, so every face is drawn from both sides.
+        const group = new Group();
+        group.add(gltf.scene);
+        const m = glbToThreeMatrix();
+        group.matrixAutoUpdate = false;
+        group.matrix.set(m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, 0, 0, 0, 1);
+        group.traverse(o => {
+          const mesh = o as Mesh;
+          if (!mesh.isMesh) return;
+          for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) mat.side = DoubleSide;
+        });
+        c.scene.add(group);
+        texGroupRef.current = group;
+        setTexNote('');
+        show(true);
+      } catch (e) {
+        if (!ac.signal.aborted) { setTexNote('The textures did not load.'); setTexOn(false); }
+      }
+    })();
+    return () => { ac.abort(); if (texGroupRef.current) show(false); };
+  }, [zone, texturedUrl, texStatus, texOn]);
+
+  // A new zone or this view going away: the textured model goes with it.
+  useEffect(() => {
+    const c = ctxRef.current;
+    return () => {
+      if (c && texGroupRef.current) { disposeGroup(c, texGroupRef.current); texGroupRef.current = null; c.request(); }
+    };
+  }, [zone]);
+
+  // Ask Mimic to convert this zone from the player's own EverQuest folder (its bridge exists in Mimic's windows only).
+  const buildTextures = () => {
+    const b = mimicBridge();
+    if (!zone || !b?.zoneExport) return;
+    setTexStatus('building');
+    setTexNote('Building textures from your EverQuest folder…');
+    b.zoneExport(zone).then(r => {
+      if (r && r.ok) { setTexNote(''); setTexTries(t => t + 1); }
+      else { setTexStatus('none'); setTexNote(r && r.error === 'cancelled' ? '' : r && r.error ? r.error : 'The zone did not convert.'); }
+    }, () => { setTexStatus('none'); setTexNote('The zone did not convert.'); });
+  };
+
   return (
     <div ref={hostRef} tabIndex={0} role="img" aria-label={label} onKeyDown={onKeyDown}
       className="absolute inset-0 overflow-hidden bg-bg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue"
@@ -1031,6 +1140,20 @@ export default function Replay3D({ zone, floors, meshUrl, bridgeRef, onReady, on
           Water
         </button>
       )}
+      {texturedUrl && texStatus === 'ready' && (
+        <button type="button" aria-pressed={texOn} onClick={() => setTexOn(v => !v)}
+          className={'absolute bottom-2 right-[4.5rem] rounded border px-2 py-1 text-xs ' +
+            (texOn ? 'border-accent bg-accent/20 text-text' : 'border-border bg-panel/90 text-dim')}>
+          Textured
+        </button>
+      )}
+      {texturedUrl && texStatus === 'none' && mimicBridge()?.zoneExport && (
+        <button type="button" onClick={buildTextures}
+          className="absolute bottom-2 right-[4.5rem] rounded border border-border bg-panel/90 px-2 py-1 text-xs text-dim">
+          Build textures
+        </button>
+      )}
+      {texNote && <Note>{texNote}</Note>}
       {status === 'ready' && floors && floorStatus === 'loading' && <Note>Loading floors…</Note>}
       {status === 'ready' && floors && floorStatus === 'error' && (
         <Note>

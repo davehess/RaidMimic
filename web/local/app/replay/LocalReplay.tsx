@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ReplayBoard, { type BoundedReplay } from '@/app/spectator/replay/ReplayBoard';
 import type { FigureSource } from '@/app/spectator/replay/Figures3D';
+import { zoneModelUrl } from '@/lib/zoneModel';
 import {
   MINUTE_MS, defaultSessionIndex, sessionLabel, summarizeNights,
   type NightMinute, type NightSummary, type ReplaySession,
@@ -33,6 +34,7 @@ function localUrls(): BoundedReplay['urls'] {
     bosses: night => `${API}/bosses?night=${encodeURIComponent(night)}`,
     map: zone => `${API}/map?zone=${encodeURIComponent(zone)}`,
     mesh: (zone, floors) => `${API}/mesh?zone=${encodeURIComponent(zone)}${floors ? `&floors=${floors}` : ''}`,   // the agent packs the EQEmu mesh it caches for the radar; 404 = none for the zone
+    zoneModel: (zone, probe) => zoneModelUrl(zone) + (probe ? '&probe=1' : ''),   // the zone Mimic converted from this PC's EverQuest folder; 404 = not converted
   };
 }
 

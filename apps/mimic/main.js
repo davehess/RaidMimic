@@ -4859,6 +4859,7 @@ async function launchAgent() {
     const mp = require('./modelLibrary').modelPaths(app.getPath('userData'));
     env.WOLFPACK_MODELS_DIR = mp.exportsDir;
     env.WOLFPACK_MODELS_PREFS = mp.prefsFile;
+    env.WOLFPACK_ZONES_DIR = mp.zonesDir;   // the textured zones Mimic converted (the replay's Textured button)
   } catch (e) { void e; }
   // Plural, path-delimited. The agent prefers this over its own watched-log
   // inference, which cannot see a folder that has never produced a log.
@@ -7060,6 +7061,8 @@ function _models() {
       // Mimic's log file, not stdout: when Mimic was started from a shell that has since closed, console.log threw
       // EPIPE as an uncaught exception and the Models window never got its answer (the guild lead, 2026-11-27).
       log: (m) => appendAgentLog(String(m) + '\n'),
+      // The textured zone is only built between fights: the agent's own word on whether one is live (DECISIONS §693).
+      zoneGate: () => _agentCall('GET', '/api/state'),
     });
   }
   return _modelLib;
@@ -16053,6 +16056,26 @@ ipcMain.handle('models-load', (e, req) => _models().load(req || {}, (text) => {
   try { if (!e.sender.isDestroyed()) e.sender.send('models-progress', String(text || '')); } catch { /* window closed */ }
 }));
 ipcMain.handle('models-clear-cache', () => _models().clearCache());
+// The local replay's "Build textures" (DECISIONS §693): converts one zone from the player's EverQuest folder, once.
+// Not a STRICT channel: the page that asks is the agent's own http://127.0.0.1 replay. Because it downloads and runs the
+// converter (what STRICT_CHANNELS guards), Mimic itself asks the player first in a native dialog, so a page alone can only
+// raise a question. The zone name is checked here and in the library (letters and digits only); nothing leaves this PC.
+ipcMain.handle('zone-export', async (e, zone) => {
+  const z = String(zone || '').toLowerCase();
+  if (!/^[a-z0-9]{2,24}$/.test(z)) return { ok: false, error: 'unknown zone' };
+  let win = null;
+  try { win = BrowserWindow.fromWebContents(e.sender); } catch { win = null; }
+  const ask = await dialog.showMessageBox(win || null, {
+    type: 'question', buttons: ['Build', 'Cancel'], defaultId: 0, cancelId: 1, noLink: true,
+    title: 'Textured zone', message: 'Build the textured ' + z + ' from your EverQuest folder?',
+    detail: 'Mimic converts the zone on this PC, once. Nothing is uploaded.',
+  });
+  if (ask.response !== 0) return { ok: false, error: 'cancelled' };
+  const r = await _models().loadZone(z, (text) => {
+    try { if (!e.sender.isDestroyed()) e.sender.send('models-progress', String(text || '')); } catch { /* window closed */ }
+  });
+  return { ok: !!(r && r.ok), error: r && r.error ? String(r.error) : undefined };
+});
 // My replay's look (old / new) and "Build all" for it. Set and build are STRICT in ipcGuard.js.
 ipcMain.handle('models-prefs-get', () => _models().getPrefs());
 ipcMain.handle('models-prefs-set', (_e, p) => _models().setPrefs(p || {}));

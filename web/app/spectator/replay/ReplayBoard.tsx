@@ -723,6 +723,8 @@ export type BoundedReplay = {
     bosses: ((nightKey: string) => string) | null;
     map: (zone: string) => string;
     mesh: (zone: string, floors: '' | '1' | 'only') => string;
+    /** The textured zone converted on this PC (Mimic's local replay only). Absent: no Textured button. */
+    zoneModel?: (zone: string, probe: boolean) => string;
   };
   seek?: { t: number; n: number } | null;
   /** The caller wants no 3D at all: the 2D/3D switch is left off and the map stays 2D. */
@@ -2010,7 +2012,7 @@ export default function ReplayBoard({ bounded, timeline, mine }: { bounded?: Bou
                     onPointerCancel={handlers(p).onPointerUp}
                     onKeyDown={onKeyDown} />
                   {mode === '3d' && z && (
-                    <Replay3D zone={z} floors={floors} meshUrl={bounded?.urls.mesh} figures={bounded?.figures} bridgeRef={bridges[i]} onReady={schedule} onKeyDown={onKeyDown}
+                    <Replay3D zone={z} floors={floors} meshUrl={bounded?.urls.mesh} texturedUrl={bounded?.urls.zoneModel} figures={bounded?.figures} bridgeRef={bridges[i]} onReady={schedule} onKeyDown={onKeyDown}
                       onPick={pick} onPanAway={panAway}
                       onFail={() => { setNo3d(true); setMode('2d'); }}
                       label={aria} />

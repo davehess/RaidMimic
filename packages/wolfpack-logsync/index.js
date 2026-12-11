@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.8": ["Experimental, Windows: My replay 3D can build a zone's real textures from your own EverQuest folder and show them with a Textured button. It stays on your PC and may not line up with the walls yet."],
   "4.1.7": ["My replay 3D: water and lava areas are now drawn, so zones like the Plane of Water no longer look like empty space. The new Water button turns them off."],
   "4.1.6": ["Chat overlay: an item someone links in chat is now a purple link. Click the name to copy it so you can paste it in game; click the small arrow to open it on PQDI."],
   "4.1.5": ["CH chain: a chain is picked up in whatever chat channel it runs in, including names like Bcqc-heals, and the Command Center shows the healers' mana from it.", "Number and letter chains are kept apart; Mimic follows the one you call on, or pick Numbers / Letters on the overlay.", "The metronome needs no setup: it follows the call before yours and the chain's own beat."],
@@ -21846,6 +21847,9 @@ function _serializeForDashboard() {
     knownPets:          [...knownPetOwners.entries()].map(([pet, owners]) => ({ pet, owners: [...owners] })),
     uploadQueue:        uploadQueueSnapshot(),
     updateBlocked:      _updateBlockedReason(),
+    // Mimic's textured-zone export reads these two and waits while either is true (apps/mimic/modelLibrary.js zoneExportBlocked).
+    fightLive:          !!_liveFightActive(),
+    raidHold:           !!_raidHold,
     staleBackfills:     _staleBackfillsSummary(),
   };
 }
@@ -72849,6 +72853,20 @@ function _localTrackRoute(req, res) {
     _localTrackWater(u.searchParams.get('zone'), res).catch(() => send({ status: 500, body: { error: 'water map unavailable' } }));
     return true;
   }
+  // The zone Mimic converted from the player's own EverQuest folder, textures inside the glb (DECISIONS §693). ?probe=1 answers
+  // 200 {ready:true} without the file, so the page can ask whether to offer the Textured button. 404: not converted on this PC.
+  if (u.pathname === '/api/local/track/zone-model') {
+    const file = _zoneModelFile(u.searchParams.get('zone'));
+    let st = null;
+    try { st = file ? fs.statSync(file) : null; } catch { st = null; }
+    if (!st || !st.isFile()) { send({ status: file ? 404 : 400, body: { error: file ? 'zone not converted on this PC' : 'bad zone' } }); return true; }
+    if (u.searchParams.get('probe') === '1') { send({ status: 200, body: { ready: true } }); return true; }
+    res.writeHead(200, { 'Content-Type': 'model/gltf-binary', 'Content-Length': st.size, 'Cache-Control': 'no-store' });
+    const stream = fs.createReadStream(file);
+    stream.on('error', () => { try { res.destroy(); } catch { void 0; } });
+    stream.pipe(res);
+    return true;
+  }
   if (u.pathname === '/api/local/track/looks') {
     let out;
     try { out = _localTrackLooks(); } catch { out = { status: 500, body: { error: 'looks unavailable' } }; }
@@ -72999,6 +73017,16 @@ function _looksModelFile(set, race, female) {
   // apps/mimic/modelLibrary.js source(): the same archive rule (test/local-replay-figures.test.js holds the two equal).
   const archive = set === 'new' ? 'global' + model : code === 'ik' ? 'global4' : code === 'ke' ? 'global7' : 'global';
   return path.join(dir, archive, 'Characters', model + '.glb');
+}
+// Mimic hands the folder it keeps converted zones in to the agent at spawn (WOLFPACK_ZONES_DIR). The path is built from the
+// matched zone name (letters and digits, as apps/mimic/modelLibrary.js ZONE_RE) and nothing else of the URL, so a name like
+// "..", "a/b" or "x%2e%2e" never reaches the file system. null = no folder, or not a zone name.
+const ZONE_MODEL_RE = /^[a-z0-9]{2,24}$/;
+function _zoneModelFile(zone) {
+  const dir = process.env.WOLFPACK_ZONES_DIR;
+  const z = typeof zone === 'string' ? zone.toLowerCase() : '';
+  if (!dir || !ZONE_MODEL_RE.test(z)) return null;
+  return path.join(dir, z, z + '.glb');
 }
 function _looksPrefSet() {
   try {
@@ -76634,7 +76662,7 @@ module.exports = {
   AGENT_VERSION,
   // Local store + own position recorder (2026-10-21): see the block above module.exports.
   _trackBackfillRun, _trackBackfillSeen, _applyTuningResponse, _localStore, _localStoreOpen, _localTrackFrame, _localTrackMinuteRow, _localTrackNightKey, _localTrackTick, _localTrackClose, _localTrackPush,
-  _localTrackNights, _localTrackWindow, _localTrackBosses, _localTrackMap, _mapPaths, _localTrackRoute, _localTrackSetStoreForTest, _localTrackLooks, _looksNote, _looksNoteFrame, _looksFlush, _looksModelFile, _looksResetForTest, _deathNoteEvent, _deathNoteFrame, _deathBuildStory, _relvLogZone, _localDeathsRoute, _deathHits, _deathLast, _deathPrefsForTest: (p) => { stats.characterPrefs = p; }, _localRecorderStart, _localRecorderStop,
+  _localTrackNights, _localTrackWindow, _localTrackBosses, _localTrackMap, _mapPaths, _localTrackRoute, _localTrackSetStoreForTest, _localTrackLooks, _looksNote, _looksNoteFrame, _looksFlush, _looksModelFile, _zoneModelFile, _looksResetForTest, _deathNoteEvent, _deathNoteFrame, _deathBuildStory, _relvLogZone, _localDeathsRoute, _deathHits, _deathLast, _deathPrefsForTest: (p) => { stats.characterPrefs = p; }, _localRecorderStart, _localRecorderStop,
   // My parses on the local site + the guild's record kept beside it (2026-10-21): see the block above module.exports.
   _localParsesAnswer, _localParsesRoute, _localFights, _localFoldPlayers, _localParseDiff, _localHubMatch, _localHubClean, _localHubApply, _localHubEncounters, _localHubSync,
   _localHubStatus, _localHubResetForTest, LOCAL_HUB_KIND, LOCAL_HUB_STATE_KIND, LOCAL_HUB_MATCH_MS,

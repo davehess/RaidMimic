@@ -647,6 +647,9 @@ and the same never-refetch guarantee.
   of the schema and treat it as optional.
 - **Raid codes hold raid-wide uploads while active**, so a member visiting another guild's raid feeds neither hub; the
   per-guild separation rule above (no tenant's observations merged into another's) is kept on the client.
+- **Textured zone exports are cached on the player's PC and never uploaded** (2026-12-11, DECISIONS §693). Mimic converts
+  a zone from the player's own EverQuest folder into `<userData>/zones/<zone>/` on demand; the guild's hub and the website
+  store and serve none of it, so it adds no database, storage or egress cost. The wizard has nothing to provision for it.
 
 ### Public catalogs and installers that carry them (2026-10-01)
 - **The bot serves the spell, clicky and item catalogs without sign-in**

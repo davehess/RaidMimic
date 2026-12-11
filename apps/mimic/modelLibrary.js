@@ -54,9 +54,30 @@ function source(code, gender, set) {
   return { model, archive, folder: archive.replace(/_chr$/, '') };
 }
 
-function createModelLibrary({ dataDir, eqDirCandidates, log }) {
+// A zone's short name as the EverQuest folder spells it: letters and digits only. No underscore on purpose: the converter
+// takes the part of an archive name before its first "_" as the zone, so "qeynos_obj" or "global_chr" must never get through.
+const ZONE_RE = /^[a-z0-9]{2,24}$/;
+
+// The textured zone (DECISIONS §693): the same converter, run once on a zone archive, the result kept under <data>/zones/<zone>/.
+// Local only, like the models: it is read from the player's own EverQuest folder, served by the player's own agent to the
+// player's own window, and never uploaded. Source of the command: LanternExtractor wiki "Home" (run with one argument, an
+// archive such as gfaydark.s3d, or a zone shortname); the zone's glTF is Exports/<zone>/Zone/<zone>.glb with the textures
+// packed inside (GltfWriter, ExportGltfInGlbFormat), and ExportZoneWithObjects pulls <zone>_obj.s3d's objects into it
+// (ArchiveExtractor.ExtractArchiveZone / ActorGltfExporter.ExportZone, tag 0.1.7).
+//
+// The gate: a conversion is minutes of one CPU core and a disk write, so it never runs while a fight is live or the bot
+// says a raid is on. `state` is the agent's /api/state; no answer means we cannot tell, and then it waits too.
+function zoneExportBlocked(state) {
+  if (!state || typeof state !== 'object') return 'Mimic cannot tell whether a fight is on, so the zone was not converted. Try again in a moment.';
+  if (state.fightLive) return 'A fight is on. Textures are built between fights.';
+  if (state.raidHold) return 'A raid is on. Textures are built after the raid.';
+  return null;
+}
+
+function createModelLibrary({ dataDir, eqDirCandidates, log, zoneGate }) {
   const say = typeof log === 'function' ? log : () => {};
   const root = path.join(dataDir, 'models');
+  const zonesRoot = path.join(dataDir, 'zones');
   const lanternDir = path.join(root, 'lantern-' + LANTERN.version);
   const lanternExe = path.join(lanternDir, 'LanternExtractor.exe');
   const exportsDir = path.join(lanternDir, 'Exports');
@@ -117,8 +138,9 @@ function createModelLibrary({ dataDir, eqDirCandidates, log }) {
     });
   }
 
-  function writeSettings(dir) {
+  function writeSettings(dir, withObjects) {
     // Only the lines that differ from LanternExtractor's defaults matter: glTF, one .glb per model, animations on.
+    // withObjects: a zone run, which folds <zone>_obj.s3d's placed objects into the zone's glb.
     const lines = [
       'EverQuestDirectory = ' + dir.replace(/\\/g, '/'),
       'RawS3DExtract = false',
@@ -129,7 +151,7 @@ function createModelLibrary({ dataDir, eqDirCandidates, log }) {
       'ExportEquipmentToSingleFolder = true',
       'ExportSoundsToSingleFolder = true',
       'ExportAllAnimationFrames = true',
-      'ExportZoneWithObjects = false',
+      'ExportZoneWithObjects = ' + (withObjects ? 'true' : 'false'),
       'ExportGltfVertexColors = false',
       'ExportGltfInGlbFormat = true',
       'ClientDataToCopy = ',
@@ -203,9 +225,51 @@ function createModelLibrary({ dataDir, eqDirCandidates, log }) {
     }
   }
 
+  // -> { ok, file } or { ok: false, error }. Converts <EQ folder>/<zone>.s3d once and keeps <data>/zones/<zone>/<zone>.glb
+  // (textures inside it); a zone already kept answers at once, with no gate and no converter.
+  async function loadZone(zone, onProgress) {
+    const progress = typeof onProgress === 'function' ? onProgress : () => {};
+    const z = String(zone || '').toLowerCase();
+    if (!ZONE_RE.test(z)) return { ok: false, error: 'unknown zone' };
+    const kept = path.join(zonesRoot, z, z + '.glb');
+    if (fs.existsSync(kept)) return { ok: true, file: kept };
+    if (process.platform !== 'win32') return { ok: false, error: 'Textures work on Windows only for now.' };
+    const dir = eqDir();
+    if (!dir) return { ok: false, error: 'No EverQuest folder with model files was found. Set it in Settings.' };
+    if (!fs.existsSync(path.join(dir, z + '.s3d'))) return { ok: false, error: z + '.s3d is not in your EverQuest folder.' };
+    let state = null;
+    try { state = typeof zoneGate === 'function' ? await zoneGate() : null; } catch { state = null; }
+    const blocked = zoneExportBlocked(state);
+    if (blocked) return { ok: false, error: blocked };
+    const key = 'zone:' + z;
+    if (running.has(key)) { try { await running.get(key); } catch { /* reported below */ } return fs.existsSync(kept) ? { ok: true, file: kept } : { ok: false, error: 'The zone did not convert.' }; }
+    const p = queue.then(async () => {
+      await ensureLantern(progress);
+      progress('Building ' + z + ' from your EverQuest folder…');
+      writeSettings(dir, true);
+      await run(lanternExe, [z + '.s3d'], { cwd: lanternDir });
+      const made = [path.join(exportsDir, z, 'Zone', z + '.glb')].find((f) => fs.existsSync(f));
+      if (!made) throw new Error('The converter ran but made no ' + z + ' model.');
+      fs.mkdirSync(path.dirname(kept), { recursive: true });
+      fs.copyFileSync(made, kept + '.part');
+      fs.renameSync(kept + '.part', kept);            // the route never serves a half-written file
+      try { fs.rmSync(path.join(exportsDir, z), { recursive: true, force: true }); } catch { /* the copy is what counts */ }
+      say('[zones] converted ' + z);
+    }).finally(() => running.delete(key));
+    queue = p.catch(() => {});
+    running.set(key, p);
+    try {
+      await p;
+      return { ok: true, file: kept };
+    } catch (e) {
+      say('[zones] ' + (e && e.message) + (e && e.output ? ' :: ' + String(e.output).slice(0, 400) : ''));
+      return { ok: false, error: (e && e.message) || 'conversion failed' };
+    }
+  }
+
   // Delete the converted models (not the converter), so the next open rebuilds them from the EQ folder.
   function clearCache() {
-    try { fs.rmSync(exportsDir, { recursive: true, force: true }); return true; } catch { return false; }
+    try { fs.rmSync(exportsDir, { recursive: true, force: true }); fs.rmSync(zonesRoot, { recursive: true, force: true }); return true; } catch { return false; }
   }
 
   // Which look My replay draws raiders in ('old' or 'new'). Kept in <models>/prefs.json, which the agent reads
@@ -237,13 +301,13 @@ function createModelLibrary({ dataDir, eqDirCandidates, log }) {
     return { ok: failed.length === 0, built, failed };
   }
 
-  return { status, load, clearCache, getPrefs, setPrefs, buildAll, exportsDir, prefsFile };
+  return { status, load, loadZone, clearCache, getPrefs, setPrefs, buildAll, exportsDir, prefsFile, zonesRoot };
 }
 
 // The folders a library made for this data folder uses, without making one (main.js hands them to the agent at spawn).
 function modelPaths(dataDir) {
   const root = path.join(dataDir, 'models');
-  return { exportsDir: path.join(root, 'lantern-' + LANTERN.version, 'Exports'), prefsFile: path.join(root, 'prefs.json') };
+  return { exportsDir: path.join(root, 'lantern-' + LANTERN.version, 'Exports'), prefsFile: path.join(root, 'prefs.json'), zonesDir: path.join(dataDir, 'zones') };
 }
 
-module.exports = { createModelLibrary, modelPaths, RACES, LANTERN, _source: source };
+module.exports = { createModelLibrary, modelPaths, RACES, LANTERN, ZONE_RE, zoneExportBlocked, _source: source };
