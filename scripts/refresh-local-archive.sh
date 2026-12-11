@@ -55,7 +55,7 @@ echo "local archive holds ~${BEFORE_TOTAL} rows; merging $(basename "$REAL") ($S
 
 # --- 1. restore the snapshot into a scratch database ------------------------
 # Torn down and rebuilt each run: it is a staging area, never the archive.
-psql_c postgres -q -c "drop database if exists $SNAPDB" >/dev/null 2>&1
+psql_c postgres -q -c "drop database if exists $SNAPDB with (force)" >/dev/null 2>&1
 psql_c postgres -q -c "create database $SNAPDB" >/dev/null 2>&1 || {
   echo "could not create $SNAPDB"; exit 1; }
 # Production keeps uuid-ossp, pgcrypto and pg_trgm in schema `extensions`, and the
@@ -85,7 +85,8 @@ create extension if not exists postgres_fdw;
 drop schema if exists snap cascade;
 drop server if exists snapsrv cascade;
 create server snapsrv foreign data wrapper postgres_fdw
-  options (host '127.0.0.1', port '5432', dbname '$SNAPDB');
+  options (host '127.0.0.1', port '5432', dbname '$SNAPDB',
+           fetch_size '50000', use_remote_estimate 'true');
 create user mapping for current_user server snapsrv options (user 'postgres');
 create schema snap;
 import foreign schema public from server snapsrv into snap;
@@ -102,7 +103,7 @@ psql_c "$DB" -q -v ON_ERROR_STOP=1 < "$MERGE_SQL" || { echo "MERGE FAILED — ar
 
 # --- 4. tear down the staging area -----------------------------------------
 psql_c "$DB" -q -c "drop schema if exists snap cascade; drop server if exists snapsrv cascade;" >/dev/null 2>&1
-psql_c postgres -q -c "drop database if exists $SNAPDB" >/dev/null 2>&1
+psql_c postgres -q -c "drop database if exists $SNAPDB with (force)" >/dev/null 2>&1
 
 # --- 5. report --------------------------------------------------------------
 echo
