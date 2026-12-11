@@ -104,6 +104,20 @@ next touch one rather than assuming a missing row means a missing doc.
 
 ## The work ledger
 
+- **🧪 2026-12-11 — Target Info: "reaches you in ~Ns" beside Distance (Mimic beta, no agent change).** The guild lead:
+  *"if we can figure out when a mob will reach you if stationary from calculated runspeed and position can we give how many
+  seconds until they reach you in a straight line? for knowing how long a camp out could take you easy"*. Straight-line
+  distance ÷ speed; the measured speed (agent `observedSpeed`, used when it reads moving) wins, else the catalog run speed
+  through the server's own conversion: `int = ((int)(rs*40)+2) >> 2 << 2`, units a second = `int * 0.4 * 1.45`
+  (`zone/mob.cpp:162,182`, `zone/mob_movement_manager.cpp:439`; `SecretsOTheP/EQMacEmu` master as read 2026-12-11, not
+  pinned). 1.25 is 30.2 u/s, next to the 30.3 a player at 100% measured. Under 30 s (the /camp prepare time) it draws in the
+  orange token; the tip says straight line, walls make it longer, and which speed. Nothing when speed is unknown, 0 or rooted.
+  ⚠ **Snare is supported in the math but not fed:** the NPC rule is `speed_mod += 50 * movemod / 100`, floored at walk speed
+  (`zone/mob.cpp:681-703`), yet the agent's catalog entries carry the snare KIND, not its percent, so a catalog estimate on a
+  snared mob reads short (the tip says "a snare on it is not counted"); a measured speed is right either way. Needs the bot
+  to send a snare percent per spell. `apps/mimic/targetInfoShared.js` `etaView`, `test/target-info-eta.test.js`. The canvas
+  Target Info piece shows no Distance today, so it has no ETA either.
+
 - **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
   lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
   exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just

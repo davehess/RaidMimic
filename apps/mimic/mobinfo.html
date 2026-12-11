@@ -275,6 +275,8 @@
   .rng{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:5px;font-size:12px;color:var(--wp-text);font-variant-numeric:tabular-nums}
   .rng b{color:var(--wp-text);font-weight:700}
   .rng .rd-raid{color:var(--wp-dim);font-size:11px;margin-left:4px}
+  .rng .rd-eta{color:var(--wp-dim);font-size:11px;margin-left:4px}
+  .rng .rd-eta.camp{color:var(--wp-orange);font-weight:600}
   .rng b.rd-clear{color:var(--wp-green)}
   .rng b.rd-assist{color:var(--wp-orange)}
   .rng b.rd-aggro{color:var(--wp-red)}
@@ -881,7 +883,7 @@
   function rangeRow(mob){
     var rad = mobRadii(mob);
     // The radii ride on the number as data-* (fixed per target, so the string stays byte-stable); paintRange reads them.
-    var parts = '<span id="wpDistWrap" hidden>Distance <b id="wpDist"'+(rad ? ' data-wp-aggro="'+rad.aggro+'"'+(rad.assist != null ? ' data-wp-assist="'+rad.assist+'"' : '') : '')+'></b><small id="wpDistRaid" class="rd-raid" hidden></small></span>';
+    var parts = '<span id="wpDistWrap" hidden>Distance <b id="wpDist"'+(rad ? ' data-wp-aggro="'+rad.aggro+'"'+(rad.assist != null ? ' data-wp-assist="'+rad.assist+'"' : '') : '')+'></b><small id="wpDistRaid" class="rd-raid" hidden></small> <small id="wpEta" class="rd-eta" hidden></small></span>';
     if (rad) {
       parts += ' <span title="How close you can stand before it aggros: the catalog radius, or 70 when the catalog has none (the server\'s own default).">Aggro <b>'+fmtR(rad.aggro)+'</b></span>';
       if (rad.assist != null) parts += ' <span title="Social radius: another mob in a fight calls this one, and it comes when it stands within this distance of the caller (the aggro radius when the catalog has none).">Assist <b>'+fmtR(rad.assist)+'</b></span>';
@@ -2309,6 +2311,22 @@
   // The live half of the range block: the distance number and the Area Rampage chip's red. Both are filled
   // into placeholders the html string already holds, every poll, so a changing distance never rewrites the body.
   // A paint that throws must never stop the render that called it (the refit after it still has to run).
+  // "reaches you in ~Ns" beside the distance (WpTargetInfo.etaView). Filled into #wpEta each poll like the number.
+  // snare_pct on a debuff row would be counted; today's rows carry none, so the tip says a snare is not counted.
+  function paintEta(mi, d){
+    var el = document.getElementById('wpEta'); if (!el) return;
+    var mv = mi && mi.target_move, mob = mi && mi.mob, rs = mob && mob.runspeed != null ? mob.runspeed : (mv ? mv.runspeed : null);
+    var sn = null, bf = (mi && mi.target_buffs) || [];
+    for (var i = 0; i < bf.length; i++) { var p = bf[i] && Number(bf[i].snare_pct); if (p > 0 && !bf[i].fell_off && (sn == null || p > sn)) sn = p; }
+    var v = WpTargetInfo.etaView({ dist: d, runspeed: rs, observed: mv ? mv.observed : null, snarePct: sn,
+                                   still: !!(mv && (mv.rooted || mv.state === 'stationary')) });
+    var t = v ? v.text : '', c = v && v.camp ? 'rd-eta camp' : 'rd-eta';
+    if (el.textContent !== t) el.textContent = t;
+    if (el.className !== c) el.className = c;
+    var tip = v ? v.tip : '';
+    if (el.title !== tip) el.title = tip;
+    el.hidden = !v;
+  }
   function paintRange(mi){
     try {
       var d = rangeDist(mi && mi.target_pos);
@@ -2323,6 +2341,7 @@
           if (rl.textContent !== rt) rl.textContent = rt;
           rl.hidden = !rt;
         }
+        paintEta(mi, d);
         var ag = num.getAttribute('data-wp-aggro'), as = num.getAttribute('data-wp-assist');
         var zone = rangeZone(d, ag == null ? null : Number(ag), as == null ? null : Number(as));
         var cls = zone ? 'rd-' + zone : '';
