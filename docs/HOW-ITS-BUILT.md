@@ -3681,7 +3681,10 @@ bugs were a missing item from that list.
   for a raider this PC targets, kept in `local/looks.json` (5,000 max, never uploaded). **Walls (agent 4.0.122):**
   `GET /api/local/track/mesh?zone=<short>[&floors=1|only]` packs the EQEmu mesh the agent already caches for the radar
   (`_mapMeshEnsure` + `_meshDecode`) with `_meshPack`, a port of `web/lib/zoneMesh.ts` packMesh, so `Replay3D` reads it with
-  the same `unpackMesh` (404 = no mesh for the zone, 202 = still downloading); `test/local-replay-mesh.test.js`. Mimic passes the models folder
+  the same `unpackMesh` (404 = no mesh for the zone, 202 = still downloading); `test/local-replay-mesh.test.js`. **Water and lava
+  (agent 4.1.7, web 2.2.64):** `GET /api/spectator/water?zone=` and `GET /api/local/track/water?zone=` serve the raw EQEmu
+  `water/<zone>.wtr`; `web/lib/waterMap.ts` (`parseWaterTree`, `regionAt`, `decodeWater`) decodes it in the page against the wall
+  mesh's box and `Replay3D.tsx` `buildWaterMesh` draws the surfaces behind a Water button; `test/replay-water.test.js`. Mimic passes the models folder
   and the Models window's "My replay shows" pick to the agent as `WOLFPACK_MODELS_DIR` / `WOLFPACK_MODELS_PREFS`.
   `models-prefs-set` and `models-build-all` are STRICT. The website passes no source and keeps its spheres (§220).
 

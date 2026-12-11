@@ -34,6 +34,12 @@ export function eqemuMapUrl(zone: string): string {
   return `${EQEMU_MAPS_BASE}/${zone}.map`;
 }
 
+// The zone's water map (liquid regions as a BSP tree), same repository: water/<zone>.wtr. See lib/waterMap.ts.
+export function eqemuWaterUrl(zone: string): string {
+  if (!isZoneShort(zone)) throw new Error('bad zone short name');
+  return `https://raw.githubusercontent.com/EQEmu/maps/master/water/${zone}.wtr`;
+}
+
 // Which Zeal map files belong to a zone. Zeal names them <zone>.txt (lines), then <zone>_1.txt
 // (labels; the format allows _2 and _3 too). The base file is always lowercase, but the label files
 // are not: 112 of 178 keep a mixed-case name from their source (`FieldOfBone_1.txt`), and raw GitHub is
