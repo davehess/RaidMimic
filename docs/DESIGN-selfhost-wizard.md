@@ -143,6 +143,12 @@ different failure for a raid night) and current egress against the 250 GB. The
 Management API exposes neither. Do not quote an egress figure until someone does.
 
 ## 3. Decisions already made that the wizard must carry
+- **2026-12-11 — the archive job moves the delete gate itself** (DECISIONS §695): a guild with an on-prem archive lets the
+  hosted database drop threat snapshots only up to `bot_kv archive_watermark_threat_snapshots`, and the archive's nightly
+  merge (`scripts/refresh-local-archive.sh` step 6) moves that date after checking row counts on both sides. It needs the
+  archive box to hold a write-capable production URL (the backup already does). A guild with no archive has no watermark,
+  so its sweep deletes nothing until one is set: the wizard must either set up the archive or tell the guild that
+  retention is off.
 - **2026-11-22 — keeping is what is paid** (DECISIONS §650): on the hosted Free plan every guild feature works for the
   night being played, parse totals are kept 60 days, and the second-by-second detail and replay positions 7 days (a
   trial, "while we can"); the paid plan keeps 60 days of reviews, chat and /who history, and only its larger size keeps

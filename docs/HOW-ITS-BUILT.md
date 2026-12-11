@@ -6512,6 +6512,10 @@ on the site at **wolfpack.quest/roadmap** (source: `web/lib/roadmapData.ts`).*
   uploader's raw death list), built nightly for settled fights by
   `build_encounter_threat_graphs`. Deleting raw snapshots requires the archive
   watermark AND `threat_graph_built_through()` — `DECISIONS-2026-09-21.md` §8.
+  The archive watermark (`bot_kv archive_watermark_threat_snapshots`) is moved by
+  Tower's nightly merge, `scripts/refresh-local-archive.sh` step 6, after a row-count
+  check on both sides; the bot warns once a night when it trails retention by more
+  than 3 days (`_threatArchiveLagDays`, bot 4.1.39, DECISIONS §695).
 - **Sprint board on `/roadmap`** — `SprintBoard.tsx` + `sprintItems` in
   `roadmapData.ts` (sortable, platform-color aspects).
 - **Missing-spells "where from" + shopping list** (web 1.1.67):

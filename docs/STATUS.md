@@ -1053,7 +1053,17 @@ next touch one rather than assuming a missing row means a missing doc.
   (`docs/DESIGN-opendkp-audit-cursor.md`, status line refreshed 2026-10-31) is reframed for many guilds behind one client. It is a page
   the guild lead hands over; the repo carries no contact detail. Its traffic figures must be re-measured on the day it is sent (the doc's
   own warning). Unblocks other guilds' DKP (order of work step 8).
-- **⚠ Needs a local session (or the guild lead) — Tower: the nightly merge writes the archive watermark, and `claude_ro` gets a policy (2026-10-31, §494).**
+- **⚠ Needs the guild lead on Tower (5 minutes) — install `refresh-local-archive.sh` step 6 so the archive watermark moves itself
+  (2026-12-11, bot 4.1.39, §695).** The hand-set watermark went stale again: stuck at 2026-10-24 since 2026-10-31, so production
+  held 48 days of threat snapshots under a 30-day rule (1,192 MB of 3,986 MB). Checked over the tailnet the same day: Tower's merge ran
+  every night except 2026-11-23/24 and holds exactly production's 654,966 rows before the 2026-12-11 dump. The watermark was moved by
+  hand to 2026-12-04, so tonight's sweep starts on ~411k rows past retention (2,000 a batch, 2 minutes a night, so it may take
+  several nights). New step 6 of the script moves it after every merge, only forward and only when both sides hold the same count;
+  tested on scratch databases in five cases, with the count guard mutation-checked. The bot now warns once a night when the
+  watermark trails retention by more than 3 days, so the daily error watch sees a stall. Install steps:
+  `docs/PATCH-tower-threat-watermark.md`. The `claude_ro` read on Tower's `encounter_threat_snapshots` still returns 0 rows (RLS, no
+  policy); the new step does not need it.
+- **✅ Superseded by the entry above — Tower: the nightly merge writes the archive watermark, and `claude_ro` gets a policy (2026-10-31, §494).**
   The threat-snapshot sweep is gated, not broken: it deletes only rows Tower holds, and `bot_kv.archive_watermark_threat_snapshots` was
   set by hand on 2026-09-23 and never refreshed, so 441,790 rows past retention were held back. A cloud session reached Tower through the
   tailnet, found the nightly merge had run every night since 2026-09-23 with no gap and its row count equal to Supabase's
