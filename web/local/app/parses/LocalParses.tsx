@@ -7,7 +7,7 @@
 // did against what this PC saw, the players only others saw, and your own row against the guild's. Without a guild
 // record (local-only, signed out, or the server not offering it yet) the page says so plainly and shows this PC's
 // view alone. Nothing is uploaded; the agent makes the one read-only call, not this page.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { ClassificationChip } from '@/components/KillCard';
 import { fmtDmg, fmtDuration, fmtTime } from '@/lib/format';
 
@@ -51,6 +51,30 @@ type DetailResponse = {
 };
 
 const API = '/api/local/parses';
+
+/** The guild's page for the same fight. `id` is the guild record's own id (encounters.id), the one /parses/[id] reads. */
+export const webParseUrl = (id: string) => `https://wolfpack.quest/parses/${encodeURIComponent(id)}`;
+/** The feedback window's address for a fight: the dashboard in feedback mode with the fight's id, guild id and times. */
+export function feedbackHref(fightId: string, webId: string | null, from: string, to: string): string {
+  const q = new URLSearchParams({ feedback: '1', fight: fightId });
+  if (webId) q.set('web', webId);
+  q.set('from', from); q.set('to', to);
+  return `/?${q.toString()}`;
+}
+
+/** Inside Mimic the bridge opens its own feedback window; in a plain browser the same address opens in a new tab. */
+function ReportButton({ f, webId }: { f: { id: string; t: string; end: string }; webId: string | null }) {
+  const href = feedbackHref(f.id, webId, f.t, f.end);
+  const open = (e: ReactMouseEvent) => {
+    const m = (window as unknown as { mimic?: { openFeedback?: (c: object) => Promise<boolean> } }).mimic;
+    if (!m?.openFeedback) return;
+    e.preventDefault();
+    m.openFeedback({ fight: f.id, web: webId ?? undefined, from: f.t, to: f.end })
+      .then(ok => { if (!ok) window.open(href, '_blank', 'noopener'); })
+      .catch(() => { window.open(href, '_blank', 'noopener'); });
+  };
+  return <a href={href} target="_blank" rel="noopener" onClick={open} data-report-parse="1" className="text-xs text-blue">Report a problem with this parse</a>;
+}
 const TZ = 'America/New_York';
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric' });
 const num = (n: number) => n.toLocaleString('en-US');
@@ -315,6 +339,10 @@ function FightView({ id }: { id: string }) {
         <div className="text-sm text-dim mt-1">
           {dayOf(f.t)}, {fmtTime(f.t)} · {fmtDuration(f.dur)}{f.zone ? ` · ${f.zone}` : ''}
           {f.mine.length > 0 && <> · You: <span className="text-text">{f.mine.map(m => `${m.char} ${fmtDmg(m.dmg)} (${num(Math.round(m.dps))} dps)`).join(', ')}</span></>}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          {guild && <a href={webParseUrl(guild.id)} target="_blank" rel="noopener" data-web-parse="1" className="text-xs text-blue">Open on wolfpack.quest ↗</a>}
+          <ReportButton f={f} webId={guild ? guild.id : null} />
         </div>
         <HubBanner hub={hub} />
         {hub.available && !hasGuild && (

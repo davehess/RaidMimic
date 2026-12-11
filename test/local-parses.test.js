@@ -362,7 +362,9 @@ describe('the page, the rail, the tray and the release checks', () => {
     expect(src).toMatch(/const API = '\/api\/local\/parses'/);
     expect(src).toMatch(/fetch\(`\$\{API\}\?scope=\$\{scope\}&limit=400`/);
     expect(src).toMatch(/fetch\(`\$\{API\}\/\$\{encodeURIComponent\(id\)\}`/);
-    expect(src).not.toMatch(/\/api\/spectator|\/api\/me|supabase|https?:\/\//i);
+    // FB-143: the one allowed address is the "Open on wolfpack.quest" LINK (an anchor the reader clicks, never a fetch).
+    expect(src.replace('https://wolfpack.quest/parses/${encodeURIComponent(id)}', '')).not.toMatch(/\/api\/spectator|\/api\/me|supabase|https?:\/\//i);
+    expect(src).not.toMatch(/fetch\([^)]*wolfpack\.quest/);
     expect(src).toMatch(/Guild record not available on this PC\./);
     expect(src).toMatch(/data-hub="off"/);
     expect(src).toMatch(/data-hub="on"/);

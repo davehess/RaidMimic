@@ -104,6 +104,17 @@ next touch one rather than assuming a missing row means a missing doc.
 
 ## The work ledger
 
+- **🧪 2026-12-11 — FB-143: a parse report carries its fight (agent 4.1.3, beta).** The guild lead: *"Missing the link to the
+  website's parse on this and diff and local storage diff. the section of the EQ log should upload from that timeframe."* The
+  local My parses page (`web/local/app/parses/LocalParses.tsx`) gets "Open on wolfpack.quest ↗" (the guild record's
+  `encounters.id`, the id `/parses/[id]` reads) and "Report a problem with this parse", which opens the feedback window with
+  the fight's id, web id and times (`openFeedback(ctx)`, validated in `_feedbackFightQuery`). With the log box ticked, the slice
+  is that fight's window plus 60 s either side (`buildFeedbackLogSlice(…, win)`, same chat filter); over the caps it keeps the
+  start and the end with a marker; a fight older than the 24 MB tail read says `window_unavailable` instead of sending another
+  window. `log_meta` gains `fight`, `url` and a name-free diff summary (`_feedbackDiffSummary`). ⏳ The bot's Discord card and
+  `/admin/feedback` don't show the link yet. ⏳ The slice reads the newest watched log, which may not be the character that
+  fought. `test/feedback-fight.test.js`.
+
 - **🧪 2026-12-10 — Your own name in the AE rampage card (agent 4.0.170, beta).** The guild lead: *"let's highlight a player's
   own name if they're in aoe ramp range."* `_ccAeRange` marks your row `me: true` and sorts it first; `aeRangeHtml` gives it a
   gold band and puts a YOU chip on the card's head, so a folded card still says you are in it. Also fixed: the card added the
