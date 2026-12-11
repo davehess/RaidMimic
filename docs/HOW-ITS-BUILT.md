@@ -1712,6 +1712,8 @@ Tests: `test/feedback-log-slice.test.js` (agent + card), `test/feedback-ingest.t
   window keeps its bottom when it folds; `win.__wpFoldDY` records that move so unfold and `_applyBounds` take it back out —
   before, every hide-all/show cycle saved the moved top edge and folded again from there. `chat.html` `noteUnread` /
   `pulse` / `paintLast`; tests `test/chat-fold-drift.test.js`, `test/chat-overlay.test.js`.
+- **Chat overlay — item links** (agent 4.1.6 beta): `classifyChatLine` adds `items: [[id, name]]` (`_chatItemLinks`); `chat.html`
+  `textWithItems` wraps names in purple links (click copies the in-game paste, ↗ opens PQDI); also on /random items.
 - **Chat overlay — guild feed while away** (bot 3.1.277 `utils/guildChatFeed.js` + `GET /api/agent/guild-chat`; agent
   3.7.182 `_pollGuildFeed` / `_guildFeedRing`, policy key `away`; §342): other Mimics' /gu and /rs relayed while this
   player's game is not running; `ingame` count from the bot's reporter heartbeat registry. A relayed line already old on

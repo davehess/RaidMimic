@@ -825,6 +825,7 @@ describe('chat.html: click a line\'s timestamp to copy it', () => {
       function esc(s){ return String(s == null ? '' : s); }
       ${sliceBlock(script, 'function learnChannel(l){', "esc(t) + ']</span>' : '';\n  }")}
       ${HHMM}
+      ${sliceBlock(script, 'var ITEM_LINK_ID_DIGITS = 7;', 'return out + esc(text.slice(pos));\n  }')}
       ${sliceBlock(script, 'function lineHtml(l, tag){',"+ viaMark + '</div>';\n  }")}
     `, ['lineHtml', '_channels']);
     const html = lineHtml.lineHtml({ n: 7, t: T, ch: 'guild', who: 'Corvale', text: 'hi' });
@@ -1568,6 +1569,7 @@ function overlay(prefs, opts = {}) {
     ${sliceBlock(s, 'function hhmm(t){', '}\n')}
     ${sliceBlock(s, 'function groupOf(ch){', 'return out;\n  }')}
     ${sliceBlock(s, 'function learnChannel(l){', "esc(t) + ']</span>' : '';\n  }")}
+    ${sliceBlock(s, 'var ITEM_LINK_ID_DIGITS = 7;', 'return out + esc(text.slice(pos));\n  }')}
     ${sliceBlock(s, 'function lineHtml(l, tag){', "+ viaMark + '</div>';\n  }")}
     ${sliceBlock(s, 'function startsWithCI(s, q){', 'matchesFind(l, _findQ)); }')}
     ${sliceBlock(s, 'function winId(){', 'tags: w.tags !== false };\n  }')}
