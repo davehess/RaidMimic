@@ -3731,6 +3731,24 @@ function scheduleMidnightSummary(readyClient) {
         console.warn('[midnight] raid_track_minutes retention skipped:', err?.message);
       }
 
+      // ── Retention sweep: other groups' raids (raid_track_minutes_other) ───
+      // A raid a member's Mimic reported that is not ours is kept 7 days (DECISIONS §692); ours is kept as above.
+      // Not gated on the Tower watermark (the archive never holds this table). minute_at is the primary key's
+      // second column and has its own index (migration 20261211020000), so the delete does not seq-scan.
+      // RAID_TRACK_OTHER_RETENTION_DAYS overrides (0 keeps everything).
+      try {
+        const supabase = require('./utils/supabase');
+        const otherDays = parseInt(process.env.RAID_TRACK_OTHER_RETENTION_DAYS, 10);
+        const keepOther = Number.isFinite(otherDays) ? otherDays : 7;
+        if (supabase.isEnabled() && keepOther > 0) {
+          const cutoff = new Date(Date.now() - keepOther * 24 * 60 * 60 * 1000).toISOString();
+          await supabase.del('raid_track_minutes_other', `minute_at=lt.${encodeURIComponent(cutoff)}`);
+          console.log(`[midnight] swept raid_track_minutes_other before ${cutoff}`);
+        }
+      } catch (err) {
+        console.warn('[midnight] raid_track_minutes_other retention skipped:', err?.message);
+      }
+
       // ── Retention sweep: who_observations ─────────────────────────────────
       // Keep the who INFORMATION but not every instance (the guild lead, 2026-07-07):
       // everything from the last N days stays raw (feeds the ±3-min Zek
@@ -4228,6 +4246,31 @@ async function _rosterNameSet() {
     if (s.size) { _rosterNames = s; _rosterNamesAt = Date.now(); }
   } catch { /* offline → keep last good set (or empty: safeguard just no-ops) */ }
   return _rosterNames;
+}
+// The raid-roster ingest's read (DECISIONS §692): never waits. Returns the set held now and starts a refresh when it is
+// stale: one at a time, and after a failed or empty one the next waits a minute.
+let _rosterNamesRefresh = null;
+let _rosterNamesRetryAt = 0;
+function _rosterNameSetNow() {
+  const stale = !_rosterNames.size || Date.now() - _rosterNamesAt >= ROSTER_CACHE_TTL_MS;
+  if (stale && !_rosterNamesRefresh && Date.now() >= _rosterNamesRetryAt) {
+    _rosterNamesRefresh = _rosterNameSet()
+      .catch(() => null)
+      .then(() => { if (!_rosterNames.size || Date.now() - _rosterNamesAt >= ROSTER_CACHE_TTL_MS) _rosterNamesRetryAt = Date.now() + 60_000; })
+      .finally(() => { _rosterNamesRefresh = null; });
+  }
+  return _rosterNames;
+}
+// Whose raid a roster upload shows (DECISIONS §692): ours when its raid leader is a guild character, or when the ≥50%
+// share test says so or cannot tell; 'other' only when the share test says it is not ours.
+function _raidRosterKind(rows, rosterSet) {
+  if (rosterSet && rosterSet.size && Array.isArray(rows)) {
+    for (const r of rows) {
+      const rank = r?.rank == null ? '' : String(r.rank).trim();
+      if ((rank === '2' || /^raid\s*leader$/i.test(rank)) && rosterSet.has(String(r.name || '').toLowerCase())) return 'ours';
+    }
+  }
+  return _raidRosterIsOurs(rows, rosterSet) === false ? 'other' : 'ours';
 }
 // Raid chat is OUR raid's chat (the guild lead, 2026-10-30: "raid chat from a non-wolfpack raid is leaking into raid
 // chat"). A member who joins another group's raid relays that raid's /rs like ours. The uploader's own latest
@@ -20963,7 +21006,9 @@ async function _handleAgentRaidRoster(req, res) {
     return res.end(JSON.stringify({ ok: true, stored: 0 }));
   }
   // Hand the positions to the raid replay recorder (memory only, no I/O, never throws).
-  try { require('./utils/raidTrack').noteRows(rows, identity.discord_id); } catch {}
+  let raidKind = 'ours';
+  try { raidKind = _raidRosterKind(rows, _rosterNameSetNow()); } catch {}
+  try { require('./utils/raidTrack').noteRows(rows, identity.discord_id, undefined, raidKind); } catch {}
   try {
     // Plain upsert per (guild, uploader, name) — merge-duplicates (#72 item 2.1).
     // This replaced the old DELETE-then-upsert: one round trip instead of two

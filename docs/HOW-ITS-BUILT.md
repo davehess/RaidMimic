@@ -5663,6 +5663,12 @@ The raid on the zone map, live, for signed-in members.
   from `character_live_state`. `exclude_from_stats` characters are never written. Kept indefinitely; the Tower
   archive (`scripts/lib/archive-merge.sql`) creates the table there and keeps every row. A sweep exists but is
   off, and if turned on deletes only up to `bot_kv archive_watermark_raid_track_minutes`.
+  **Other groups' raids (bot 4.1.38, §692):** a roster upload from a raid that is not ours (its leader is not a guild
+  character AND under half its newest capture is, `_raidRosterKind` in `index.js`, read from the cached roster without
+  waiting) is recorded too, with its raiders, into `raid_track_minutes_other`: same row shape, no targets, no look
+  snapshot. The midnight chain deletes rows older than `RAID_TRACK_OTHER_RETENTION_DAYS` (default 7, 0 = keep). Our
+  minute is written first; the other write is best effort, never retried, logged on stdout at most hourly. Nothing
+  reads the table yet. `test/raid-track-other.test.js`.
   **Targets (bot 3.1.274, §335):** each frame also takes `utils/raidTargets.js` `snapshot()` — the NPCs the
   frame's raiders have targeted (live-state, ~45 s heartbeat, sooner on a target change), most-targeted first, at
   most 20 — written as optional `mobs` / `mf` keys (`[dt, mi, x, y, z, n, zi]`, x/y swapped back to the roster
