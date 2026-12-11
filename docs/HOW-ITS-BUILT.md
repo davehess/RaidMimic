@@ -445,7 +445,22 @@ at the top when the bot's answer has no row for it (by spawn id first, then name
 live-HP override. **Tick bar:** `_attachTickToExtRows` adds `server_tick_at` (`_serverTicksNow`) and `mob_tick_at`
 (`_mobTickFor`, null until learned) to every row; the overlay draws a 3 px bar per row, a 12 s CSS countdown anchored on the server
 tick (two 6 s halves), the mob's own tick as two orange marks. Row HTML is constant (`tickBarHtml`); `paintTicks` sets only phase
-and marks. Test `test/ext-target-freshness.test.js`.
+and marks. Test `test/ext-target-freshness.test.js`. **Superseded for the bar by the next section** (the bar is now only on rows nobody targets).
+
+### Extended Target: the canonical targeted-mobs list and the countdown (agent 4.1.10 beta, 2026-12-11)
+Agent + `extarget.html` + `setupBundle.js`, no bot change. **The list:** `_mobMems` in the agent (section "Canonical targeted-mobs
+list"), one per character and scope (raid, group), keyed like the Map's `rmKey` (spawn id, else normalized name). Fed by my own Zeal
+target every frame (`_mobListNoteSelf`, always, so solo works) and, married in only while the bot is scoped to my zone, by the bot's
+Extended Target rows (`_mobListMarry`). The Map's remembered-mobs rules are ported (original: `map.html` `rmNote`/`rmMotion`/`RM`;
+`test/ext-target-mob-list.test.js` fails if the constants drift): a mob is lost when nobody has had it targeted for 2 s, its
+countdown then runs for the keep option (12 s default, 30 s, 1 min, 2 min), and a death (`_mapNoteDeath`), a corpse, 0 health or a
+zone change removes it. **Keep still mobs nearby:** `wp_ext_near_dist` 100/200/400 holds a mob whose motion is `still` while I stand
+within that distance of where it was last seen (`kept_near`, up to 3 min); leaving, or seeing it move, restarts a full window.
+**Served:** the Extended Target route (also `GET /api/mobs?scope=raid|group|self&hold=<s>&near=<d>`, the name the Map can move to)
+adds `untargeted` rows below the targeted ones, ordered by the Map's `_mapEngagedOrder`; the Self answer marks every row but my
+current target. **Overlay:** the bottom bar exists only on untargeted rows (drains over the keep window, server-tick marks every
+6 s, mob-tick marks when known, steady green when held near); the row says "hurt" with the reading's age and has the Map's ☠ killed
+(`POST /api/map-kill`). Keys `wp_ext_hold_secs`, `wp_ext_near_dist` are shared options in `setupBundle.js`.
 
 ### Rathe Council spawn-id board: ring marks the raid shares (bot 4.1.31 · web 2.2.59, 2026-12-07)
 Every Mimic in `poearthb` posts which clock point a councilman spawned on, mez or no mez, its tag, its last position and its ten-minute mez run to `POST /api/agent/ring-marks` and reads the raid's back with `GET ?zone=` (`utils/ringMarks.js`: merge rules, 3 h keep, bot memory written through to `bot_kv` `ring_marks:<zone>`). Agent side: `ringNote` / `_ringMem` / `_ringMezRuns` in `packages/wolfpack-logsync/index.js` (beta). Web (on beta first): the panel at the top of `https://b.wolfpack.quest/pop/raid` (`web/app/pop/raid/RatheCouncilPanel.tsx`, route `web/app/api/raid/ring-marks/route.ts`, pure half `web/lib/ringMarks.ts`). Tests `test/ring-marks.test.js`, `test/ring-marks-web.test.js`.

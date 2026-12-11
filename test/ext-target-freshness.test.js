@@ -162,38 +162,49 @@ const html = fs.readFileSync(path.join(ROOT, 'apps', 'mimic', 'extarget.html'), 
 const clean = stripJs(html);
 
 describe('tick bar markup', () => {
-  const { selfRowHtml } = evalBlock(
+  const { selfRowHtml, tickBarHtml } = evalBlock(
     sliceBlock(html, 'function esc(s){', '\n') + '\n'
       + sliceBlock(html, 'function hpTier(h){', '\n') + '\n'
       + sliceBlock(html, 'var EXT_CD_SHOW = 3;', "\n    return '<div class=\"cds\" data-wp-sect=\"timers\">' + h + '</div>';\n  }") + '\n'
       + sliceBlock(html, 'function selfKey(t){', '\n') + '\n'
-      + sliceBlock(html, 'function tickBarHtml(key){', "</div>';\n  }") + '\n'
+      + sliceBlock(html, 'var TB_TICK = 6000, TB_CYCLE = 12000;', '\n') + '\n'
+      + sliceBlock(html, 'function tickBarHtml(key, keepMs){', "</div>';\n  }") + '\n'
       + sliceBlock(html, 'function selfAgo(s){', '\n') + '\n'
       + sliceBlock(html, 'function selfRowHtml(t, keep){', "\n      +  '</div>';\n  }"),
-    ['selfRowHtml'],
+    ['selfRowHtml', 'tickBarHtml'],
   );
-  it('a row has the bar, and its HTML does not change with the anchors (not rebuilt per poll)', () => {
-    const a = selfRowHtml({ name: 'a cliff golem', spawn_id: 4829, hp_pct: 50, seen_secs: 1, server_tick_at: 1000, mob_tick_at: 2000 }, 60);
-    const b = selfRowHtml({ name: 'a cliff golem', spawn_id: 4829, hp_pct: 50, seen_secs: 1, server_tick_at: 99999, mob_tick_at: null }, 60);
+  const row = { name: 'a cliff golem', spawn_id: 4829, hp_pct: 50, seen_secs: 1 };
+  it('a TARGETED row has no bar; an untargeted one has it, and its HTML does not change with the anchors', () => {
+    expect(selfRowHtml(row, 60)).not.toContain('tickbar');
+    const a = selfRowHtml({ ...row, untargeted: true, keep_ms: 12000, untargeted_at: 1000, server_tick_at: 1000, mob_tick_at: 2000 }, 60);
+    const b = selfRowHtml({ ...row, untargeted: true, keep_ms: 12000, untargeted_at: 77777, server_tick_at: 99999, mob_tick_at: null }, 60);
     expect(a).toContain('class="tickbar off" data-tbk="self:4829"');
     expect(a).toBe(b);
   });
-  it('the full and the mini row builders both end in the bar', () => {
+  it('the bar carries one server mark and one mob mark per 6 s of the keep window (+1)', () => {
+    const n = (h, c) => (h.match(new RegExp('class="' + c + '"', 'g')) || []).length;
+    expect(n(tickBarHtml('k', 12000), 'tb-t')).toBe(3);
+    expect(n(tickBarHtml('k', 120000), 'tb-t')).toBe(21);
+    expect(n(tickBarHtml('k', 30000), 'tb-m')).toBe(6);
+  });
+  it('the full, mini and Self row builders add the bar only for an untargeted row', () => {
     const full = sliceBlock(clean, 'function rowHtml(t, suppressDeb){', "    +  '</div>';\n  }");
     const mini = sliceBlock(clean, 'function miniRowHtml(t){', "    +  '</div>';\n  }");
-    expect(full).toContain('tickBarHtml(key)');
-    expect(mini).toContain('tickBarHtml(rowKey(t))');
+    expect(full).toContain('(t.untargeted ? tickBarHtml(key, t.keep_ms) : \'\')');
+    expect(mini).toContain('(t.untargeted ? tickBarHtml(rowKey(t), t.keep_ms) : \'\')');
+    expect(full).not.toMatch(/\+\s+tickBarHtml\(key/);
   });
-  it('the bar is animated by CSS; paintTicks touches only the bar and sets no timer', () => {
-    expect(clean).toContain('animation:tbdrain 12s linear infinite');
+  it('the bar drains once over the keep window by CSS; paintTicks touches only the bar and sets no timer', () => {
+    expect(clean).toContain('animation:tbdrain var(--tb-dur,12s) linear forwards');
     expect(clean).toContain('@keyframes tbdrain');
     const paint = sliceBlock(clean, 'function paintTicks(root){', '\n  }\n');
     expect(paint).not.toMatch(/setInterval|setTimeout|requestAnimationFrame|innerHTML/);
+    expect(paint).toContain("el.classList.toggle('near', row.near)");
   });
-  it('markers show only when the mob tick is known; unknown draws the server halves alone', () => {
+  it('a row with no countdown info stays an idle bar; unknown mob tick draws the server marks alone', () => {
     const paint = sliceBlock(clean, 'function paintTicks(root){', '\n  }\n');
-    expect(paint).toMatch(/if \(mob == null\) \{ ms\[0\]\.style\.display = 'none'; ms\[1\]\.style\.display = 'none'; continue; \}/);
-    expect(paint).toContain("el.classList.add('off')");   // no server tick and no mob tick: an empty, idle bar
+    expect(paint).toContain("if (!row) { el.classList.add('off'); continue; }");
+    expect(clean).toContain("if (anchor == null || off > keep) { list[i].style.display = 'none'; continue; }");
   });
   it('both renders paint after their row diff and feed the anchors first', () => {
     expect(clean).toContain('noteTicks(all, rowKey);');
@@ -201,7 +212,7 @@ describe('tick bar markup', () => {
     expect((clean.match(/paintTicks\(rowsEl\);/g) || []).length).toBe(2);
   });
   it('colours come from the overlay tokens', () => {
-    const css = clean.slice(clean.indexOf('.tickbar{'), clean.indexOf('@keyframes tbdrain'));
+    const css = clean.slice(clean.indexOf('.tickbar{'), clean.indexOf('.row.untgt{'));
     expect(css).toContain('var(--wp-blue)');
     expect(css).toContain('var(--wp-orange)');
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
