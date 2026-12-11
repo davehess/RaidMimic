@@ -3209,7 +3209,14 @@ Tests: `test/mechanic-capture.test.js` (includes an assertion that the timed
 indexes are byte-for-byte unaffected).
 
 ### CH chain tracker
-**♩ Metronome** (2026-11-25, Mimic beta, `chchain.html` `metroPhase` / `metroUpdate`): ⚙ → Metronome, after #N, wait S s
+**Any channel, by content** (2026-12-11, agent 4.1.5 beta): `_CH_ANYCHAN_RX` reads every custom channel line (hyphenated names,
+others' "tells" and your own "You tell"); `_chChannelLine` adopts a channel whose name holds ch/chain/heal/cleric after a
+start, `-`, `_` or `.` ("Bcqc-heals") at once, or any channel after 3 chain-shaped calls from 2+ speakers within 30 s (earlier
+calls replayed). Local only. The overlay's chip under the header shows the channel and Auto / Numbers / Letters; Auto follows
+the chain your own character calls on (`chChainOwnKind`, state `chChainOwn`). The Command Center's healer mana reads both
+chains. Test `test/ch-chain-adopt-channel.test.js`.
+**♩ Metronome** (2026-11-25, Mimic beta, `chchain.html` `metroPhase` / `metroUpdate`): ⚙ → Metronome. Since 2026-12-11 the
+"after #" and "wait" boxes default to auto (the call before your slot, then the measured beat); a typed number overrides it
 (saved per machine). When slot N's call lands it clicks each second of the wait (WebAudio) and shows GO with a high tone; a
 call older than the wait + 1 s when first seen starts nothing. Test `test/chchain-metronome.test.js`.
 Parses shout/raid callouts: numbered calls (`_CH_CALL_RX`), GO cues

@@ -104,6 +104,16 @@ next touch one rather than assuming a missing row means a missing doc.
 
 ## The work ledger
 
+- **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
+  lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
+  exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just
+  run the metronome with the timer. When we're running numbers and letters we should let the user ask which one they want to
+  be a part of or do it based on what they're sending"*; *"same for healer mana in command center"*. Cause: only custom
+  channels whose name STARTED with ch/chain/heal/cleric were read; the guild's is "Bcqc-heals". Now any channel is read by
+  name (after a separator) or adopted by content (3 calls, 2+ speakers, 30 s), locally only. See HOW-ITS-BUILT "CH chain
+  tracker". ⏳ Spoken gap alerts for a hidden numbers chain still sound when letters is chosen. ⏳ Adoption lasts until the
+  agent restarts. `test/ch-chain-adopt-channel.test.js`, `test/chchain-metronome.test.js`.
+
 - **🧪 2026-12-11 — Privacy: every custom channel line is dropped, hyphen or outgoing (agent 4.1.4, beta).** Found while
   reading a CH chain in a channel named with a hyphen: the drop pattern `tells\s+\w+:\d+,` missed a channel name with a
   hyphen ("Bcqc-heals:6") and every line the player sends to a channel ("You tell General:3, …"), so both passed

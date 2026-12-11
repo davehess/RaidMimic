@@ -1,0 +1,169 @@
+// test/ch-chain-adopt-channel.test.js — a CH chain called in ANY custom channel is read by the overlay.
+//
+// The guild lead, 2026-12-11: the game's chat showed a live chain in a custom channel the overlay did not read ("waiting for CH
+// calls"), because the agent read a custom channel only when its NAME said chain. Now a channel is adopted by its CONTENT too:
+// 3 chain-shaped calls from at least 2 speakers within 30 s. Read locally only, never uploaded. The Command Center's healer mana
+// takes the caller's % from those calls. Names are invented.
+//
+// Mutation-checked (by hand, 2026-12-11): require 1 speaker instead of 2 in _chChannelLine and "one speaker spamming" fails; make
+// CH_ADOPT_CALLS 2 and "not read until the third call" fails.
+//
+// Run: npx vitest run test/ch-chain-adopt-channel.test.js
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { readSource, sliceBlock, ROOT } from './_source-slice.js';
+
+const agent = createRequire(import.meta.url)('../packages/wolfpack-logsync/index.js');
+
+const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const z2 = n => String(n).padStart(2, '0');
+const T0 = new Date(2026, 11, 11, 22, 53, 0).getTime();
+function stamp(sec) {
+  const d = new Date(T0 + sec * 1000);
+  return `[${DAY[d.getDay()]} ${MON[d.getMonth()]} ${z2(d.getDate())} ${z2(d.getHours())}:${z2(d.getMinutes())}:${z2(d.getSeconds())} ${d.getFullYear()}]`;
+}
+let watched;
+const lineAt = (sec, who, chan, body) => `${stamp(sec)} ${who} ${who === 'You' ? 'tell' : 'tells'} ${chan}, '${body}'`;
+function feed(sec, who, chan, body) {
+  vi.setSystemTime(T0 + sec * 1000 + 500);
+  watched.lastSeen = Date.now();
+  agent.trackChChainLine(lineAt(sec, who, chan, body), 'Corvale');
+}
+const nums = () => agent.chChainSnapshot();
+const lets = () => agent.chChainLettersSnapshot();
+
+beforeEach(() => {
+  vi.useFakeTimers(); vi.setSystemTime(T0); agent._resetChChainForTest();
+  watched = { character: 'Corvale', lastSeen: Date.now() };
+  agent._setWatchedLogsForTest([watched]);
+});
+afterEach(() => {
+  vi.useRealTimers(); agent._setWatchedLogsForTest([]); agent._resetChChainForTest();
+});
+
+describe('adopting a channel by what it carries', () => {
+  it('a channel named nothing like a chain is not read until the third call from a second speaker', () => {
+    feed(0, 'Aldenmar', 'Fr:11', '666 - CH - Brackwyn - 78%');
+    feed(1, 'Corvale', 'Fr:11', '777 - CH - Brackwyn - 79%');
+    expect(nums()).toBeNull();                                  // two calls: not yet
+    feed(4, 'Rethlan', 'Fr:11', '111 - CH - Brackwyn (73%)');
+    const s = nums();
+    expect(Object.keys(s.slots).sort()).toEqual(['1', '6', '7']);   // the first two were replayed, not lost
+    expect(s.slots[6]).toMatchObject({ name: 'Aldenmar', mana: 78 });
+    expect(s.slots[1].mana).toBe(73);
+    expect(s.channel).toBe('Fr');
+    feed(6, 'Aldenmar', 'Fr:11', '222 - CH - Brackwyn - 70%');  // and it keeps being read
+    expect(nums().slots[2]).toMatchObject({ mana: 70 });
+  });
+  it('one speaker spamming calls never adopts a channel', () => {
+    for (let i = 0; i < 6; i++) feed(i, 'Aldenmar', 'Fr:11', (i % 3 + 1) * 111 + ' - CH - Brackwyn - 78%');
+    expect(nums()).toBeNull();
+  });
+  it('three calls spread over more than 30 s do not adopt', () => {
+    feed(0, 'Aldenmar', 'Fr:11', '666 - CH - Brackwyn');
+    feed(20, 'Corvale', 'Fr:11', '777 - CH - Brackwyn');
+    feed(45, 'Rethlan', 'Fr:11', '111 - CH - Brackwyn');
+    expect(nums()).toBeNull();
+  });
+  it('ordinary talk in a custom channel adopts nothing', () => {
+    for (let i = 0; i < 5; i++) feed(i, i % 2 ? 'Aldenmar' : 'Corvale', 'Fr:11', 'pull in 5 ' + i);
+    expect(nums()).toBeNull();
+  });
+  it('a channel whose name says chain (hyphen or prefix) is read from the first call', () => {
+    feed(0, 'Aldenmar', 'Bcqc-heals:6', '666 - CH - Brackwyn - 78%');
+    expect(nums().slots[6]).toMatchObject({ name: 'Aldenmar', mana: 78 });
+    expect(nums().channel).toBe('Bcqc-heals');
+  });
+  it('adoption is per channel and forgotten on reset', () => {
+    for (const [i, w] of [[0, 'Aldenmar'], [1, 'Corvale'], [2, 'Rethlan']]) feed(i, w, 'Fr:11', (i + 1) * 111 + ' - CH - Brackwyn');
+    expect(nums()).not.toBeNull();
+    agent._resetChChainForTest();
+    feed(10, 'Aldenmar', 'Fr:11', '666 - CH - Brackwyn');
+    expect(nums()).toBeNull();
+    feed(11, 'Aldenmar', 'Other:3', '666 - CH - Brackwyn');
+    expect(nums()).toBeNull();
+  });
+});
+
+describe('numbers and letters in one channel', () => {
+  it('are two chains, kept apart', () => {
+    const calls = [['Aldenmar', '111 - CH - Brackwyn - 80%'], ['Corvale', 'BBB - CH - Brackwyn - 60%'], ['Rethlan', '222 - CH - Brackwyn - 70%'],
+      ['Aldenmar', 'AAA - CH - Brackwyn - 90%'], ['Corvale', '333 - CH - Brackwyn - 50%']];
+    calls.forEach(([w, b], i) => feed(i, w, 'Fr:11', b));
+    expect(Object.keys(nums().slots).sort()).toEqual(['1', '2', '3']);
+    expect(Object.keys(lets().slots).sort()).toEqual(['1', '2']);
+    expect(lets().slots[2]).toMatchObject({ name: 'Corvale', label: 'B', mana: 60 });
+    expect(lets().channel).toBe('Fr');
+  });
+  it('your own letter call selects letters; your own number call selects numbers', () => {
+    for (const [i, w] of [[0, 'Aldenmar'], [1, 'Rethlan'], [2, 'Aldenmar']]) feed(i, w, 'Fr:11', (i + 1) * 111 + ' - CH - Brackwyn');
+    expect(agent.chChainOwnKind()).toBeNull();                  // you have not called yet
+    feed(5, 'You', 'Fr:11', 'BBB - CH - Brackwyn - 88%');
+    expect(agent.chChainOwnKind()).toBe('letters');
+    feed(8, 'You', 'Fr:11', '444 - CH - Brackwyn - 87%');
+    expect(agent.chChainOwnKind()).toBe('numbers');             // the freshest own call wins
+  });
+});
+
+describe('local only: a chain line is never an upload', () => {
+  // The privacy filter drops every custom-channel line, plain, hyphenated and outgoing, before any queue sees it.
+  const dropped = [
+    "[Thu Dec 11 22:53:54 2026] Aldenmar tells Fr:11, '666 - CH - Brackwyn - 78%'",
+    "[Thu Dec 11 22:53:54 2026] Aldenmar tells Bcqc-heals:6, '666 - CH - Brackwyn - 78%'",
+    "[Thu Dec 11 22:53:55 2026] You tell Fr:11, 'BBB - CH - Brackwyn - 78%'",
+    "[Thu Dec 11 22:53:55 2026] You tell Bcqc-heals:6, 'BBB - CH - Brackwyn'",
+  ];
+  for (const l of dropped) {
+    it('shouldKeep drops: ' + l.slice(28), () => {
+      expect(agent.shouldKeep(l)).toBe(false);
+    });
+  }
+  it('reading the chain makes no network call', () => {
+    const calls = [];
+    const real = global.fetch;
+    global.fetch = (...a) => { calls.push(a); return Promise.reject(new Error('no network in test')); };
+    try {
+      for (const [i, w] of [[0, 'Aldenmar'], [1, 'Corvale'], [2, 'Rethlan']]) feed(i, w, 'Fr:11', (i + 1) * 111 + ' - CH - Brackwyn - 70%');
+      expect(nums()).not.toBeNull();
+    } finally { global.fetch = real; }
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('Command Center healer mana', () => {
+  const mana = () => agent._serializeCommandCenterState().healer_mana.map(h => [h.name, h.pct]).sort();
+  it('takes the caller\'s % from calls in an adopted channel', () => {
+    for (const [i, w] of [[0, 'Aldenmar'], [1, 'Corvale'], [2, 'Rethlan']]) feed(i, w, 'Fr:11', (i + 1) * 111 + ' - CH - Brackwyn - ' + (70 + i) + '%');
+    expect(mana()).toEqual([['Aldenmar', 70], ['Corvale', 71], ['Rethlan', 72]]);
+  });
+  it('takes it from the letters chain too', () => {
+    feed(0, 'Aldenmar', 'Bcqc-heals:6', 'AAA - CH - Brackwyn - 66%');
+    expect(mana()).toEqual([['Aldenmar', 66]]);
+  });
+  it('an unadopted channel adds nothing', () => {
+    feed(0, 'Aldenmar', 'Fr:11', '666 - CH - Brackwyn - 78%');
+    feed(1, 'Corvale', 'Fr:11', '777 - CH - Brackwyn - 79%');
+    expect(mana()).toEqual([]);
+  });
+});
+
+describe('the overlay\'s pick between the two chains', () => {
+  const HTML = readSource(path.join(ROOT, 'apps', 'mimic', 'chchain.html'));
+  const pick = new Function(sliceBlock(HTML, '  function chKindPick(', '\n  var _kindPref') + '\nreturn chKindPick;')();
+  it('Auto follows what you call on; numbers when unknown', () => {
+    expect(pick('auto', 'letters', true, true)).toBe('letters');
+    expect(pick('auto', 'numbers', true, true)).toBe('numbers');
+    expect(pick('auto', null, true, true)).toBe('numbers');
+  });
+  it('a pick overrides Auto', () => {
+    expect(pick('numbers', 'letters', true, true)).toBe('numbers');
+    expect(pick('letters', 'numbers', true, true)).toBe('letters');
+  });
+  it('a chain that is not running is never chosen', () => {
+    expect(pick('numbers', null, false, true)).toBe('letters');
+    expect(pick('letters', 'letters', true, false)).toBe('numbers');
+  });
+});

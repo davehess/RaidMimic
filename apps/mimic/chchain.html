@@ -21,7 +21,7 @@
     font-size:12px;color:#7ee787;text-shadow:0 1px 2px #000;margin-bottom:4px;
     padding-left:22px;padding-right:22px;}
   .head .icon{flex-shrink:0}
-  .head .tgt{color:#f6c365;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+  .head .tgt{color:#f6c365;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0}
   .head .beat{color:#9aa4ad;font-size:10px;font-variant-numeric:tabular-nums;flex-shrink:0}
   .head .conn{font-size:11px;flex-shrink:0}
   .conn.ok{color:var(--wp-green)} .conn.bad{color:#8b949e}
@@ -499,6 +499,16 @@
      A second compact block, only present while a letters chain ("CCC -CH- <tank>") is running; with none, #letters is
      empty and hidden and the overlay is exactly the numbers chain. Same rows as the numbers block (.row / .num / .nm /
      .mana / .stat / .bar), the slot cell reading the LETTER. The chain this machine's own cleric is in gets .own. */
+  /* Numbers / Letters / Auto (chKind): the chain you are not on shrinks to one line, or hides when it is not running. */
+  .kindrow{padding-left:22px;margin:-2px 0 4px;line-height:1}
+  body.wp-in-canvas .kindrow{padding-left:0}
+  .kindchip{display:inline-block;color:var(--wp-dim);font-size:10px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px;border:1px solid var(--wp-border);border-radius:8px;font-variant-numeric:tabular-nums}
+  .kindchip:hover{color:var(--wp-text)}
+  .otherline{display:none;margin:0 0 4px;padding:1px 6px;font-size:11px;color:var(--wp-dim);cursor:pointer;font-variant-numeric:tabular-nums}
+  body.kind-letters #rows, body.kind-letters #nextrow, body.kind-letters #pivotrow, body.kind-letters #spotrow, body.kind-letters #gaprow{display:none !important}
+  body.kind-letters .otherline{display:block}
+  body.kind-numbers #letters .rows, body.kind-numbers #letters .pivotrow, body.kind-numbers #letters .gaprow{display:none}
+  body.kind-numbers #letters.on{cursor:pointer}
   #letters{display:none;margin:0 0 5px}
   #letters.on{display:block}
   #letters .lhd{display:flex;align-items:baseline;gap:8px;font-size:12px;margin-bottom:3px;padding:0 2px;
@@ -541,6 +551,7 @@
       <span class="tgt" id="tgt">CH chain</span>
       <span class="beat" id="beat"></span>
     </div>
+    <div class="kindrow"><span class="kindchip" id="kindchip" data-wp-interact style="display:none" title="Which chain this overlay follows: Auto picks the one you call on. Click to cycle Auto / Numbers / Letters."></span></div>
     <div id="cfg-panel">
       <div class="row">
         <label for="leadAuto"><input id="leadAuto" type="checkbox" checked /> Auto</label>
@@ -548,12 +559,12 @@
         <input id="leadSlider" type="range" min="0.3" max="3.0" step="0.1" value="1.5" />
         <span class="val" id="leadVal">1.5s</span>
       </div>
-      <div class="row" title="Metronome: when the number you follow calls, it clicks each second of your wait and says GO at the end.">
+      <div class="row" title="Metronome: follows the call before yours and the chain's own beat, clicks each second and says GO. Type a number to override; empty is automatic.">
         <label for="metroOn"><input id="metroOn" type="checkbox" /> Metronome</label>
         <label for="metroAfter">after #</label>
-        <input id="metroAfter" type="number" min="1" max="999" step="1" value="1" style="width:3.2em" title="The number you follow: 4, or 444 as the chain calls it" />
+        <input id="metroAfter" type="number" min="1" max="999" step="1" value="" placeholder="auto" style="width:3.8em" title="Override: the number you follow (4, or 444 as the chain calls it). Empty = the call before yours." />
         <label for="metroWait">wait</label>
-        <input id="metroWait" type="number" min="0" max="15" step="0.5" value="3" style="width:3.6em" />
+        <input id="metroWait" type="number" min="0" max="15" step="0.5" value="" placeholder="auto" style="width:3.8em" title="Override: seconds to wait. Empty = the chain's measured beat." />
         <span class="val">s</span>
       </div>
       <div class="hint"><b>Auto</b> (default) tracks this chain's own measured beat — the gap between callouts — and sets the lead to ~25% of it, so a tight 2-4s chain doesn't fire <b>CH GAP SOON</b> on nearly every single call. Drag the slider to pin a manual value instead (switches off Auto). Persists per-machine.</div>
@@ -611,6 +622,7 @@
       <div id="dicallNote" class="dicall-note" style="display:none"></div>
     </div>
     <div id="metro" class="metro" style="display:none"></div>
+    <div id="otherline" class="otherline" data-wp-interact title="Show the numbers chain"></div>
     <div id="rows" class="rows"></div>
     <!-- ▭ Mini, variant B "Timeline lanes" (the guild vote, 2026-09-17). Shown
          only under body.wp-mini while a chain exists; filled by renderMini().
@@ -826,12 +838,31 @@
     var n = parseInt(s, 10);
     return /^\d{1,3}$/.test(s) && n >= 1 && n <= 30 ? n : null;
   }
-  var M = { on: false, after: 1, waitMs: 3000, startAt: 0, seenAt: 0, lastSec: null, went: false };
+  // Zero setup: with no saved numbers the metronome follows the chain by itself (metroAuto). A typed "after #" or "wait" is a manual
+  // override and is the only thing saved; leaving a box empty goes back to auto.
+  var M = { on: false, after: null, waitMs: null, startAt: 0, seenAt: 0, lastSec: null, went: false };
   try {
     M.on = localStorage.getItem('chchain_metro_on') === '1';
     var _ma = parseInt(localStorage.getItem('chchain_metro_after'), 10); if (_ma >= 1 && _ma <= 99) M.after = _ma;
-    var _mw = parseFloat(localStorage.getItem('chchain_metro_wait')); if (_mw >= 0 && _mw <= 15) M.waitMs = Math.round(_mw * 1000);
+    var _mw = parseFloat(localStorage.getItem('chchain_metro_wait')); if (_mw >= 0 && _mw <= 15) M.waitMs = Math.round(_mw * 1000);   // null stays auto
   } catch (e) {}
+  // metroAuto(c) -> { after, waitMs } | null. The call before YOUR slot is the one to follow (you_nums = slots owned by a character
+  // on this machine; with several, the one whose predecessor called last), and the wait is the chain's own measured beat (the gap
+  // between calls), else the declared one, else 3 s. null until you own a slot in a chain of two or more.
+  function metroAuto(c) {
+    if (!c || !c.slots) return null;
+    var nums = Object.keys(c.slots).map(Number).sort(function (a, b) { return a - b; });
+    var mine = (c.you_nums || []).filter(function (n) { return c.slots[n]; });
+    if (!mine.length || nums.length < 2) return null;
+    var best = null;
+    for (var i = 0; i < mine.length; i++) {
+      var prev = nums[(nums.indexOf(mine[i]) + nums.length - 1) % nums.length];
+      if (prev === mine[i]) continue;
+      var at = c.slots[prev].lastAtMs || 0;
+      if (!best || at > best.at) best = { after: prev, at: at };
+    }
+    return best ? { after: best.after, waitMs: Math.round(c.beat_ms || c.declared_beat_ms || 3000) } : null;
+  }
   var _metroAudio = null;
   function metroClick(hz, ms) {
     try {
@@ -846,39 +877,46 @@
     var el = document.getElementById('metro');
     if (!el) return;
     if (!M.on) { el.style.display = 'none'; return; }
-    var s = c && c.slots ? c.slots[M.after] : null, at = s && s.lastAtMs ? s.lastAtMs : 0;
+    var A = metroAuto(c);
+    var after = M.after != null ? M.after : (A ? A.after : null);
+    var waitMs = M.waitMs != null ? M.waitMs : (A ? A.waitMs : 3000);
+    el.style.display = 'block';
+    if (after == null) { el.className = 'metro'; el.textContent = '♩ waiting for your slot'; return; }
+    var lbl = c && c.letters ? String.fromCharCode(64 + after) : after;
+    var s = c && c.slots ? c.slots[after] : null, at = s && s.lastAtMs ? s.lastAtMs : 0;
     if (at && at !== M.seenAt) {
       M.seenAt = at;
-      if (now - at < M.waitMs + 1000) { M.startAt = at; M.lastSec = null; M.went = false; }
+      if (now - at < waitMs + 1000) { M.startAt = at; M.lastSec = null; M.went = false; }
     }
-    var p = metroPhase(M.startAt, M.waitMs, now);
-    el.style.display = 'block';
+    var p = metroPhase(M.startAt, waitMs, now);
     if (p.phase === 'count') {
       if (p.sec !== M.lastSec) { M.lastSec = p.sec; metroClick(880, 60); }
-      el.className = 'metro count'; el.textContent = '♩ #' + M.after + ' called · ' + (p.remMs / 1000).toFixed(1) + 's';
+      el.className = 'metro count'; el.textContent = '♩ #' + lbl + ' called · ' + (p.remMs / 1000).toFixed(1) + 's';
     } else if (p.phase === 'go') {
       if (!M.went) { M.went = true; metroClick(1760, 220); }
       el.className = 'metro go'; el.textContent = 'GO';
     } else {
-      el.className = 'metro'; el.textContent = '♩ waiting for #' + M.after + ' · ' + (M.waitMs / 1000).toFixed(1) + 's after';
+      el.className = 'metro'; el.textContent = '♩ waiting for #' + lbl + ' · ' + (waitMs / 1000).toFixed(1) + 's after';
     }
   }
   (function () {
     var on = document.getElementById('metroOn'), af = document.getElementById('metroAfter'), wt = document.getElementById('metroWait');
     if (!on || !af || !wt) return;
-    on.checked = M.on; af.value = String(M.after); wt.value = String(M.waitMs / 1000);
+    on.checked = M.on; af.value = M.after != null ? String(M.after) : ''; wt.value = M.waitMs != null ? String(M.waitMs / 1000) : '';
     [on, af, wt].forEach(function (el) {
       el.addEventListener('mouseenter', function(){ try { window.mimic.overlayHoverInteractive(true); } catch (e) {} });
       el.addEventListener('mouseleave', function(){ try { window.mimic.overlayHoverInteractive(false); } catch (e) {} });
     });
     on.addEventListener('change', function () { M.on = !!on.checked; try { localStorage.setItem('chchain_metro_on', M.on ? '1' : '0'); } catch (e) {} });
     af.addEventListener('change', function () {
-      var v = metroSlot(af.value); if (v == null) { af.value = String(M.after); return; }
+      if (String(af.value).trim() === '') { M.after = null; M.startAt = 0; M.seenAt = 0; try { localStorage.removeItem('chchain_metro_after'); } catch (e) {} return; }
+      var v = metroSlot(af.value); if (v == null) { af.value = M.after != null ? String(M.after) : ''; return; }
       af.value = String(v);
       M.after = v; M.startAt = 0; M.seenAt = 0; try { localStorage.setItem('chchain_metro_after', String(v)); } catch (e) {}
     });
     wt.addEventListener('change', function () {
-      var v = parseFloat(wt.value); if (!(v >= 0 && v <= 15)) { wt.value = String(M.waitMs / 1000); return; }
+      if (String(wt.value).trim() === '') { M.waitMs = null; try { localStorage.removeItem('chchain_metro_wait'); } catch (e) {} return; }
+      var v = parseFloat(wt.value); if (!(v >= 0 && v <= 15)) { wt.value = M.waitMs != null ? String(M.waitMs / 1000) : ''; return; }
       M.waitMs = Math.round(v * 1000); try { localStorage.setItem('chchain_metro_wait', String(v)); } catch (e) {}
     });
   })();
@@ -1676,6 +1714,49 @@
   // Spot-heal announcement state (only speak once per event — keyed on its
   // atMs, which changes on every new personal-macro heal the agent reports).
   var _lastSpotHealKey = null;
+  // ── Numbers / Letters / Auto (the guild lead, 2026-12-11: "let the user ask which one they want to be part of, or do it based on
+  // what they're sending") ──
+  // Auto follows the chain the watched character calls on (state.chChainOwn, from the agent); a pick overrides it. The chain you are
+  // not on is a one-line summary (numbers) or a header-only block (letters); with only one chain running, that one is shown.
+  // chKindPick(pref, own, haveNumbers, haveLetters) -> 'numbers' | 'letters'; pure.
+  function chKindPick(pref, own, haveN, haveL) {
+    var want = pref === 'numbers' || pref === 'letters' ? pref : (own === 'letters' ? 'letters' : 'numbers');
+    if (want === 'letters' && !haveL && haveN) return 'numbers';
+    if (want === 'numbers' && !haveN && haveL) return 'letters';
+    return want;
+  }
+  var _kindPref = 'auto', _chOwn = null;
+  try { var _kp = localStorage.getItem('chchain_kind'); if (_kp === 'numbers' || _kp === 'letters') _kindPref = _kp; } catch (e) {}
+  function chKindSet(p) { _kindPref = p; try { localStorage.setItem('chchain_kind', p); } catch (e) {} applyKind(); }
+  function primaryChain() { return chKindPick(_kindPref, _chOwn, !!_last, !!_lastLetters) === 'letters' ? _lastLetters : _last; }
+  function applyKind() {
+    var haveN = !!(_last && _last.slots), haveL = !!(_lastLetters && _lastLetters.slots);
+    var eff = chKindPick(_kindPref, _chOwn, haveN, haveL);
+    var both = haveN && haveL;
+    document.body.classList.toggle('kind-letters', both && eff === 'letters');
+    document.body.classList.toggle('kind-numbers', both && eff === 'numbers');
+    var chan = ((eff === 'letters' ? _lastLetters : _last) || {}).channel || (_last && _last.channel) || (_lastLetters && _lastLetters.channel) || '';
+    var chip = document.getElementById('kindchip');
+    if (chip) {
+      chip.style.display = (both || chan) ? '' : 'none';
+      chip.textContent = (chan ? chan + ' · ' : '') + (_kindPref === 'auto' ? 'Auto' + (both ? ': ' + eff : '') : _kindPref);
+    }
+    var lt = document.getElementById('letters');
+    if (lt) { if (both && eff === 'numbers') lt.setAttribute('data-wp-interact', ''); else lt.removeAttribute('data-wp-interact'); }
+    var other = document.getElementById('otherline');
+    if (other) other.textContent = both && eff === 'letters'
+      ? 'Numbers · ' + Object.keys(_last.slots).length + ' healers' + (_last.beat_ms ? ' · beat ' + (_last.beat_ms / 1000).toFixed(1) + 's' : '') + ' ▸' : '';
+  }
+  (function () {
+    var chip = document.getElementById('kindchip'), other = document.getElementById('otherline'), lets = document.getElementById('letters');
+    if (chip) {
+      chip.addEventListener('mouseenter', function () { try { window.mimic.overlayHoverInteractive(true); } catch (e) {} });
+      chip.addEventListener('mouseleave', function () { try { window.mimic.overlayHoverInteractive(false); } catch (e) {} });
+      chip.addEventListener('click', function () { chKindSet(_kindPref === 'auto' ? 'numbers' : _kindPref === 'numbers' ? 'letters' : 'auto'); });
+    }
+    if (other) other.addEventListener('click', function () { chKindSet('numbers'); });
+    if (lets) lets.addEventListener('click', function () { if (document.body.classList.contains('kind-numbers')) chKindSet('letters'); });
+  })();
   // ── The LETTERS chain block ──
   // lettersBlockHtml is pure (snapshot + clock in, html out) so it can be run on its own. Each slot's `label` is its
   // letter. Interrupt / casting / GO / NEXT-with-countdown / "ago" are the numbers block's states, in one compact row.
@@ -1803,7 +1884,8 @@
     if (anchor && el.nextSibling !== anchor) anchor.parentNode.insertBefore(el, anchor);
   }
   function render(){
-    metroUpdate(_last, Date.now());   // ♩ the metronome runs on the render clock (150 ms) so its clicks land on the second
+    applyKind();
+    metroUpdate(primaryChain(), Date.now());   // ♩ the metronome runs on the render clock (150 ms) so its clicks land on the second
     renderOffHeal();
     renderDi();
     renderDiCallout();
@@ -2116,6 +2198,7 @@
       document.getElementById('conn').textContent = '●';
       _last = s && s.chChain;
       _lastLetters = (s && s.chChainLetters) || null;
+      _chOwn = (s && s.chChainOwn) || null;
       // Self-heal the GO-TTS toggle: if the agent's echoed state drifts from
       // our persisted choice (e.g. the agent restarted to its ON default),
       // push our choice back so the button stays authoritative.
