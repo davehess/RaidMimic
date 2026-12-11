@@ -113,6 +113,9 @@ next touch one rather than assuming a missing row means a missing doc.
   name (after a separator) or adopted by content (3 calls, 2+ speakers, 30 s), locally only. See HOW-ITS-BUILT "CH chain
   tracker". ⏳ Spoken gap alerts for a hidden numbers chain still sound when letters is chosen. ⏳ Adoption lasts until the
   agent restarts. `test/ch-chain-adopt-channel.test.js`, `test/chchain-metronome.test.js`.
+  **FB-144 (beta, same day):** the metronome is never blank (says what it waits for: a chain, a 2nd healer, the next
+  call); ⚙ gains **Watch (not in chain)**, on by default, which follows each call and counts to NEXT for non-healers, and
+  **Test metronome**, a 15 s simulated 4-healer chain shown only on that screen (`apps/mimic/chchain.html`).
 
 - **🧪 2026-12-11 — Privacy: every custom channel line is dropped, hyphen or outgoing (agent 4.1.4, beta).** Found while
   reading a CH chain in a channel named with a hyphen: the drop pattern `tells\s+\w+:\d+,` missed a channel name with a
