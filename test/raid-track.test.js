@@ -477,7 +477,7 @@ describe('wiring in index.js and the migration (text, comments stripped)', () =>
 
   it('the roster ingest hands its rows over after the empty check and before the upsert, guarded', () => {
     const handler = stripJs(sliceBlock(bot, 'async function _handleAgentRaidRoster(req, res) {', '\n}\n'));
-    const hook = handler.indexOf("require('./utils/raidTrack').noteRows(rows, identity.discord_id)");
+    const hook = handler.indexOf("require('./utils/raidTrack').noteRows(rows, identity.discord_id, undefined, raidKind)");
     expect(hook).toBeGreaterThan(-1);
     expect(hook).toBeGreaterThan(handler.indexOf('rows.length === 0'));
     expect(hook).toBeLessThan(handler.indexOf("require('./utils/liveMemory').noteRosterRows(rows)"));
