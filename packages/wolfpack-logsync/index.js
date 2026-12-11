@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.10": ["Extended Target: the countdown bar now shows only on mobs nobody is targeting. Tab through mobs and the ones you left stay on the list and count down; the next tab slides the previous one down.", "Extended Target: new options to keep the mobs you tabbed (12 seconds, 30 seconds, 1 or 2 minutes) and to keep still mobs while you stay near them."],
   "4.1.9": ["Extended Target: a mob's health now keeps up with the fight instead of lagging by up to 9 points, and a mob you just tabbed to shows on your list at once.", "Extended Target: a thin bar on every row counts down the 12-second cycle in two server ticks, with the mob's own tick marked once Mimic has learned it."],
   "4.1.8": ["Experimental, Windows: My replay 3D can build a zone's real textures from your own EverQuest folder and show them with a Textured button. It stays on your PC and may not line up with the walls yet."],
   "4.1.7": ["My replay 3D: water and lava areas are now drawn, so zones like the Plane of Water no longer look like empty space. The new Water button turns them off."],
@@ -40627,6 +40628,8 @@ function startWebDashboard(port) {
       // Extended Target overlay (extarget.html) — proxy the bot's
       // /api/agent/extended-target with a short cache. Scopes to the active EQ
       // window's character so the bot can pin the requester's raid by zone.
+      // /api/mobs is the same answer under the name the Map can move to later (the canonical targeted-mobs list).
+      if (req.url && req.url.indexOf('/api/mobs') === 0) req.url = '/api/extended-target' + req.url.slice('/api/mobs'.length);
       if (req.url && req.url.indexOf('/api/extended-target') === 0) {
         let selfCharacter = '';
         try {
@@ -40647,6 +40650,8 @@ function startWebDashboard(port) {
           // A targeted player's timers ride their row (the overlay asks with timers=1).
           try { if (/[?&]timers=1(?:&|$)/.test(req.url)) selfPayload = _attachExtRowTimers(selfPayload, Date.now(), fetchCharacterLiveState); }
           catch { /* the chips are extra: never break the list */ }
+          try { selfPayload = _extSelfWithCountdown(selfPayload, selfCharacter, _zealStateOfChar(selfCharacter), req.url, Date.now()); }
+          catch { /* the countdown is extra: never break the list */ }
           selfPayload = { ...selfPayload, targets: _attachTickToExtRows(_attachRingToExtRows(selfPayload.targets, selfCharacter, Date.now()), selfCharacter, Date.now()) };
           return res.end(JSON.stringify(selfPayload));
         }
@@ -40720,6 +40725,11 @@ function startWebDashboard(port) {
         // so only the rows that will be shown are looked up.
         try { if (/[?&]timers=1(?:&|$)/.test(req.url)) outPayload = _attachExtRowTimers(outPayload, Date.now(), fetchCharacterLiveState); }
         catch { /* the chips are extra: never break the proxy */ }
+        // The canonical list: lost mobs (nobody targets them) join below the targeted rows, with their countdown.
+        try {
+          outPayload = _extWithMobList(outPayload, selfCharacter, selfSt, /[?&]scope=group(?:&|$)/.test(req.url) ? 'group' : 'raid',
+            req.url, Date.now(), _optinState.extSameZoneOnly);
+        } catch { /* the list is extra: never break the proxy */ }
         // The countdown bar's anchors, on the rows that will be shown.
         if (Array.isArray(outPayload.targets)) outPayload = { ...outPayload, targets: _attachTickToExtRows(outPayload.targets, selfCharacter, Date.now()) };
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -41634,6 +41644,7 @@ function startWebDashboard(port) {
           noteSpawnIdSeen(st.target_id);
           noteSpawnIdSeen(st.pet_id);
           try { _noteSelfTarget(character, st, Date.now()); } catch (e) { void e; }   // Extended Target "Self" list
+          try { _mobListNoteSelf(character, st, Date.now()); } catch (e) { void e; }   // the canonical targeted-mobs list
           try { _liveTargetHpQuickFlush(character, _zealState[character], Date.now()); } catch (e) { void e; }   // a due target HP goes out now, not on the next 5 s loop
           try { _noteOwnPetForLoot(character, st, Date.now()); } catch (e) { void e; }   // own-pet loot flag: remember the pet's id while it lives
           // #105 — mob self-heal: the Zeal target gauge HP% rising for the same
@@ -59903,6 +59914,7 @@ function _mapDeathIsDup(name, spawnId, src, now) {
 // else where its target window last placed it, else where YOU stood (loc_source says which).
 // Returns { kind: 'assigned'|'unassigned'|'none'|'dup'|'nodata', ... }.
 function _mapNoteDeath(zone, ev, now) {
+  try { _mobListForget(zone, ev.spawn_id, ev.name, now); } catch (e) { void e; }   // a dead mob leaves the targeted-mobs list
   if (ev.spawn_id != null && _mapHpMem.zone === zone) _mapHpMem.m.delete(Number(ev.spawn_id));   // dead: no health to remember
   if (ev.spawn_id != null && _mapPosMem.zone === zone) _mapPosMem.m.delete(Number(ev.spawn_id));   // …and no ring to carry
   if (ev.spawn_id != null) {   // named: one of the "killed?" deaths is explained, and this spawn is no longer a candidate for the rest
@@ -62465,6 +62477,248 @@ function selfTargetPayload(character, keepSecRaw, nowMs) {
     if (age <= keep) targets.push({ name: e.name, kind: 'npc', spawn_id: e.spawn_id, hp_pct: e.hp_pct, seen_secs: age });
   }
   return { scope: 'self', keep_secs: keep, targets };
+}
+
+// ── Canonical targeted-mobs list (the guild lead, 2026-12-11) ───────────────────────────────────────────────────────
+// "The countdown should only start when nobody is targetting that mob … keep my tab targetted mobs for a certain timeframe
+// or within a certain distance if they were stationary." and: "a canonical list of these mobs as they're being targetted by
+// raid, group, or a solo person should be available locally, and married up or filled in with the rest of the raid's
+// information if the zone matches." ONE in-memory list per character and scope (raid | group), keyed like the Map's
+// rmKey (spawn id, else normalized name), fed by (1) my own Zeal target every frame, always, and (2) the bot's Extended
+// Target rows, married in only while the bot is scoped to my zone. The rules are the Map's REMEMBERED MOBS, ported here
+// because the agent is one file and cannot require apps/mimic: map.html's rmKey / rmNorm / rmNote / rmMotion and the RM
+// constants are the originals (test/ext-target-mob-list.test.js fails if the two copies' constants disagree).
+//   - a mob is "lost" when nobody (me, or any raider's row) has had it targeted for RM.LOST_MS; its countdown starts then,
+//     runs for the keep option (12 s default, 30 s, 1 min, 2 min), and the row drops off at 0;
+//   - "keep still mobs nearby": a mob whose motion is 'still' (rmMotion) while I stand within the chosen distance of where
+//     it was last seen is held (kept_near) for up to RM.STILL_EXPIRE_MS since last targeted; the countdown restarts from the
+//     last moment it was held, so it is a full window once I walk away or it is seen moving;
+//   - a death (_mapNoteDeath), a corpse, 0 health or a zone change removes it.
+// Served on the Extended Target route (also /api/mobs?scope=raid|group|self) as rows with untargeted:true.
+const MOBS_RM = { SAMPLES: 16, WINDOW_MS: 4000, GAP_MS: 5000, LOST_MS: 2000, STILL_SPEED: 2, APPROACH_COS: 0.25,
+  EXPIRE_MS: 60000, STILL_EXPIRE_MS: 180000, MAX: 40 };
+const MOBS_KEEP_MS = [12000, 30000, 60000, 120000];
+const MOBS_NEAR = [0, 100, 200, 400];
+const MOBS_SAMPLE_GAP_MS = 250;
+const MOBS_ME_STALE_MS = 5000;   // a "mine" flag with no Zeal frame for this long is not a live target
+const _mobMems = new Map();      // `${characterLower}|${scope}` → { zone, mobs: {key → g}, dead: {key → ms}, cur, me }
+function _mobKey(id, name) {
+  if (Number(id) > 0) return 'i:' + Number(id);
+  const n = String(name || '').trim().toLowerCase();
+  return n ? 'n:' + n : null;
+}
+function _mobNorm(name) { return String(name || '').toLowerCase().replace(/[_#]/g, ' ').replace(/^(a|an|the)\s+/, '').replace(/\s+/g, ' ').trim(); }
+function _mobMem(cl, scope, zone, create) {
+  const k = cl + '|' + scope;
+  let m = _mobMems.get(k);
+  if (m && m.zone !== zone) { _mobMems.delete(k); m = null; }   // a new zone: nothing remembered
+  if (!m && create) { m = { zone, mobs: {}, dead: {}, cur: null, me: null }; _mobMems.set(k, m); }
+  return m || null;
+}
+// The entry for a mob: by key; else, with no spawn id on one side, the ONE entry whose normalized name matches.
+function _mobFind(mem, id, name) {
+  const key = _mobKey(id, name);
+  if (!key) return null;
+  if (mem.mobs[key]) return mem.mobs[key];
+  const want = _mobNorm(name);
+  if (!want) return null;
+  const same = Object.values(mem.mobs).filter(g => _mobNorm(g.name) === want && (Number(id) > 0 ? g.spawn_id == null : true));
+  if (same.length === 1 && (Number(id) > 0 || same[0].spawn_id == null)) {
+    const g = same[0];
+    if (Number(id) > 0) { delete mem.mobs[g.key]; g.key = key; g.spawn_id = Number(id); mem.mobs[key] = g; if (mem.cur === 'n:' + String(g.name).toLowerCase()) mem.cur = key; }
+    return g;
+  }
+  return null;
+}
+function _mobEnsure(mem, id, name, now) {
+  let g = _mobFind(mem, id, name);
+  if (g) return g;
+  const key = _mobKey(id, name);
+  if (!key) return null;
+  if (mem.dead[key] != null && now - mem.dead[key] < MOBS_RM.EXPIRE_MS) return null;   // killed: a stale row must not bring it back
+  const keys = Object.keys(mem.mobs);
+  if (keys.length >= MOBS_RM.MAX) {   // full: drop the one targeted longest ago
+    let old = keys[0];
+    for (const k of keys) if (mem.mobs[k].last_targeted_at < mem.mobs[old].last_targeted_at) old = k;
+    delete mem.mobs[old];
+  }
+  g = mem.mobs[key] = { key, name: String(name || ''), spawn_id: Number(id) > 0 ? Number(id) : null, hp_pct: null, hp_at: null, s: [],
+    last_targeted_at: now, mine: false, raid_at: 0, raid_n: 0, hold_at: 0, row: null };
+  return g;
+}
+// rmNote's sample half: where it stood now and where I stood (mx, my); a long gap starts a new stretch.
+function _mobSample(g, loc, me, now) {
+  if (!loc || !Number.isFinite(Number(loc.x)) || !Number.isFinite(Number(loc.y))) return;
+  const last = g.s[g.s.length - 1];
+  if (last && now - last.t < MOBS_SAMPLE_GAP_MS) return;
+  if (last && now - last.t > MOBS_RM.GAP_MS) g.s = [];
+  g.s.push({ t: now, x: Number(loc.x), y: Number(loc.y), z: loc.z == null ? null : Number(loc.z), mx: me ? me.x : null, my: me ? me.y : null });
+  while (g.s.length > MOBS_RM.SAMPLES) g.s.shift();
+}
+// rmMotion: { kind: 'still' | 'approach' | 'away', speed } from the samples within RM.WINDOW_MS of the newest; null with none.
+function _mobMotion(g) {
+  const s = g.s, n = s.length;
+  if (!n) return null;
+  const b = s[n - 1];
+  let a = b, i = n - 2;
+  while (i >= 0 && b.t - s[i].t <= MOBS_RM.WINDOW_MS) a = s[i--];
+  const dt = (b.t - a.t) / 1000;
+  if (a === b || dt < 0.5) return { kind: 'still', speed: 0 };
+  const vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt, speed = Math.hypot(vx, vy);
+  if (speed < MOBS_RM.STILL_SPEED) return { kind: 'still', speed: 0 };
+  let cos = -2;
+  if (b.mx != null && b.my != null) {
+    const ux = b.mx - b.x, uy = b.my - b.y, d = Math.hypot(ux, uy);
+    if (d > 1) cos = (vx * ux + vy * uy) / (speed * d);
+  }
+  return { kind: cos >= MOBS_RM.APPROACH_COS ? 'approach' : 'away', speed };
+}
+const _MOB_CORPSE_RE = /[`'’]s\s+corpse\d*$/i;
+function _mobForget(mem, id, name, now) {
+  const key = _mobKey(id, name);
+  if (key) { delete mem.mobs[key]; mem.dead[key] = now; }
+  const want = _mobNorm(name);
+  if (id == null && want) {   // a death that names no spawn: the most hurt one of that name goes
+    let best = null;
+    for (const g of Object.values(mem.mobs)) if (_mobNorm(g.name) === want && (best == null || (g.hp_pct == null ? 101 : g.hp_pct) < (best.hp_pct == null ? 101 : best.hp_pct))) best = g;
+    if (best) { delete mem.mobs[best.key]; mem.dead[best.key] = now; }
+  }
+}
+// _mapNoteDeath calls this: a kill forgets the mob in every scope of this zone.
+function _mobListForget(zone, id, name, now) {
+  for (const m of _mobMems.values()) if (m.zone === zone) _mobForget(m, id != null && Number(id) > 0 ? Number(id) : null, name, now);
+}
+// (1) My own target, every Zeal frame. `st` is the character's Zeal state (target_name / target_id / target_hp_pct /
+// target_loc / loc / zone / target_type).
+function _mobListNoteSelf(character, st, now) {
+  const cl = String(character || '').trim().toLowerCase();
+  const zone = st ? _mapZoneShort(st.zone) : null;
+  if (!cl || !zone) return;
+  const name = st.target_name ? String(st.target_name).replace(/^#/, '').replace(/_/g, ' ').trim() : '';
+  const myLoc = _mapServerXY(st.loc);
+  const me = myLoc ? { x: myLoc.x, y: myLoc.y, z: myLoc.z } : null;
+  let hp = Number(st.target_hp_pct);
+  if (st.target_hp_pct == null || !Number.isFinite(hp)) {
+    const gg = Array.isArray(st.gauges) ? st.gauges.find(x => x && x.slot === 6) : null;
+    hp = gg && gg.hp_pct != null ? Number(gg.hp_pct) : NaN;
+  }
+  const id = Number.isFinite(st.target_id) && st.target_id > 0 ? st.target_id : null;
+  const isNpc = st.target_type == null || Number(st.target_type) === 1;
+  for (const scope of ['raid', 'group']) {
+    const mem = _mobMem(cl, scope, zone, true);
+    if (me) mem.me = me;
+    const prev = mem.cur && mem.mobs[mem.cur];
+    if (!name || !isNpc) { if (prev) prev.mine = false; mem.cur = null; continue; }
+    if (_MOB_CORPSE_RE.test(name)) {   // its corpse in my window: the mob it was is dead
+      const base = name.replace(_MOB_CORPSE_RE, '');
+      if (prev) prev.mine = false;
+      mem.cur = null;
+      _mobForget(mem, id, base, now);
+      continue;
+    }
+    if (Number.isFinite(hp) && hp <= 0) { if (prev) prev.mine = false; mem.cur = null; _mobForget(mem, id, name, now); continue; }
+    const g = _mobEnsure(mem, id, name, now);
+    if (!g) continue;
+    if (prev && prev !== g) prev.mine = false;
+    mem.cur = g.key;
+    g.mine = true; g.last_targeted_at = now;
+    if (Number.isFinite(hp)) { g.hp_pct = hp; g.hp_at = now; }
+    const loc = _mapServerXY(st.target_loc);
+    if (loc && !(loc.x === 0 && loc.y === 0 && loc.z === 0)) _mobSample(g, loc, me, now);
+  }
+}
+// (2) The bot's rows, married in ONLY when they are my zone's: the bot scopes to my zone unless same-zone-only is off, and
+// a payload that names a zone must name mine. Rows another raider targets count as targeted right now.
+function _mobListMarry(mem, payload, now, sameZoneOnly) {
+  if (!payload || !Array.isArray(payload.targets) || payload.loading || payload.local_only) return;
+  if (sameZoneOnly === false) return;
+  if (payload.zone != null && typeof payload.zone === 'string' && payload.zone && payload.zone !== mem.zone) return;
+  for (const t of payload.targets) {
+    if (!t || t.local || t.stale || (t.kind || 'npc') !== 'npc' || !t.name || !(Number(t.raider_count) >= 1)) continue;
+    const hp = Number(t.hp_pct);
+    const id = Number(t.spawn_id) > 0 ? Number(t.spawn_id) : null;
+    if (Number.isFinite(hp) && hp <= 0) { _mobForget(mem, id, t.name, now); continue; }
+    const g = _mobEnsure(mem, id, t.name, now);
+    if (!g) continue;
+    g.raid_at = now; g.raid_n = Number(t.raider_count) || 0; g.last_targeted_at = now;
+    if (Number.isFinite(hp) && !(g.mine && g.hp_at != null && now - g.hp_at < 3000)) { g.hp_pct = hp; g.hp_at = now; }
+  }
+}
+function _mobIsTargeted(g, now) { return (g.mine && now - g.last_targeted_at < MOBS_ME_STALE_MS) || g.raid_at === now; }
+// The countdown of one lost mob. `lastAt` = when it was last targeted by anyone. → { start, remaining, near, kind, expired }.
+function _mobCountdown(g, mem, lastAt, now, keepMs, nearDist) {
+  const mo = _mobMotion(g);
+  const b = g.s[g.s.length - 1];
+  const near = !!(nearDist > 0 && mo && mo.kind === 'still' && b && mem && mem.me
+    && Math.hypot(b.x - mem.me.x, b.y - mem.me.y) <= nearDist && now - lastAt <= MOBS_RM.STILL_EXPIRE_MS);
+  if (near) g.hold_at = now;
+  const start = Math.max(lastAt + MOBS_RM.LOST_MS, g.hold_at || 0);
+  const remaining = keepMs - Math.max(0, now - start);
+  return { start, remaining, near, kind: mo ? mo.kind : null, expired: !near && now - start >= keepMs };
+}
+function _mobRowBase(g) {
+  const named = !/^(a|an|the)\s/i.test(g.name);
+  return { name: g.name, kind: 'npc', is_named: named, ambiguous: !named && g.spawn_id == null, spawn_id: g.spawn_id, id_proven: g.spawn_id != null,
+    hp_pct: g.hp_pct, hp_at: g.hp_at, hp_source: 'local_last', local: true, raider_count: 0, raiders: [], debuffs: [] };
+}
+// The lost mobs as rows, ordered like the Map's Engaged list (_mapEngagedOrder); expired ones are dropped from the list.
+function _mobListUntargeted(mem, shown, now, keepMs, nearDist) {
+  const rows = [];
+  const has = (g) => (shown || []).some(t => {
+    if (!t || t.stale || (t.kind || 'npc') !== 'npc') return false;
+    if (g.spawn_id != null && Number(t.spawn_id) > 0) return Number(t.spawn_id) === g.spawn_id;
+    return _mobNorm(t.name) === _mobNorm(g.name);
+  });
+  for (const k of Object.keys(mem.mobs)) {
+    const g = mem.mobs[k];
+    if (_mobIsTargeted(g, now)) continue;
+    const c = _mobCountdown(g, mem, g.last_targeted_at, now, keepMs, nearDist);
+    if (c.expired || now - g.last_targeted_at > Math.max(MOBS_RM.STILL_EXPIRE_MS, keepMs + MOBS_RM.LOST_MS) + MOBS_RM.EXPIRE_MS) { delete mem.mobs[k]; continue; }
+    if (has(g)) continue;
+    rows.push({ ..._mobRowBase(g), untargeted: true, untargeted_at: c.start, keep_ms: keepMs, kept_near: c.near, motion: c.kind,
+      seen_secs: Math.max(0, Math.round((now - g.last_targeted_at) / 1000)) });
+  }
+  const proxy = (r) => ({ hp_pct: r.hp_pct == null ? 101 : r.hp_pct, hp_at: r.hp_at, name: r.name, spawn_id: r.spawn_id });
+  return rows.sort((a, b) => _mapEngagedOrder(proxy(a), proxy(b)));
+}
+function _zealStateOfChar(character) {
+  const scl = String(character || '').toLowerCase();
+  if (scl) for (const ch of Object.keys(_zealState || {})) if (String(ch).toLowerCase() === scl) return _zealState[ch];
+  return null;
+}
+function _mobOptsFromUrl(url) {
+  const sp = new URL(String(url || ''), 'http://x').searchParams;
+  const hold = parseInt(sp.get('hold'), 10) * 1000, near = parseInt(sp.get('near'), 10);
+  return { keepMs: MOBS_KEEP_MS.includes(hold) ? hold : MOBS_KEEP_MS[0], nearDist: MOBS_NEAR.includes(near) ? near : 0 };
+}
+// Raid / Group answer: the bot's rows (+ my injected target) first, then the lost mobs below them.
+function _extWithMobList(payload, character, st, scope, url, now, sameZoneOnly) {
+  const cl = String(character || '').trim().toLowerCase();
+  const zone = st ? _mapZoneShort(st.zone) : null;
+  if (!cl || !zone || !payload || !Array.isArray(payload.targets)) return payload;
+  const mem = _mobMem(cl, scope === 'group' ? 'group' : 'raid', zone, true);
+  _mobListMarry(mem, payload, now, sameZoneOnly);
+  const o = _mobOptsFromUrl(url);
+  const lost = _mobListUntargeted(mem, payload.targets, now, o.keepMs, o.nearDist);
+  return { ...payload, zone, me: mem.me, hold_ms: o.keepMs, near: o.nearDist, targets: payload.targets.concat(lost) };
+}
+// Self answer: the tab-through rows as before; every one but my current target is lost, so it carries the same countdown.
+function _extSelfWithCountdown(payload, character, st, url, now) {
+  const cl = String(character || '').trim().toLowerCase();
+  const zone = st ? _mapZoneShort(st.zone) : null;
+  const mem = zone ? _mobMem(cl, 'raid', zone, false) : null;
+  if (!payload || !Array.isArray(payload.targets)) return payload;
+  const o = _mobOptsFromUrl(url);
+  const keepMs = (Number(payload.keep_secs) > 0 ? Number(payload.keep_secs) : 60) * 1000;
+  const targets = payload.targets.map(t => {
+    const g = mem ? _mobFind(mem, t.spawn_id, t.name) : null;
+    if (g && mem.cur === g.key && now - g.last_targeted_at < MOBS_ME_STALE_MS) return t;   // my current target: no bar
+    const lastAt = now - (Number(t.seen_secs) || 0) * 1000;
+    let start = lastAt + MOBS_RM.LOST_MS, near = false, kind = null;
+    if (g) { const c = _mobCountdown(g, mem, g.last_targeted_at, now, keepMs, o.nearDist); start = c.start; near = c.near; kind = c.kind; }
+    return { ...t, untargeted: true, untargeted_at: start, keep_ms: keepMs, kept_near: near, motion: kind };
+  });
+  return { ...payload, zone, me: mem ? mem.me : null, near: o.nearDist, targets };
 }
 
 // ── "My parses" proxy — the dashboard's 📈 My parses tab ────────────────────

@@ -171,7 +171,8 @@ const { selfAgo, selfRowHtml } = evalBlock(
     + sliceBlock(html, 'function hpTier(h){', '\n') + '\n'
     + sliceBlock(html, 'var EXT_CD_SHOW = 3;', "\n    return '<div class=\"cds\" data-wp-sect=\"timers\">' + h + '</div>';\n  }") + '\n'   // a Self row may carry a player's timers
     + sliceBlock(html, 'function selfKey(t){', '\n') + '\n'
-    + sliceBlock(html, 'function tickBarHtml(key){', "</div>';\n  }") + '\n'   // every row ends in the tick bar
+    + sliceBlock(html, 'var TB_TICK = 6000, TB_CYCLE = 12000;', '\n') + '\n'
+    + sliceBlock(html, 'function tickBarHtml(key, keepMs){', "</div>';\n  }") + '\n'   // an untargeted row ends in the countdown bar
     + sliceBlock(html, 'function selfAgo(s){', '\n') + '\n'
     + sliceBlock(html, 'function selfRowHtml(t, keep){', "\n      +  '</div>';\n  }"),
   ['selfAgo', 'selfRowHtml'],
@@ -199,7 +200,7 @@ describe('the overlay: Self tab and keep selector', () => {
     expect(clean).toMatch(/try \{ if \(localStorage\.getItem\('wp_ext_scope'\) === 'self'\) _scope = 'self'; \} catch \(e\) \{\}/);
   });
   it('asks the agent for the keep window on Self, and re-polls when it changes', () => {
-    expect(clean).toContain("'/api/extended-target?scope='+asked+(asked === 'self' ? '&keep='+_keep : '')");
+    expect(clean).toContain("'/api/extended-target?scope='+asked+(asked === 'self' ? '&keep='+_keep : '&hold='+_hold)+'&near='+_near");
     const change = clean.slice(clean.indexOf("keepSel.addEventListener('change'"));
     expect(change.slice(0, change.indexOf('});'))).toContain('tick();');
   });

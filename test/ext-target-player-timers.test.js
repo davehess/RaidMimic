@@ -188,8 +188,8 @@ const TL = evalBlock(
     + sliceBlock(html, 'var EXT_CD_SHOW = 3;', "\n    return '<div class=\"cds\" data-wp-sect=\"timers\">' + h + '</div>';\n  }") + '\n'
     + `function rowKey(t){ return 'row:' + t.name; }
        function ccBadges(){ return ''; } function ztagHtml(){ return ''; } function debuffBlock(){ return ''; } function ringChipHtml(){ return ''; } function ringMezHtml(){ return ''; }
-       function mobxLine(){ return ''; } function tickBarHtml(){ return ''; } function _unused(){}\n`
-    + sliceBlock(html, 'function rowHtml(t, suppressDeb){', "      +    deb\n      +    tickBarHtml(key)\n      +  '</div>';\n  }"),
+       function mobxLine(){ return ''; } function tickBarHtml(){ return ''; } function untgtWho(){ return ''; } function selfAgo(){ return ''; } function _unused(){}\n`
+    + sliceBlock(html, 'function rowHtml(t, suppressDeb){', "      +    deb\n      +    (t.untargeted ? tickBarHtml(key, t.keep_ms) : '')\n      +  '</div>';\n  }"),
   ['timersLine', 'rowHtml', 'fmtCd'],
 );
 const chip = (label, ms, extra) => ({ key: 'k', label, ms_left: ms, source: 'mimic', est: false, ...extra });
