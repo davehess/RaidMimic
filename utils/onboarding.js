@@ -29,6 +29,9 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.38': [
+    'When you raid with another group, Mimic now records that raid apart from ours and keeps it for a week. It no longer mixes into the Wolf Pack replay, and a raid led by one of our members always counts as ours.',
+  ],
   '4.1.37': [
     'AE rampage reach now matches the server: it stops 10 short of the mob\'s melee range, so melee at the edge can hit without being rampaged. Mob Info and the Map show the corrected ring.',
   ],
