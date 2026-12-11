@@ -68,6 +68,20 @@
   .uicmp .acts{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:10px}
   .uicmp .acts button{margin:0}
   .uicmp .acts .sec{background:transparent;border:1px solid var(--wp-border);color:var(--wp-text)}
+  /* "Why Windows warns" cards: one per file, built by renderWarnFiles() from WARN_FILES. */
+  .warnintro{font-size:12px;color:var(--wp-dim);line-height:1.5;margin-bottom:10px}
+  .warncard{border:1px solid var(--wp-border);border-radius:6px;background:var(--wp-bg);padding:10px 12px;margin-bottom:10px;font-size:12px;min-width:0}
+  .warncard h3{margin:0 0 2px;font-size:13px;color:var(--wp-text);font-weight:600}
+  .warncard .what{color:var(--wp-dim);font-size:12px;margin-bottom:6px}
+  .warncard .lbl{color:var(--wp-dim);font-size:11px;margin:8px 0 2px}
+  .warncard ul{margin:0;padding-left:18px;line-height:1.5}
+  .warncard code,.warncheck code{font-family:ui-monospace,Consolas,monospace;font-size:11px}
+  .warncard .sha{display:block;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--wp-text);word-break:break-all;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+  .warncard .meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12px}
+  .warncard .meta .yes{color:var(--wp-green)}
+  .warncard .meta .no{color:var(--wp-gold)}
+  .warncheck{border:1px solid var(--wp-border);border-radius:6px;padding:8px 12px;font-size:12px;line-height:1.5;min-width:0}
+  .warncheck code{display:block;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
   .uichips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
   .uichips label{display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;color:var(--wp-text);border:1px solid var(--wp-border);border-radius:12px;padding:2px 8px;cursor:pointer}
   .uikv{display:grid;grid-template-columns:140px 1fr;gap:6px 10px;font-size:12px;align-items:center}
@@ -507,6 +521,15 @@
     🛡 Add Windows Defender EQ Exceptions
   </button>
   <div id="defenderResult" class="hint" style="margin-top:6px"></div>
+
+  <h2 data-group="This PC" data-nav="Why Windows warns">Why Windows warns about these files</h2>
+  <div class="warnintro">
+    Windows trusts a file by its signature and by how many people have run it. Add-ons that
+    change how EverQuest runs do things a scanner also sees in cheats, so they can get flagged
+    even when they are what they claim to be.
+  </div>
+  <div id="warnFiles"></div>
+  <div id="warnCheck" class="warncheck"></div>
 
   <h2 id="eqdates" data-group="Game" data-nav="Time zone fix">EverQuest won't start unless you change your time zone?</h2>
   <div class="hint" style="margin-bottom:8px">
@@ -2612,5 +2635,106 @@
       }).then(function () { btn.disabled = false; btn.textContent = orig; refresh(); });
     });
   })();
+
+  // ── Why Windows warns about these files ──────────────────────────────────
+  // Add a file here as its scan results come in; renderWarnFiles() draws every entry.
+  // signed: 'yes' | 'no' | 'unknown' (unknown prints nothing). sha256/size/file are optional.
+  const WARN_FILES = [
+    {
+      name: 'Raid Mimic',
+      what: 'This app and its updates',
+      signed: 'yes',
+      signedNote: 'verified publisher',
+      why: [
+        'A brand-new version can still show a Windows SmartScreen prompt for a short while, until enough people have run it.'
+      ]
+    },
+    {
+      name: 'GUSTO.asi',
+      what: 'Gusto 1.1.0-beta.5, a client add-on for the RoF2 EverQuest client',
+      file: 'GUSTO.asi',
+      sha256: '31ed553d53fc2acca623ccfcdc80cfe06cfb29651cde3cdb49e0a525224fc335',
+      size: '14,969,534 bytes',
+      signed: 'no',
+      scan: 'pending',
+      why: [
+        'It patches the game’s memory while it runs (<code>WriteProcessMemory</code>, <code>VirtualProtect</code>), which is what cheats do.',
+        'It reads keys (<code>GetAsyncKeyState</code>) and checks for a debugger (<code>IsDebuggerPresent</code>).',
+        'It carries about 10 MB of debug data, so the file is large for what it does.',
+        'It opens a named pipe so tools like Mimic can talk to it.'
+      ]
+    },
+    {
+      name: 'dinput8.dll (Gusto)',
+      what: 'Gusto’s early loader, placed beside eqgame.exe',
+      file: 'dinput8.dll',
+      sha256: '4602aa35d626f95ea021b37fe37781110edff1c98500ef6e33e511f7c1bac5c0',
+      size: '1,940,742 bytes',
+      signed: 'no',
+      scan: 'pending',
+      why: [
+        'It sits beside eqgame.exe so the game loads it instead of the real Windows dinput8.dll. Scanners call that a “DLL hijack”.'
+      ]
+    },
+    {
+      name: 'Zeal.asi',
+      what: 'Zeal, the Quarm client add-on Mimic reads',
+      file: 'Zeal.asi',
+      signed: 'no',
+      signedNote: 'as far as we know: its release build has no signing step',
+      why: [
+        'It is an add-on loaded into the game’s own process, so it changes how the game runs. Scanners treat that shape with suspicion.'
+      ]
+    }
+  ];
+  const WARN_GENERAL = 'Some antivirus products also flag files in the Quarm client download. Report one with the feedback button and it goes on this list.';
+
+  function renderWarnFiles() {
+    const host = document.getElementById('warnFiles');
+    const chk = document.getElementById('warnCheck');
+    if (!host || !chk) return;
+    const el = function (tag, cls, text) {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text != null) n.textContent = text;
+      return n;
+    };
+    host.textContent = '';
+    WARN_FILES.forEach(function (f) {
+      const card = el('div', 'warncard');
+      card.appendChild(el('h3', '', f.name));
+      card.appendChild(el('div', 'what', f.what));
+      card.appendChild(el('div', 'lbl', 'Why it’s flagged'));
+      const ul = el('ul');
+      (f.why || []).forEach(function (w) {
+        const li = el('li');
+        li.innerHTML = w;   // our own static strings above; only <code> is used
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+      if (f.sha256) {
+        card.appendChild(el('div', 'lbl', 'SHA-256' + (f.size ? ' (' + f.size + ')' : '')));
+        card.appendChild(el('code', 'sha', f.sha256));
+      }
+      const meta = el('div', 'meta');
+      if (f.signed === 'yes' || f.signed === 'no') {
+        const s = el('span', f.signed, 'Code-signed: ' + (f.signed === 'yes' ? 'yes' : 'no') + (f.signedNote ? ' (' + f.signedNote + ')' : ''));
+        meta.appendChild(s);
+      }
+      if (f.scan) meta.appendChild(el('span', '', 'Scan results: ' + f.scan));
+      if (meta.childNodes.length) card.appendChild(meta);
+      host.appendChild(card);
+    });
+    host.appendChild(el('div', 'warnintro', WARN_GENERAL));
+
+    chk.textContent = '';
+    chk.appendChild(el('b', '', 'Check your copy'));
+    chk.appendChild(el('div', '', 'In PowerShell, in the folder that holds the file, run:'));
+    WARN_FILES.filter(function (f) { return f.sha256 && f.file; }).forEach(function (f) {
+      chk.appendChild(el('code', '', 'Get-FileHash .\\' + f.file));
+    });
+    chk.appendChild(el('div', '', 'The hash should match the one above. A match means the file is the one that was published. It does not mean the file is safe.'));
+  }
+  renderWarnFiles();
 </script>
 </body></html>
