@@ -104,6 +104,15 @@ next touch one rather than assuming a missing row means a missing doc.
 
 ## The work ledger
 
+- **🧪 2026-12-11 — Privacy: every custom channel line is dropped, hyphen or outgoing (agent 4.1.4, beta).** Found while
+  reading a CH chain in a channel named with a hyphen: the drop pattern `tells\s+\w+:\d+,` missed a channel name with a
+  hyphen ("Bcqc-heals:6") and every line the player sends to a channel ("You tell General:3, …"), so both passed
+  `triggerVisibleLine` and could ride a feedback log excerpt (opt-in, shown before sending). Now
+  `tells?\s+[^\s,:'"]+:\d+,`. Uploads of combat lines were never affected (`shouldKeep` is a keep-list). Local readers
+  that run before the drop list (CH chain, tag channel, chat overlay) are unchanged; a personal trigger written on your
+  own channel messages no longer sees them. `test/privacy-custom-channel.test.js` (mutation-checked: the old pattern
+  fails 4 of its 7 cases). ⏳ Stable fleet still has the gap until the next stable cut.
+
 - **🧪 2026-12-11 — FB-143: a parse report carries its fight (agent 4.1.3, beta).** The guild lead: *"Missing the link to the
   website's parse on this and diff and local storage diff. the section of the EQ log should upload from that timeframe."* The
   local My parses page (`web/local/app/parses/LocalParses.tsx`) gets "Open on wolfpack.quest ↗" (the guild record's
