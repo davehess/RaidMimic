@@ -51,6 +51,7 @@ export const releases: Release[] = [
     ],
     fixes: [
       'Map blind mode: "too far" uses how far you can hit the target, not how far it can hit you.',
+      'Website: a fight\'s page shows its damage chart again (Damage tab) and the full fight timeline (Timeline tab): deaths, raid events and callouts.',
     ],
   },
   {
