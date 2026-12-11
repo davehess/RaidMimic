@@ -39,7 +39,8 @@ function localUrls(): BoundedReplay['urls'] {
 }
 
 /** GET /api/local/track/looks: the look picked in the Models window, the models built for it, and who looks like what. */
-type Looks = { set: 'old' | 'new'; built: string[]; looks: Record<string, [number, 0 | 1 | null]> };
+type LookAp = { mat?: number[] | null; tint?: number[] | null; prim_it?: number; sec_it?: number };
+type Looks = { set: 'old' | 'new'; built: string[]; looks: Record<string, [number, 0 | 1 | null, LookAp?]> };
 
 /** The board's figure source, or null when this PC has built no models yet (the raiders stay dots). */
 export function figureSource(j: Looks | null): FigureSource | null {
@@ -51,7 +52,12 @@ export function figureSource(j: Looks | null): FigureSource | null {
     set,
     look: n => {
       const v = looks[n];
-      return v ? { race: v[0], female: v[1] === 1 ? true : v[1] === 0 ? false : null } : null;
+      if (!v) return null;
+      const ap = v[2];   // armour dye, only for a raider whose Zeal sent it (/pipeverbose); no data, no tint
+      return {
+        race: v[0], female: v[1] === 1 ? true : v[1] === 0 ? false : null,
+        ...(ap ? { mat: ap.mat ?? undefined, tint: ap.tint ?? undefined, prim_it: ap.prim_it, sec_it: ap.sec_it } : {}),
+      };
     },
     url: (race, female) => {
       const k = `${race}${female ? 'f' : 'm'}`;

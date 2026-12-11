@@ -33,6 +33,7 @@
   select{width:100%;background:var(--wp-panel);color:var(--wp-text);border:1px solid var(--wp-border);border-radius:5px;padding:4px;font:inherit}
   #status{color:var(--wp-dim);font-size:11px;line-height:1.5;min-height:2.6em}
   #status.err{color:var(--wp-red)}
+  #matList{margin:6px 0 0;max-height:160px;overflow:auto;color:var(--wp-dim);font-size:11px;line-height:1.4;white-space:pre-wrap;word-break:break-all}
   .foot{color:var(--wp-dim);font-size:11px;line-height:1.5;margin-top:auto}
   .foot button{background:transparent;border:0;color:var(--wp-dim);padding:0;font:inherit;text-decoration:underline;cursor:pointer}
   #stage{flex:1;position:relative;min-width:0}
@@ -96,6 +97,10 @@
       <button type="button" id="buildAll" class="wide">Build all 28 for My replay</button>
     </div>
     <div id="status">loading…</div>
+    <div>
+      <button type="button" id="matToggle" class="wide" aria-expanded="false">Material names</button>
+      <pre id="matList" hidden></pre>
+    </div>
     <div class="foot">
       Built on this PC from your EverQuest folder. Nothing is uploaded.<br>
       Drag to turn, scroll to zoom. <button type="button" id="rebuild">Rebuild models</button>
@@ -277,6 +282,30 @@ function play(name) {
   if (clip) mixer.clipAction(clip).reset().play();
 }
 
+// The replay dyes armour by the part code in a material's name (<race 3 letters><part 2 letters><material 2 digits><variant
+// 2 digits>, e.g. humch0001): he head, ch chest, ua arms, fa wrist, hn hands, lg legs, ft feet. This lists what the loaded
+// model really carries, so a name that does not follow that shape (and so is never dyed) shows as "-".
+const SLOT_PARTS = ['he', 'ch', 'ua', 'fa', 'hn', 'lg', 'ft'];
+function fillMaterials(root) {
+  const rows = [];
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+      if (!m) continue;
+      const names = [m.name, m.map && m.map.name].filter(Boolean);
+      let slot = -1;
+      for (const n of names) { const p = /^[a-z]{3}(he|ch|ua|fa|hn|lg|ft)\d{4}/i.exec(n); if (p) { slot = SLOT_PARTS.indexOf(p[1].toLowerCase()); break; } }
+      rows.push((names.join(' / ') || '(no name)') + '  ->  ' + (slot < 0 ? '-' : SLOT_PARTS[slot] + ' (slot ' + slot + ')'));
+    }
+  });
+  $('matList').textContent = rows.length ? rows.join('\n') : 'No materials.';
+}
+$('matToggle').addEventListener('click', () => {
+  const list = $('matList'), open = list.hidden;
+  list.hidden = !open;
+  $('matToggle').setAttribute('aria-expanded', String(open));
+});
+
 let seq = 0;
 async function show() {
   const my = ++seq;
@@ -302,6 +331,7 @@ async function show() {
       }
     });
     current = holder; scene.add(holder);
+    fillMaterials(gltf.scene);
     clips = gltf.animations || [];
     mixer = clips.length ? new THREE.AnimationMixer(gltf.scene) : null;
     fillAnimations();

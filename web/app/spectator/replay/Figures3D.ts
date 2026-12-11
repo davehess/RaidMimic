@@ -14,16 +14,21 @@
 //   - old models carry their animations: standing (p01), walking (l01) while the raider moves. The new models have
 //     none in their archives, so their arms are posed down once, as the Models window does.
 import {
-  AnimationMixer, Box3, Group, Vector3,
+  AnimationMixer, Box3, Color, Group, Vector3,
   type AnimationAction, type AnimationClip, type Material, type Mesh, type Object3D, type Scene,
 } from 'three';
+import { slotOfName, tintRgb } from './figureTint';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { headingVec } from '@/lib/spectator';
 import { serverToThree } from '@/lib/zoneMesh';
 
 /** What one raider looks like. `female` null: not known on this PC; drawn male and flagged. */
-export type FigureLook = { race: number; female: boolean | null };
+export type FigureLook = {
+  race: number; female: boolean | null;
+  /** Armour as Zeal reports it: material id and 0xRRGGBB dye of head, chest, arms, wrist, hands, legs, feet; weapon model numbers. */
+  mat?: number[]; tint?: number[]; prim_it?: number; sec_it?: number;
+};
 export type FigureSource = {
   set: 'old' | 'new';
   look: (lowerName: string) => FigureLook | null;
@@ -35,6 +40,8 @@ type Template = { root: Object3D; clips: AnimationClip[]; height: number };
 type Fig = {
   key: string; obj: Object3D; mats: Material[]; mixer: AnimationMixer | null; action: AnimationAction | null;
   clip: string; last: Vector3 | null; movedAt: number; dimmed: boolean; height: number; guess: boolean;
+  /** Per material: its armour slot (0..6) or null, and its colour as cloned, so a dye can be applied and undone. */
+  slots: (number | null)[]; base: Color[]; dye: string;
 };
 
 const MOVE_EPS = 0.25;        // server units between draws that count as moving
@@ -75,6 +82,7 @@ export class FigureLayer {
         this.figs.set(lower, f);
       }
       f.guess = look.female === null;
+      this.dye(f, look.tint);
       const [X, Y, Z] = serverToThree(p.x, p.y, p.z);
       const pos = f.obj.position.set(X, Y, Z);
       if (p.h != null) {
@@ -152,7 +160,23 @@ export class FigureLayer {
     return {
       key, obj, mats, mixer: t.clips.length ? new AnimationMixer(obj) : null, action: null, clip: '',
       last: null, movedAt: 0, dimmed: false, height: t.height, guess: false,
+      slots: mats.map(materialSlot), base: mats.map(m => ((m as Material & { color?: Color }).color ?? new Color(0xffffff)).clone()), dye: '',
     };
+  }
+
+  /** Multiplies each dyed slot's materials by its tint (on this figure's own clones); undyed slots keep their colour. */
+  private dye(f: Fig, tint: number[] | undefined) {
+    const key = tint ? tint.join(',') : '';
+    if (key === f.dye) return;
+    f.dye = key;
+    f.mats.forEach((m, i) => {
+      const c = (m as Material & { color?: Color }).color;
+      if (!c) return;
+      c.copy(f.base[i]);
+      const slot = f.slots[i];
+      const rgb = tint && slot != null ? tintRgb(tint[slot]) : null;
+      if (rgb != null) c.multiply(new Color(rgb));
+    });
   }
 
   private play(f: Fig, t: Template, name: string) {
@@ -171,6 +195,12 @@ export class FigureLayer {
     this.group.remove(f.obj);
     for (const m of f.mats) m.dispose();
   }
+}
+
+/** The armour slot a material covers, read from its own name or its texture's (e.g. humch0001 is a chest), or null. */
+function materialSlot(m: Material): number | null {
+  const map = (m as Material & { map?: { name?: string } | null }).map;
+  return slotOfName(m.name) ?? slotOfName(map && map.name);
 }
 
 /** One loaded model made ready to clone: turned to face +Z, feet on y = 0, centred, posed, measured. */
