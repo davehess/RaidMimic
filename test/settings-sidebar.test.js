@@ -29,8 +29,8 @@ const h2s = [...html.matchAll(/^ {2}<h2\b([^>]*)>([\s\S]*?)<\/h2>/gm)].map((m) =
 }));
 
 describe('Settings section list', () => {
-  it('finds the 16 sections', () => {
-    expect(h2s.length).toBe(16);   // +1 2026-12-04: This PC → Files (agent log, Raid Mimic folder)
+  it('finds the 17 sections', () => {
+    expect(h2s.length).toBe(17);   // +1 2026-12-04: This PC → Files; +1 2026-12-11: This PC → Why Windows warns
   });
 
   it('every section heading carries a list label and group, and each label appears once', () => {
