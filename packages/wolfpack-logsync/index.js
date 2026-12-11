@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.5": ["CH chain: a chain is picked up in whatever chat channel it runs in, including names like Bcqc-heals, and the Command Center shows the healers' mana from it.", "Number and letter chains are kept apart; Mimic follows the one you call on, or pick Numbers / Letters on the overlay.", "The metronome needs no setup: it follows the call before yours and the chain's own beat."],
   "4.1.4": ["Privacy fix: chat channels with a dash in their name, and your own messages to any chat channel, are now kept off a feedback log attachment like every other chat channel."],
   "4.1.3": ["My parses: each fight links to its page on wolfpack.quest, and a new button reports a problem with that parse.", "A report sent from a fight attaches that fight's own log, not the last few minutes, plus a short web-versus-this-PC summary with no names."],
   "4.1.2": ["Map: spread rings. Pick a boss and a radius, or take the guild's, and a ring shows around every raider, red when someone stands inside it.", "Command Center: a Spread out card lists who is too close for the boss's targeted AE, with your own name first."],
@@ -7999,9 +8000,73 @@ function chLearnState() {
 // The speaker + quoted body, as the original reads them, plus a chain-named custom channel.
 function _chExtraLine(line, character) {
   if (!line) return;
+  const any = line.match(_CH_ANYCHAN_RX);
+  if (any) { _chChannelLine(any, line, character); return; }
   const m = line.match(_CH_SPEAKER_RX) || line.match(_CH_SPEAKER_CHAN_RX);
   if (!m) return;
   _chExtraText(m[2].trim(), /^you$/i.test(m[1]) ? (character || 'You') : m[1], line, character);
+}
+// ── Any custom channel can carry the chain (the guild lead, 2026-12-11) ───────────────────────────
+// A raid's chain ran in a custom channel whose name matched nothing above, so the overlay sat on "waiting for CH calls".
+// A channel is read when its NAME says chain ("ch:1", "Bcqc-heals:6") OR when its CONTENT does: three chain-shaped calls
+// ("666 - CH - <name>", "BBB - CH - <name>") from at least two different speakers inside 30 s adopt it for the session.
+// Read locally only: every line here is a custom-channel line the privacy filter already drops from uploads, and nothing in
+// this block enqueues anything. Calls seen before the adopting one are replayed, so the chain is not missing its first beats.
+const _CH_ANYCHAN_RX = /^\[[^\]]+\]\s+(\S+)\s+tells?\s+([^\s:'",]+):\d+,\s*'(.+)'\s*$/i;
+const _CH_CHAN_NAME_RX = /(?:^|[-_.])(?:ch|chain|heal|cleric)/i;
+const CH_ADOPT_CALLS = 3;
+const CH_ADOPT_WINDOW_MS = 30 * 1000;
+const _chAdopted = new Map();      // lowercased channel name -> name as the log spells it
+const _chAdoptSeen = new Map();    // lowercased channel name -> [{ atMs, speaker, line }] chain-shaped calls, newest last
+function _chCallShape(body) {
+  const t = String(body || '').trim();
+  const l = chParseLetters(t);
+  if (l) return l.kind === 'call' ? 'letters' : null;
+  const x = chTranslateExtra(t);
+  if (x) return x.kind === 'call' ? 'numbers' : null;
+  const m = t.match(_CH_CALL_RX);
+  return m && m[2] && _chLooksLikeName(m[2]) && _chSlotFromToken(m[1]) ? 'numbers' : null;
+}
+function _chChannelLine(any, line, character) {
+  const name = any[2], key = name.toLowerCase();
+  const speaker = /^you$/i.test(any[1]) ? (character || 'You') : any[1];
+  const body = any[3].trim();
+  if (!_chAdopted.has(key) && _CH_CHAN_NAME_RX.test(name)) _chAdopted.set(key, name);
+  if (!_chAdopted.has(key)) {
+    if (!_chCallShape(body)) return;
+    const ts = parseEqTimestamp(line);
+    const atMs = ts ? ts.getTime() : Date.now();
+    const seen = (_chAdoptSeen.get(key) || []).filter(e => atMs - e.atMs <= CH_ADOPT_WINDOW_MS && atMs >= e.atMs);
+    seen.push({ atMs, speaker, line });
+    _chAdoptSeen.set(key, seen);
+    if (seen.length < CH_ADOPT_CALLS || new Set(seen.map(e => e.speaker.toLowerCase())).size < 2) return;
+    _chAdopted.set(key, name);
+    _chAdoptSeen.delete(key);
+    for (const e of seen) _chChannelRun(name, e.line, character);
+    return;
+  }
+  _chChannelRun(name, line, character);
+}
+function _chChannelRun(name, line, character) {
+  const any = line.match(_CH_ANYCHAN_RX);
+  if (!any) return;
+  const body = any[3].trim();
+  _chExtraText(body, /^you$/i.test(any[1]) ? (character || 'You') : any[1], line, character);
+  // The adopted channel's name rides on whichever chain this call fed, for the overlay's header.
+  const c = chParseLetters(body) ? _chChainLetters : _chChain;
+  if (c) c.channel = name;
+}
+// Which chain the watched character calls on ('numbers' | 'letters' | null): the chain whose newest own slot is freshest.
+function chChainOwnKind() {
+  let best = null, bestAt = 0;
+  for (const [kind, c] of [['numbers', _chChain], ['letters', _chChainLetters]]) {
+    if (!c || !c.slots || (Date.now() - c.updatedAt) > CH_CHAIN_IDLE_RESET_MS) continue;
+    for (const k of Object.keys(c.slots)) {
+      const s = c.slots[k];
+      if (s && s.lastAtMs && _isOwnCharacterName(s.name) && s.lastAtMs >= bestAt) { best = kind; bestAt = s.lastAtMs; }
+    }
+  }
+  return best;
 }
 // ── A chain tool's own setup line (2026-10-23) ──
 // Another guild's raid sets its chain with a rotation tool that announces the order and the beat in raid-say:
@@ -8449,6 +8514,8 @@ function chChainSnapshot() {
     beat_ms:    beatMs,
     // Only a chain tool's set_delay sets it; absent otherwise, so Wolf Pack's snapshot is unchanged (the golden pins it).
     ...(_chChain.declaredBeatMs ? { declared_beat_ms: _chChain.declaredBeatMs } : {}),
+    // The custom channel this chain is read from, when it came from one (a name-matched or content-adopted channel).
+    ...(_chChain.channel ? { channel: _chChain.channel } : {}),
     started_at: _chChain.startedAt,
     updated_at: _chChain.updatedAt,
     slipped,
@@ -20050,7 +20117,8 @@ function _serializeCommandCenterState() {
       // 4. Macro roster (existing behavior — keeps its healer-class filter).
       for (const r of healerManaRosterSnapshot()) put(r.name, r.class, r.pct, r.stale_secs || 0, false);
       // 3. CH-chain slots carry the caller's mana from the call-out itself.
-      const chain = chChainSnapshot();
+      // Both chains (numbers and letters), whatever channel they were read from: a mana % on a call is the caller's.
+      for (const chain of [chChainSnapshot(), chChainLettersSnapshot()]) {
       if (chain && chain.slots) {
         for (const num of Object.keys(chain.slots)) {
           const s = chain.slots[num];
@@ -20068,6 +20136,7 @@ function _serializeCommandCenterState() {
           const scls = ((whoData.get(sl) || {}).class) || _raidClassByName.get(sl) || null;
           put(s.name, scls, s.mana, s.lastAtMs ? (nowMs - s.lastAtMs) / 1000 : 0, false);
         }
+      }
       }
       // 2. Mimic priests raid-wide (exact, via the /di-status piggyback). That list is guild-wide, so
       // with two raids at once it keeps to the priests in this Mimic's own raid window (§124).
@@ -20863,6 +20932,8 @@ function _serializeForDashboard() {
     // The second, LETTERS chain ("CCC -CH- <tank>"), same shape plus a `label` per slot; null when none is running.
     // Its own field so the numbers snapshot (and the tank / DI readers of it) stay exactly as they were.
     chChainLetters: chChainLettersSnapshot(),
+    // Which of the two chains the watched character calls on ('numbers' | 'letters' | null): the overlay's Auto pick.
+    chChainOwn: chChainOwnKind(),
     // What each watched client actually has LOADED, from `/zeal version`.
     // Empty until someone runs it — we never inject commands into the game.
     clientVersions: clientVersionsSnapshot(),
@@ -76502,7 +76573,7 @@ module.exports = {
   _durationWithExtensions, _reinforcementPct, _setDurationFociCatalog, _castingKit, _ownDurTicks, _statsForTest: () => stats,
   SOURCELESS_SPELLS, BARD_SONGS,
   EncounterBuilder, characterFromFilename, isBackupLogFile, _splitBackupSuffix,
-  trackChChainLine, chChainSnapshot, removeChChainSlot, chChainLettersSnapshot, chParseLetters,
+  trackChChainLine, chChainSnapshot, chChainOwnKind, _serializeCommandCenterState, removeChChainSlot, chChainLettersSnapshot, chParseLetters,
   _parseSntpReply,
   // Roll-call item labels — pure parser, tested against real captured chat.
   parseRollItemLine, _cleanRollItemCandidate, ROLL_ITEM_LINK_MS,
@@ -76547,7 +76618,7 @@ module.exports = {
   CH_DDR_PERFECT_MS, CH_DDR_GREAT_MS, CH_DDR_GOOD_MS,
   CH_DDR_MARVELOUS_STREAK, CH_DDR_MIN_BEATS, CH_DDR_DISPLAY_MS,
   _setChDdrEnabledForTest: (v) => { _chDdrEnabled = !!v; },
-  _resetChChainForTest: () => { _chChain = null; _lastChGoNum = null; _chChainLetters = null; _lastChGoLetterNum = null; _chUnread.length = 0; },
+  _resetChChainForTest: () => { _chChain = null; _lastChGoNum = null; _chChainLetters = null; _lastChGoLetterNum = null; _chUnread.length = 0; _chAdopted.clear(); _chAdoptSeen.clear(); },
   _setWatchedLogsForTest: (logs) => { stats.watchedLogs = logs || []; },
   // CH chain: other guilds' call shapes + learned templates (2026-10-23).
   chParseBuiltinExtra, chParseSetChain, chTranslateExtra, chGuessRoles, chLearnPreview, chLearnSave, chLearnRemove, chLearnState, chTemplates,
