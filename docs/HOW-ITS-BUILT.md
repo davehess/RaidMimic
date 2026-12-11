@@ -5675,6 +5675,7 @@ The raid on the zone map, live, for signed-in members.
   frame's raiders have targeted (live-state, ~45 s heartbeat, sooner on a target change), most-targeted first, at
   most 20 — written as optional `mobs` / `mf` keys (`[dt, mi, x, y, z, n, zi]`, x/y swapped back to the roster
   frame, n = a count of targeters, never who).
+- **Replay: typed time + fullscreen (web 2.2.64):** the ET clock is click-to-type (`web/lib/replayTimeInput.ts` `parseEtTime`, cross-midnight and am/pm aware) and a ⛶ button / **F** fullscreens the board container (`boardRef` in `ReplayBoard.tsx`); both ride on the Mimic local replay (`web/local/app/replay/LocalReplay.tsx`). Tests `test/replay-time-input.test.js`.
 - **Replay (`/spectator/replay`, web 1.8.160, §335):** `web/app/spectator/replay/ReplayBoard.tsx` (canvas, one
   rAF loop while playing) reads `/api/spectator/replay` — `?nights=1` for the night list (60 days, summarised in
   `web/lib/raidReplay.ts` `summarizeNights`), `?night&from&to` for at most 15 minute rows. `raidReplay.ts`

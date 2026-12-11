@@ -51,6 +51,7 @@ import {
 import { FRAME_SNAP_MS, easeScale, frameStep } from '@/lib/replayFraming';
 import { sideKey, type SideMode, type SideRaider } from '@/lib/replaySide';
 import { classChips, classesSearch, isDimmed, parseClasses, sessionNeighbours, toggleClass } from '@/lib/replayClasses';
+import { parseEtTime } from '@/lib/replayTimeInput';
 import SidePanel from './SidePanel';
 import {
   NO_PICKS, collectRoster, decayOffset, groupRoster, isFollowed, isPicked, offsetSettled, parsePicks, pickedSet,
@@ -771,6 +772,32 @@ export default function ReplayBoard({ bounded, timeline, mine }: { bounded?: Bou
   const onPlayheadRef = useRef(bounded?.onPlayhead);
   onPlayheadRef.current = bounded?.onPlayhead;
   useEffect(() => { onPlayheadRef.current?.(uiT); }, [uiT]);
+  // Typed time (null = showing the clock) and the "outside this raid" flash.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [outside, setOutside] = useState(false);
+  // Fullscreen explorer: the whole board (map, raiders, controls) goes fullscreen, not just the canvas.
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [fsOk, setFsOk] = useState(false);
+  const [fs, setFs] = useState(false);
+  const toggleFs = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void boardRef.current?.requestFullscreen?.();
+  }, []);
+  useEffect(() => {
+    setFsOk(!!document.fullscreenEnabled);
+    const onFs = () => setFs(document.fullscreenElement === boardRef.current);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'f' && e.key !== 'F') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (!document.fullscreenEnabled || !boardRef.current) return;
+      toggleFs();
+    };
+    document.addEventListener('fullscreenchange', onFs);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('keydown', onKey); };
+  }, [toggleFs]);
   const [info, setInfo] = useState<{ zones: [string | null, string | null]; here: [number, number]; elsewhere: number; followAbsent: boolean }>(
     { zones: [null, null], here: [0, 0], elsewhere: 0, followAbsent: false });
   const [state, setState] = useState<'ok' | 'buffering' | 'nodata' | 'failed'>('ok');
@@ -1720,8 +1747,16 @@ export default function ReplayBoard({ bounded, timeline, mine }: { bounded?: Bou
   const aria = (mode === '3d' ? '3D replay' : 'Replay') + ` of ${night.night_key}: ${where} with ${hereTotal} raiders. `
     + 'Space plays or pauses, left and right arrows step ten seconds, plus and minus zoom, Home fits the raid.';
 
+  const submitTyped = () => {
+    const r = parseEtTime(typed ?? '', start, end);
+    setTyped(null);
+    if ('t' in r) { seek(r.t); return; }
+    setOutside(true);
+    setTimeout(() => setOutside(false), 2000);
+  };
+
   return (
-    <div className="min-w-0">
+    <div ref={boardRef} className={fs ? 'flex h-screen min-w-0 flex-col overflow-auto bg-bg p-3' : 'min-w-0'}>
       {timeline && <RaidTimeline kills={sessionKills} nowMs={uiT} />}
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-dim">
         {!bounded && (<>
@@ -1925,8 +1960,12 @@ export default function ReplayBoard({ bounded, timeline, mine }: { bounded?: Bou
         </div>
       )}
 
-      <div className="flex flex-col gap-2 sm:flex-row">
-      <div className="relative h-[52vh] max-h-[720px] min-h-[320px] w-full min-w-0 overflow-hidden rounded-md border border-border bg-bg sm:h-[62vh] sm:flex-1">
+      <div className={`flex flex-col gap-2 sm:flex-row${fs ? ' min-h-0 flex-1' : ''}`}>
+      <div className={`relative min-h-[320px] w-full min-w-0 overflow-hidden rounded-md border border-border bg-bg ${fs ? 'flex-1' : 'h-[52vh] max-h-[720px] sm:h-[62vh] sm:flex-1'}`}>
+        {fsOk && (
+          <button type="button" onClick={toggleFs} aria-label="Fullscreen" title="Fullscreen (F)" aria-pressed={fs}
+            className={`${chip} ${chipIdle} absolute right-2 top-2 z-10`}>⛶</button>
+        )}
         <div className="flex h-full flex-col md:flex-row">
           {panes.map((p, i) => {
             const z = info.zones[i];
@@ -2005,7 +2044,26 @@ export default function ReplayBoard({ bounded, timeline, mine }: { bounded?: Bou
             ))}
           </div>
           <span className="ml-auto font-mono text-sm tabular-nums text-text" aria-live="off">
-            {etClock.format(uiT)} <span className="text-xs text-dim">ET</span>
+            {outside && <span className="mr-2 text-xs text-dim">outside this raid</span>}
+            {typed === null ? (
+              <button type="button" title="Type a time to jump to"
+                onClick={() => setTyped(etClock.format(uiT).replace(/^\w+,\s*/, ''))}
+                className="rounded px-1 hover:bg-[#21262d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue">
+                {etClock.format(uiT)}
+              </button>
+            ) : (
+              <input autoFocus value={typed} aria-label="Jump to a time (ET)" placeholder="h:mm pm"
+                onFocus={e => e.currentTarget.select()}
+                onChange={e => setTyped(e.target.value)}
+                onKeyDown={e => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter') submitTyped();
+                  else if (e.key === 'Escape') setTyped(null);
+                }}
+                onBlur={() => setTyped(null)}
+                className="w-28 rounded border border-border bg-bg px-1 text-right text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue" />
+            )}{' '}
+            <span className="text-xs text-dim">ET</span>
           </span>
         </div>
 
