@@ -3691,6 +3691,11 @@ bugs were a missing item from that list.
   mesh's box and `Replay3D.tsx` `buildWaterMesh` draws the surfaces behind a Water button; `test/replay-water.test.js`. Mimic passes the models folder
   and the Models window's "My replay shows" pick to the agent as `WOLFPACK_MODELS_DIR` / `WOLFPACK_MODELS_PREFS`.
   `models-prefs-set` and `models-build-all` are STRICT. The website passes no source and keeps its spheres (§220).
+  **Textured zone (agent 4.1.8, web 2.2.67, DECISIONS §693, experimental, alignment unverified):** `apps/mimic/modelLibrary.js`
+  `loadZone` runs the pinned converter on `<zone>.s3d` into `<userData>/zones/<zone>/<zone>.glb` (IPC `zone-export`, not strict;
+  `zoneExportBlocked` waits for a fight or raid, read from the agent's `/api/state` `fightLive` / `raidHold`); the agent serves it at
+  `GET /api/local/track/zone-model?zone=` (`WOLFPACK_ZONES_DIR`, name checked `[a-z0-9]{2,24}`); `Replay3D.tsx` shows Build textures /
+  Textured only on the local page (`urls.zoneModel`); `web/lib/zoneModel.ts` `clientToServer` is the one axis rule; `test/replay-textures.test.js`.
 
 - **Weave timer: when to press a monk's bandolier weave (Mimic beta draft, 2026-11-07, the guild lead: "A on HUD but slim ... on the
   right side of the HUD circle where Mana or Stamina would be ... then also add it to the box HUD ... a canvas element can also
