@@ -811,7 +811,21 @@ export default function ReplayBoard({ bounded, timeline, mine }: { bounded?: Bou
   const [picks, setPicks] = useState<Picks>(NO_PICKS);
   const [classSel, setClassSel] = useState<string[]>([]);   // the class chips; `?cls=` in the URL
   const [urlReady, setUrlReady] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  // The raider drawer (layout B, DECISIONS §693): null until the viewer chooses; then the choice is remembered. Unchosen: open on a wide screen.
+  const [drawerSaved, setDrawerSavedState] = useState<boolean | null>(null);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    setWide(window.matchMedia('(min-width: 1280px)').matches);
+    try {
+      const v = localStorage.getItem('wp.replay.drawer');
+      if (v === 'open' || v === 'closed') setDrawerSavedState(v === 'open');
+    } catch { /* private window: the default stands */ }
+  }, []);
+  const setDrawerSaved = useCallback((open: boolean) => {
+    setDrawerSavedState(open);
+    try { localStorage.setItem('wp.replay.drawer', open ? 'open' : 'closed'); } catch { /* not remembered */ }
+  }, []);
+  const drawer = drawerSaved ?? wide;
   const [side, setSide] = useState<SideRaider[]>([]);
   const sideKeyRef = useRef('');
   const [sideMode, setSideMode] = useState<SideMode>('list');
@@ -1826,9 +1840,6 @@ export default function ReplayBoard({ bounded, timeline, mine }: { bounded?: Bou
         <button type="button" aria-pressed={showBosses} className={`${chip} ${showBosses ? chipOn : chipIdle}`} onClick={() => setShowBosses(b => !b)}>
           Bosses
         </button>
-        <button type="button" aria-expanded={pickerOpen} className={`${chip} ${pickerOpen ? chipOn : chipIdle}`} onClick={() => setPickerOpen(o => !o)}>
-          Raiders{picks.hl.length ? ` (${picks.hl.length})` : ''}
-        </button>
         {mine && mine.length > 0 && (
           <button type="button" disabled={!presentMe.length} onClick={meClick}
             aria-pressed={!!picks.follow && presentMe.some(n => isFollowed(picks, n))}
@@ -1877,95 +1888,104 @@ export default function ReplayBoard({ bounded, timeline, mine }: { bounded?: Bou
         )}
       </div>
 
-      {chips.length > 0 && (
-        <div className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Classes">
-          {chips.map(c => {
-            const on = clsNow.has(c.cls);
-            return (
-              <button key={c.cls} type="button" aria-pressed={on} title={c.cls}
-                onClick={() => setClassSel(sel => toggleClass(sel, c.cls))}
-                className={`${chip} ${on ? 'border-text bg-raised text-text' : chipIdle} flex items-center gap-1.5`}>
-                <span aria-hidden="true" className="text-lg leading-none" style={{ color: c.color, fontFamily: GLYPH_FAMILY }}>{c.glyph}</span>
-                <span><span className="hidden sm:inline">{c.cls}</span><span className="sm:hidden">{c.abbr}</span></span>
-                <span className="tabular-nums text-dim">{c.count}</span>
-              </button>
-            );
-          })}
-          {classSel.length > 0 && (
-            <button type="button" className={`${chip} ${chipIdle}`} onClick={() => setClassSel([])}>Clear classes</button>
-          )}
-        </div>
-      )}
-
-      {pickerOpen && (
-        <div className="mb-2 rounded-md border border-border bg-panel p-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search raiders or classes"
-              aria-label="Search raiders"
-              className="min-w-[12rem] flex-1 rounded border border-border bg-bg px-2 py-1.5 text-xs text-text" />
-            <div className="flex gap-1.5" role="group" aria-label="Group raiders by">
-              {(['class', 'alpha'] as const).map(g => (
-                <button key={g} type="button" aria-pressed={groupBy === g} onClick={() => setGroupBy(g)}
-                  className={`${chip} ${groupBy === g ? chipOn : chipIdle}`}>{g === 'class' ? 'By class' : 'A to Z'}</button>
-              ))}
-            </div>
-            <span className="text-dim">{roster.length} seen so far</span>
-          </div>
-          <div className="mt-2 max-h-56 overflow-y-auto">
-            {groups.length === 0 && <p className="text-dim">{roster.length ? 'Nobody matches.' : 'Raiders appear here as the night loads.'}</p>}
-            {groups.map(g => (
-              <div key={g.label} className="mb-2">
-                {groupBy === 'class' && <h3 className="mb-1 text-[11px] uppercase tracking-wider text-dim">{g.label}</h3>}
-                <div className="flex flex-wrap gap-1.5">
-                  {g.raiders.map(r => {
-                    const on = isPicked(hlNow, r.name);
-                    return (
-                      <button key={r.name} type="button" aria-pressed={on} onClick={() => pick(r.name)}
-                        className={`${chip} ${on ? chipOn : chipIdle} inline-flex items-center gap-1.5`}>
-                        <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full" style={{ background: classColor(r.cls) }} />
-                        {r.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {picks.hl.length > 0 && (
-        <div className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Highlighted raiders">
-          {picks.hl.map(n => {
-            const fol = isFollowed(picks, n);
-            return (
-              <span key={n} className="inline-flex items-stretch overflow-hidden rounded border border-border bg-panel text-xs">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-text">
-                  <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full" style={{ background: classColor(clsOf(n)) }} />
-                  {n}
-                </span>
-                <button type="button" aria-pressed={fol} onClick={() => setPicks(p => toggleFollow(p, n))}
-                  className={`border-l border-border px-2.5 py-1.5 ${fol ? 'bg-accent text-white' : 'text-text hover:bg-[#21262d]'}`}>
-                  {fol ? 'Following' : 'Follow'}
-                </button>
-                <button type="button" aria-label={`Stop highlighting ${n}`} onClick={() => pick(n)}
-                  className="border-l border-border px-2.5 py-1.5 text-dim hover:bg-[#21262d] hover:text-text">✕</button>
-              </span>
-            );
-          })}
-          <button type="button" className={`${chip} ${chipIdle}`} onClick={() => setPicks(p => ({ ...p, hl: [], follow: null }))}>Clear</button>
-          {picks.follow && info.followAbsent && state === 'ok' && (
-            <span className="text-xs text-dim">{picks.follow} is not recorded at this moment.</span>
-          )}
-        </div>
-      )}
-
       <div className={`flex flex-col gap-2 sm:flex-row${fs ? ' min-h-0 flex-1' : ''}`}>
-      <div className={`relative min-h-[320px] w-full min-w-0 overflow-hidden rounded-md border border-border bg-bg ${fs ? 'flex-1' : 'h-[52vh] max-h-[720px] sm:h-[62vh] sm:flex-1'}`}>
+      <div className={`relative min-h-[320px] w-full min-w-0 overflow-hidden rounded-md border border-border bg-bg ${fs ? 'flex-1' : 'h-[70vh] sm:h-[calc(100vh-16rem)] sm:min-h-[480px] sm:flex-1'}`}>
         {fsOk && (
           <button type="button" onClick={toggleFs} aria-label="Fullscreen" title="Fullscreen (F)" aria-pressed={fs}
-            className={`${chip} ${chipIdle} absolute right-2 top-2 z-10`}>⛶</button>
+            className={`${chip} ${chipIdle} absolute right-2 top-2 z-10${drawer ? ' sm:right-[19rem]' : ''}`}>⛶</button>
         )}
+        <button type="button" aria-expanded={drawer} aria-controls="replay-drawer" id="replay-drawer-handle"
+          onClick={() => setDrawerSaved(!drawer)}
+          className={`${chip} ${chipIdle} absolute z-20 inline-flex items-center gap-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue right-2 sm:bottom-auto sm:top-14 ${drawer ? 'bottom-[calc(55%+0.5rem)] sm:right-72' : 'bottom-2 sm:right-0'}`}>
+          <span>Raiders{picks.hl.length ? ` (${picks.hl.length})` : ''}</span>
+          <span aria-hidden="true">{drawer ? '◂' : '▸'}</span>
+        </button>
+        <aside id="replay-drawer" aria-label="Raiders" tabIndex={-1}
+          onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setDrawerSaved(false); document.getElementById('replay-drawer-handle')?.focus(); } }}
+          className={`${drawer ? 'flex' : 'hidden'} absolute inset-x-0 bottom-0 z-10 h-[55%] flex-col overflow-y-auto border-t border-border bg-panel text-xs sm:inset-x-auto sm:bottom-0 sm:right-0 sm:top-0 sm:h-auto sm:w-72 sm:border-l sm:border-t-0`}>
+          <div className="space-y-2 p-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search raiders or classes"
+                aria-label="Search raiders"
+                className="min-w-0 flex-1 rounded border border-border bg-bg px-2 py-1.5 text-xs text-text" />
+              <div className="flex gap-1.5" role="group" aria-label="Group raiders by">
+                {(['class', 'alpha'] as const).map(g => (
+                  <button key={g} type="button" aria-pressed={groupBy === g} onClick={() => setGroupBy(g)}
+                    className={`${chip} ${groupBy === g ? chipOn : chipIdle}`}>{g === 'class' ? 'By class' : 'A to Z'}</button>
+                ))}
+              </div>
+              <span className="text-dim">{roster.length} seen so far</span>
+            </div>
+
+            {chips.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Classes">
+                {chips.map(c => {
+                  const on = clsNow.has(c.cls);
+                  return (
+                    <button key={c.cls} type="button" aria-pressed={on} title={c.cls}
+                      onClick={() => setClassSel(sel => toggleClass(sel, c.cls))}
+                      className={`${chip} ${on ? 'border-text bg-raised text-text' : chipIdle} flex items-center gap-1.5`}>
+                      <span aria-hidden="true" className="text-lg leading-none" style={{ color: c.color, fontFamily: GLYPH_FAMILY }}>{c.glyph}</span>
+                      <span>{c.abbr}</span>
+                      <span className="tabular-nums text-dim">{c.count}</span>
+                    </button>
+                  );
+                })}
+                {classSel.length > 0 && (
+                  <button type="button" className={`${chip} ${chipIdle}`} onClick={() => setClassSel([])}>Clear classes</button>
+                )}
+              </div>
+            )}
+
+            {picks.hl.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Highlighted raiders">
+                {picks.hl.map(n => {
+                  const fol = isFollowed(picks, n);
+                  return (
+                    <span key={n} className="inline-flex items-stretch overflow-hidden rounded border border-border bg-panel text-xs">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-text">
+                        <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full" style={{ background: classColor(clsOf(n)) }} />
+                        {n}
+                      </span>
+                      <button type="button" aria-pressed={fol} onClick={() => setPicks(p => toggleFollow(p, n))}
+                        className={`border-l border-border px-2.5 py-1.5 ${fol ? 'bg-accent text-white' : 'text-text hover:bg-[#21262d]'}`}>
+                        {fol ? 'Following' : 'Follow'}
+                      </button>
+                      <button type="button" aria-label={`Stop highlighting ${n}`} onClick={() => pick(n)}
+                        className="border-l border-border px-2.5 py-1.5 text-dim hover:bg-[#21262d] hover:text-text">✕</button>
+                    </span>
+                  );
+                })}
+                <button type="button" className={`${chip} ${chipIdle}`} onClick={() => setPicks(p => ({ ...p, hl: [], follow: null }))}>Clear</button>
+                {picks.follow && info.followAbsent && state === 'ok' && (
+                  <span className="text-xs text-dim">{picks.follow} is not recorded at this moment.</span>
+                )}
+              </div>
+            )}
+
+            <div className="max-h-56 overflow-y-auto">
+              {groups.length === 0 && <p className="text-dim">{roster.length ? 'Nobody matches.' : 'Raiders appear here as the night loads.'}</p>}
+              {groups.map(g => (
+                <div key={g.label} className="mb-2">
+                  {groupBy === 'class' && <h3 className="mb-1 text-[11px] uppercase tracking-wider text-dim">{g.label}</h3>}
+                  <div className="flex flex-wrap gap-1.5">
+                    {g.raiders.map(r => {
+                      const on = isPicked(hlNow, r.name);
+                      return (
+                        <button key={r.name} type="button" aria-pressed={on} onClick={() => pick(r.name)}
+                          className={`${chip} ${on ? chipOn : chipIdle} inline-flex items-center gap-1.5`}>
+                          <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full" style={{ background: classColor(r.cls) }} />
+                          {r.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <SidePanel raiders={side} mode={sideMode} onMode={setSideMode} picked={hlNow} onPick={pick} />
+        </aside>
         <div className="flex h-full flex-col md:flex-row">
           {panes.map((p, i) => {
             const z = info.zones[i];
@@ -2022,7 +2042,6 @@ export default function ReplayBoard({ bounded, timeline, mine }: { bounded?: Bou
           })}
         </div>
       </div>
-      <SidePanel raiders={side} mode={sideMode} onMode={setSideMode} picked={hlNow} onPick={pick} />
       </div>
 
       <div className="mt-3 rounded-md border border-border bg-panel p-3">
