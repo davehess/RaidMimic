@@ -191,6 +191,7 @@ describe('chat.html: a roll row', () => {
       function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
       ${sliceBlock(SCRIPT, 'function learnChannel(l){', "esc(t) + ']</span>' : '';\n  }")}
       ${sliceBlock(SCRIPT, 'function hhmm(t){', '}\n')}
+      ${sliceBlock(SCRIPT, 'var ITEM_LINK_ID_DIGITS = 7;', 'return out + esc(text.slice(pos));\n  }')}
       ${sliceBlock(SCRIPT, 'function lineHtml(l, tag){', "+ viaMark + '</div>';\n  }")}
       ${sliceBlock(SCRIPT, 'function copyLineText(l){', '+ l.text;\n  }')}
     `, ['lineHtml', 'copyLineText']);
@@ -204,7 +205,8 @@ describe('chat.html: a roll row', () => {
   });
   it('links the item to its PQDI page when the agent matched an id, and the link is a plain anchor the click handler opens', () => {
     const { html } = row({ ...base, roll: { name: 'Halvard', value: 692, from: 0, to: 711, item: 'Ethereal Parchment', id: 28034 } });
-    expect(html).toContain('Halvard rolled 692 (0–711) for <a class="itm" href="#" data-url="https://www.pqdi.cc/item/28034"');
+    expect(html).toContain('Halvard rolled 692 (0–711) for <a class="itm lnk" href="#" data-id="28034" data-name="Ethereal Parchment"');
+    expect(html).toContain('<a class="itm pq" href="#" data-url="https://www.pqdi.cc/item/28034"');
     expect(html).toContain('>Ethereal Parchment</a>');
     const code = stripJs(SCRIPT);
     expect(code).toContain("closest('a.itm')");

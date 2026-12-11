@@ -502,6 +502,7 @@ describe('chat.html: the switch, the poll, the mark and the hint', () => {
       function esc(s){ return String(s == null ? '' : s); }
       ${sliceBlock(SCRIPT, 'function learnChannel(l){', "esc(t) + ']</span>' : '';\n  }")}
       ${sliceBlock(SCRIPT, 'function hhmm(t){', '}\n')}
+      ${sliceBlock(SCRIPT, 'var ITEM_LINK_ID_DIGITS = 7;', 'return out + esc(text.slice(pos));\n  }')}
       ${sliceBlock(SCRIPT, 'function lineHtml(l, tag){', "+ viaMark + '</div>';\n  }")}
     `, ['lineHtml']).lineHtml(l);
   }

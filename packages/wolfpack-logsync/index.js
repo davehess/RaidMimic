@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.6": ["Chat overlay: an item someone links in chat is now a purple link. Click the name to copy it so you can paste it in game; click the small arrow to open it on PQDI."],
   "4.1.5": ["CH chain: a chain is picked up in whatever chat channel it runs in, including names like Bcqc-heals, and the Command Center shows the healers' mana from it.", "Number and letter chains are kept apart; Mimic follows the one you call on, or pick Numbers / Letters on the overlay.", "The metronome needs no setup: it follows the call before yours and the chain's own beat."],
   "4.1.4": ["Privacy fix: chat channels with a dash in their name, and your own messages to any chat channel, are now kept off a feedback log attachment like every other chat channel."],
   "4.1.3": ["My parses: each fight links to its page on wolfpack.quest, and a new button reports a problem with that parse.", "A report sent from a fight attaches that fight's own log, not the last few minutes, plus a short web-versus-this-PC summary with no names."],
@@ -46775,6 +46776,33 @@ function _chatCleanText(raw) {
   t = t.trim();
   return t.length > CHAT_TEXT_MAX ? t.slice(0, CHAT_TEXT_MAX - 1) + '…' : t;
 }
+// The item links in a line, kept as [id, name] pairs for the overlay (the text itself stays names-only). Ids are positive
+// whole numbers, names are non-empty with control characters removed, de-duplicated by id, at most CHAT_ITEMS_MAX.
+// Also the one gate for a pair read back from the saved chat cache.
+const CHAT_ITEMS_MAX = 8;
+function _chatCleanItems(arr) {
+  if (!Array.isArray(arr)) return null;
+  const out = [], seen = new Set();
+  for (const p of arr) {
+    if (!Array.isArray(p)) continue;
+    const id = Math.floor(Number(p[0]));
+    const name = String(p[1] == null ? '' : p[1]).replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 80);
+    if (!(id > 0) || id > 9999999 || !name || seen.has(id)) continue;
+    seen.add(id);
+    out.push([id, name]);
+    if (out.length >= CHAT_ITEMS_MAX) break;
+  }
+  return out.length ? out : null;
+}
+function _chatItemLinks(raw) {
+  const s = String(raw == null ? '' : raw);
+  if (s.indexOf('\x12') === -1) return null;
+  const found = [];
+  const rx = new RegExp(EQ_ITEM_LINK_RX.source, 'g');
+  let m;
+  while ((m = rx.exec(s))) found.push([Number(m[1]), m[2]]);
+  return _chatCleanItems(found);
+}
 function _chatIsNpcSpeaker(name) {
   return /\s/.test(name) || NPC_SPEECH_ONE_WORD.has(String(name).toLowerCase());
 }
@@ -46785,6 +46813,16 @@ function _chatIsPetOrMerchantText(text) {
 
 // One log line → { ch, who, text, t, self, npc, to } or null. Pure: no state, no I/O.
 function classifyChatLine(line, selfName) {
+  const evt = _classifyChatLineCore(line, selfName);
+  // Item links ride along as items: [[id, name], ...] for the names that survived into the shown text.
+  if (evt && typeof line === 'string' && line.indexOf('\x12') !== -1) {
+    const items = _chatItemLinks(line);
+    const shown = items && items.filter(p => evt.text.indexOf(p[1]) !== -1);
+    if (shown && shown.length) evt.items = shown;
+  }
+  return evt;
+}
+function _classifyChatLineCore(line, selfName) {
   if (typeof line !== 'string' || line.charCodeAt(0) !== 91 /* [ */) return null;
   // Zeal /tag broadcasts are machine traffic on guild/raid/group/channel transports, not conversation.
   if (line.indexOf('ZEALTAG | ') !== -1 || line.indexOf('ZT | ') !== -1) return null;
@@ -47614,7 +47652,7 @@ function noteLocalChatLine(line, character, now, opts) {
   const prev = _chatRing.length ? _chatRing[_chatRing.length - 1] : null;
   const swap = chatSwapBetween(prev, { on: character, t: evt.t });
   if (swap) _chatRing.push({ seq: ++_chatSeq, k: 'swap|' + _chatSeq, swap: true, t: swap.t, from: swap.from, to: swap.to, text: swap.text });
-  _chatRing.push({ seq: ++_chatSeq, k: key, t: evt.t, ch: evt.ch, who: evt.who, to: evt.to || null, text: evt.text, self: !!evt.self, npc: !!evt.npc, on: character || '', cn: evt.cn || null, cnum: evt.cnum || null });
+  _chatRing.push({ seq: ++_chatSeq, k: key, t: evt.t, ch: evt.ch, who: evt.who, to: evt.to || null, text: evt.text, self: !!evt.self, npc: !!evt.npc, on: character || '', cn: evt.cn || null, cnum: evt.cnum || null, items: evt.items || null });
   const over = _chatRing.length - CHAT_RING_MAX;
   if (over > 0) _chatRing.splice(0, over);
   _chatCacheMarkDirty();
@@ -47657,6 +47695,7 @@ function serializeLocalChat(q, now) {
     if (l.miss) o.miss = true;
     if (l.roll) o.roll = l.roll;
     if (l.via) o.via = l.via;
+    if (l.items) o.items = l.items;
     lines.push(o);
   }
   lines.reverse();
@@ -47734,6 +47773,8 @@ function _chatCacheLine(l, now, maxAgeMs) {
   if (l.miss) e.miss = true;
   if (l.ch === 'random') { const roll = _chatRollClean(l.roll); if (roll) e.roll = roll; }
   if (l.via === 'guild') e.via = 'guild';
+  const items = _chatCleanItems(l.items);
+  if (items) e.items = items;
   return e;
 }
 // Put saved lines back at startup (the rings are empty then). Returns how many landed. The sequence counter resumes
@@ -47905,6 +47946,7 @@ async function buildChatHistory(q, now, opts) {
       if (evt.cn) o.cn = evt.cn;
       if (evt.cnum) o.cnum = evt.cnum;
       if (evt.roll) o.roll = evt.roll;
+      if (evt.items) o.items = evt.items;
       mine.push(o);
       return mine.length >= CHAT_HISTORY_MAX;
     }, readOpts);

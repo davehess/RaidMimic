@@ -441,7 +441,7 @@ describe('the live feed across a character switch', () => {
 
 // ── 7. chat.html: the search box, the history picker, the rows ────────────────────────────────────
 describe('chat.html: search, history and rows', () => {
-  const LINEHTML = sliceBlock(SCRIPT, 'function lineHtml(l, tag){', "+ (l.ch === 'zone' ? '|' + String(l.on || '').toLowerCase() : '');\n  }");
+  const LINEHTML = sliceBlock(SCRIPT, 'var ITEM_LINK_ID_DIGITS = 7;', 'return out + esc(text.slice(pos));\n  }') + '\n' + sliceBlock(SCRIPT, 'function lineHtml(l, tag){', "+ (l.ch === 'zone' ? '|' + String(l.on || '').toLowerCase() : '');\n  }");
   const REPAINT = sliceBlock(SCRIPT, 'function histDividerHtml(shown){', 'paintEmpty();\n  }');
   const HHMM = sliceBlock(SCRIPT, 'function hhmm(t){', '}\n');
   const COPYLINE = sliceBlock(SCRIPT, 'function copyLineText(l){', '+ l.text;\n  }');

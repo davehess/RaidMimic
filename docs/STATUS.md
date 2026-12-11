@@ -1838,6 +1838,11 @@ next touch one rather than assuming a missing row means a missing doc.
   responsive (model unpack ~18 s, ~525 MB transient). Piper and the Windows voice were unaffected. `test/neural-voice.test.js`
   (91 tests incl. traversal/symlink/device rejection; source test now bans `tar.exe`/`-xjf` in that file). ⚠ Needs a
   Windows re-test on a box that showed the error (and that electron-builder ships `vendor/`).
+- **⏳ Chat overlay: item links are clickable (agent 4.1.6 beta, 2026-12-11).** The guild lead: *"clickable links in chat overlays to
+  copy as pastable purple text in game, or link to pqdi"*. The agent keeps the text names-only and adds `items: [[id, name], …]`
+  (≤ 8, de-duplicated) to the chat line; it rides the live ring, the history read and the encrypted cache (re-validated on
+  reload). chat.html wraps each name in a purple link that copies the in-game paste (7-digit id, no space) and flashes "✓ copied",
+  with a ↗ to PQDI; /random items use the same link. Relayed guild lines carry text only, so no links. `test/chat-item-links.test.js`.
 - **⏳ Chat overlay feed cached encrypted on the machine, wiped on logout-grace and before revoke (agent 3.8.0 / Mimic
   2.10.0, beta, 2026-10-18; DECISIONS §357).** The guild lead, 2026-10-17: *"cache the filled in chat overlay data
   encrypted locally and invalidate it on logout if a fresh session isn't established within a reasonable timeframe, and
