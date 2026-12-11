@@ -73,7 +73,7 @@ const AGENT_NOTES = {
   "4.1.6": ["Chat overlay: an item someone links in chat is now a purple link. Click the name to copy it so you can paste it in game; click the small arrow to open it on PQDI."],
   "4.1.5": ["CH chain: a chain is picked up in whatever chat channel it runs in, including names like Bcqc-heals, and the Command Center shows the healers' mana from it.", "Number and letter chains are kept apart; Mimic follows the one you call on, or pick Numbers / Letters on the overlay.", "The metronome needs no setup: it follows the call before yours and the chain's own beat."],
   "4.1.4": ["Privacy fix: chat channels with a dash in their name, and your own messages to any chat channel, are now kept off a feedback log attachment like every other chat channel."],
-  "4.1.3": ["My parses: each fight links to its page on wolfpack.quest, and a new button reports a problem with that parse.", "A report sent from a fight attaches that fight's own log, not the last few minutes, plus a short web-versus-this-PC summary with no names."],
+  "4.1.3": ["My parses: each fight links to its page on your guild's site, and a new button reports a problem with that parse.", "A report sent from a fight attaches that fight's own log, not the last few minutes, plus a short web-versus-this-PC summary with no names."],
   "4.1.2": ["Map: spread rings. Pick a boss and a radius, or take the guild's, and a ring shows around every raider, red when someone stands inside it.", "Command Center: a Spread out card lists who is too close for the boss's targeted AE, with your own name first."],
   "4.1.1": ["With Zeal's melee option on, your fight reports now note which hand swung and how fast, to check swing timing against the log."],
   "4.1.0": ["Command Center: a list of raiders standing in the boss's AE rampage range (non-tanks in red, your own name on top), and the boss's debuffs fold to one line with the real slow.", "Map: a band (green, or blue with colour-blind colours) shows where melee can hit the boss without being hit by its AE rampage.", "Warriors: the Shield timer counts the Living Shield AA, and warriors' shields show in the Command Center's Defensives list."],
@@ -56165,8 +56165,13 @@ function _feedbackFightClean(f) {
   const web = typeof f.web_id === 'string' && FEEDBACK_WEB_ID_RX.test(f.web_id) ? f.web_id : null;
   return { id: f.id, web_id: web, from: new Date(from).toISOString(), to: new Date(to).toISOString() };
 }
-function _feedbackParseUrl(webId) {
-  return typeof webId === 'string' && FEEDBACK_WEB_ID_RX.test(webId) ? 'https://wolfpack.quest/parses/' + webId : null;
+// The fight's page on the guild's own site (_guildForUi), or null when the site is unknown: no guild's address is built in.
+function _feedbackParseUrl(webId, site) {
+  if (typeof webId !== 'string' || !FEEDBACK_WEB_ID_RX.test(webId)) return null;
+  let base = site;
+  if (base === undefined) { try { const g = _guildForUi(); base = g ? g.site : ''; } catch { base = ''; } }
+  base = /^https:\/\/[^\s"'<>/]+$/i.test(String(base || '').replace(/\/+$/, '')) ? String(base).replace(/\/+$/, '') : '';
+  return base ? base + '/parses/' + webId : null;
 }
 // Totals only: counts and the reporter's own numbers. No other raider's name, no character names at all.
 function _feedbackDiffSummary(diff) {

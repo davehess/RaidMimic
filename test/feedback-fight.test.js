@@ -121,10 +121,13 @@ describe('the fight in a report', () => {
     expect(agent._feedbackFightClean(null)).toBeNull();
   });
 
-  it('the link is wolfpack.quest/parses/<id>, or nothing', () => {
-    expect(agent._feedbackParseUrl(good.web_id)).toBe('https://wolfpack.quest/parses/' + good.web_id);
-    expect(agent._feedbackParseUrl('../admin')).toBeNull();
-    expect(agent._feedbackParseUrl(null)).toBeNull();
+  it("the link is the guild's own site /parses/<id>, or nothing (no site built in)", () => {
+    expect(agent._feedbackParseUrl(good.web_id, 'https://guild.example/')).toBe('https://guild.example/parses/' + good.web_id);
+    expect(agent._feedbackParseUrl(good.web_id, '')).toBeNull();                       // site unknown: no link
+    expect(agent._feedbackParseUrl(good.web_id, 'javascript:alert(1)')).toBeNull();    // only an https origin
+    expect(agent._feedbackParseUrl(good.web_id)).toBeNull();                           // not linked to a guild in a test
+    expect(agent._feedbackParseUrl('../admin', 'https://guild.example')).toBeNull();
+    expect(agent._feedbackParseUrl(null, 'https://guild.example')).toBeNull();
   });
 
   it('the summary is totals and counts, with no raider named', () => {
@@ -143,10 +146,10 @@ describe('the fight in a report', () => {
     expect(agent._feedbackDiffSummary(null)).toBeNull();
   });
 
-  it('log_meta gets the fight and the link even when the PC has no guild record', async () => {
+  it('log_meta gets the fight even when the PC has no guild record (the link needs a known guild site)', async () => {
     const m = await agent._feedbackFightMeta(good);
     expect(m.fight).toEqual(good);
-    expect(m.url).toBe('https://wolfpack.quest/parses/' + good.web_id);
+    expect(m.url).toBeNull();   // not linked to a guild in a test, so no site and no link
     expect(m).toHaveProperty('diff');
     expect(await agent._feedbackFightMeta({ id: 'bad' })).toBeNull();
   });

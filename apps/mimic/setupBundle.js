@@ -88,6 +88,8 @@ const SHARED = [
   ['chchain_metro_on', 'chchain', 'metroOn', FLAG],              // ♩ metronome (2026-11-25)
   ['chchain_metro_after', 'chchain', 'metroAfter', INT(1, 99)],
   ['chchain_metro_wait', 'chchain', 'metroWait', NUM(0, 15)],
+  ['chchain_metro_watch', 'chchain', 'metroWatch', FLAG],        // follow the chain when not in it (FB-144, 2026-12-11)
+  ['chchain_kind', 'chchain', 'kind', ENUM(['auto', 'numbers', 'letters'])],   // which chain to follow (agent 4.1.5)
   ['wp:tick:detail', 'zeal', 'detail', FLAG],
   ['wpTargetMana', 'mobinfo', 'mana', ENUM(['on', 'off'])],
   ['wpTargetFqv', 'mobinfo', 'sub', WORD],
