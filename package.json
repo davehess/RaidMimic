@@ -37,7 +37,7 @@
   "devDependencies": {
     "eslint": "^9.39.5",
     "globals": "^17.7.0",
-    "js-yaml": "^5.2.3",
+    "js-yaml": "^5.5.0",
     "vitest": "^4.1.10"
   }
 }
