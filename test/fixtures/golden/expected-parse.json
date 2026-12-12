@@ -1592,6 +1592,28 @@
         "kind": "lay_on_hands",
         "target": "Sylvarra"
       }
+    },
+    {
+      "i": 59,
+      "line": "[Sun Aug 02 21:11:07 2026] a greater gnoll pup says, 'I'll teach you to interfere with me Torvahk.'",
+      "keep": true,
+      "trigger_visible": true,
+      "event": {
+        "ts": "2026-08-03T01:11:07.000Z",
+        "type": "taunt_hit",
+        "mob": "a greater gnoll pup",
+        "target": "Torvahk"
+      }
+    },
+    {
+      "i": 60,
+      "line": "[Sun Aug 02 21:11:08 2026] Your mind fogs. Who are my friends? Who are my enemies?... it was all so clear a moment ago...",
+      "keep": true,
+      "trigger_visible": true,
+      "event": {
+        "ts": "2026-08-03T01:11:08.000Z",
+        "type": "memory_blur"
+      }
     }
   ]
 }
