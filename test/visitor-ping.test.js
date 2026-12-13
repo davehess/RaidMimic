@@ -177,11 +177,49 @@ describe('the officer ping for a visitor who asks', () => {
     expect(out.mark).toBe(mark);
   });
 
+  describe('where the line is posted', () => {
+    // The first live line (2026-12-13) landed in the audit-trail thread, which officers do not watch.
+    const chan = (o) => Object.assign({ send: async () => {}, isThread: () => false }, o);
+    it('a channel named on purpose is used as it is, thread or not', async () => {
+      const thread = chan({ id: 't', isThread: () => true, parentId: 'p', parent: chan({ id: 'p' }) });
+      expect((await vp.postTargets(thread, true)).map(c => c.id)).toEqual(['t']);
+      const plain = chan({ id: 'c' });
+      expect((await vp.postTargets(plain, true)).map(c => c.id)).toEqual(['c']);
+    });
+    it('the fallback thread posts to the channel it sits in, and to the thread only if that refuses', async () => {
+      const parent = chan({ id: 'p' });
+      const thread = chan({ id: 't', isThread: () => true, parentId: 'p', parent });
+      expect((await vp.postTargets(thread, false)).map(c => c.id)).toEqual(['p', 't']);
+      // the parent is not cached: it is fetched by id
+      const cold = chan({ id: 't', isThread: () => true, parentId: 'p', parent: null });
+      expect((await vp.postTargets(cold, false, async (id) => (id === 'p' ? parent : null))).map(c => c.id)).toEqual(['p', 't']);
+    });
+    it('a parent that cannot be found, or a fallback that is not a thread, leaves the one channel', async () => {
+      const orphan = chan({ id: 't', isThread: () => true, parentId: 'p', parent: null });
+      expect((await vp.postTargets(orphan, false, async () => null)).map(c => c.id)).toEqual(['t']);
+      expect((await vp.postTargets(orphan, false, async () => { throw new Error('x'); })).map(c => c.id)).toEqual(['t']);
+      expect((await vp.postTargets(chan({ id: 'c' }), false)).map(c => c.id)).toEqual(['c']);
+      expect(await vp.postTargets(null, false)).toEqual([]);
+      // a parent that cannot take a message (a forum) is not a target
+      const inForum = chan({ id: 't', isThread: () => true, parentId: 'p', parent: { id: 'p' } });
+      expect((await vp.postTargets(inForum, false)).map(c => c.id)).toEqual(['t']);
+      // a channel object whose isThread throws is treated as not a thread
+      const odd = chan({ id: 'c', isThread: () => { throw new Error('x'); }, parentId: 'p', parent: chan({ id: 'p' }) });
+      expect((await vp.postTargets(odd, false)).map(c => c.id)).toEqual(['c']);
+    });
+    it('the bot tries each target in order and only fails when all of them refuse', () => {
+      const src = stripJs(readSource(new URL('../index.js', import.meta.url).pathname));
+      expect(src).toMatch(/const _visitorPingExplicit = process\.env\.OFFICER_ALERT_CHANNEL_ID;/);
+      expect(src).toMatch(/postTargets\(ch, !!_visitorPingExplicit,/);
+      expect(src).toMatch(/for \(const t of targets\) \{\s*\n\s*try \{ await t\.send\(msg\); return; \} catch \(e\) \{ lastErr = e; \}/);
+    });
+  });
+
   it('the bot starts it for the logged-in holder, with mentions off, and only when a channel is set', () => {
     const src = stripJs(readSource(new URL('../index.js', import.meta.url).pathname));
     expect(src).toMatch(/require\('\.\/utils\/visitorPing'\)\.createPinger\(/);
-    expect(src).toMatch(/process\.env\.OFFICER_ALERT_CHANNEL_ID \|\| process\.env\.AUDIT_TRAIL_THREAD_ID;\s*\n\s*if \(_visitorPingCh\) \{/);
-    expect(src).toMatch(/ch\.send\(\{ content: text, allowedMentions: \{ parse: \[\] \} \}\)/);
+    expect(src).toMatch(/const _visitorPingCh = _visitorPingExplicit \|\| process\.env\.AUDIT_TRAIL_THREAD_ID;\s*\n\s*if \(_visitorPingCh\) \{/);
+    expect(src).toMatch(/const msg = \{ content: text, allowedMentions: \{ parse: \[\] \} \};/);
     expect(src).toMatch(/setInterval\(\(\) => _visitorPing\(\), 30_000\)/);
     // its reads and its save are quiet, and its own notices go to stdout: a store outage is not a warn line every 30 s
     expect(src).toMatch(/select: \(t, q\) => _sb\.select\(t, q, \{ quiet: true \}\)/);

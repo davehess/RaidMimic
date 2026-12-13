@@ -39,6 +39,20 @@ function pingLine(name) {
   return `🎟 **${cleanName(name)}** is asking to raid with us tonight as a visitor. Allow or deny: Mimic's Command Center → Visitors, or ${ALLOW_URL}`;
 }
 
+// Where a line is posted, in order of trying. A channel named on purpose (explicit) is used as it is. The fallback is
+// the audit-trail THREAD, which officers do not watch: then the line goes to the channel that thread sits in, and to
+// the thread itself only if the channel refuses it. fetchById(id) resolves a channel or null.
+async function postTargets(ch, explicit, fetchById) {
+  if (!ch) return [];
+  if (explicit) return [ch];
+  let isThread = false;
+  try { isThread = typeof ch.isThread === 'function' && ch.isThread(); } catch { isThread = false; }
+  if (!isThread || !ch.parentId) return [ch];
+  let parent = null;
+  try { parent = ch.parent || (fetchById ? await fetchById(ch.parentId) : null); } catch { parent = null; }
+  return parent && typeof parent.send === 'function' ? [parent, ch] : [ch];
+}
+
 // The rows to announce now, oldest first, and the watermark to save after them.
 // rows: [{ discord_id, display_name, requested_at }]; mark: ISO string (the newest requested_at already announced).
 function pickNew(rows, mark, nowMs, lastById) {
@@ -110,4 +124,4 @@ function createPinger(deps) {
   };
 }
 
-module.exports = { createPinger, pickNew, pingLine, cleanName, KV_KEY, MAX_AGE_MS, MAX_PER_TICK, MAX_PER_HOUR, REPEAT_MS, ALLOW_URL };
+module.exports = { createPinger, pickNew, pingLine, cleanName, postTargets, KV_KEY, MAX_AGE_MS, MAX_PER_TICK, MAX_PER_HOUR, REPEAT_MS, ALLOW_URL };

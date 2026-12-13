@@ -29,6 +29,9 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.45': [
+    'Officers: the "a visitor is asking" line now posts in the officer channel itself, not in the audit-trail thread inside it.',
+  ],
   '4.1.44': [
     'Officers: when a visitor asks for a pass, the bot now posts one line in the officer alert channel, so nobody has to watch the Visitors card.',
   ],
