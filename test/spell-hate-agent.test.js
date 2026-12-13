@@ -68,37 +68,37 @@ describe('own casts count at the server value', () => {
   it('a nuke adds its spell hate at the cast, and its damage line adds nothing (a partial resist changes nothing)', () => {
     const b = mk();
     feed(b, 0, 'You begin casting Sunstrike.');
-    expect(hateOf(b)).toBe(1615);
+    expect(hateOf(b)).toBe(1635);
     feed(b, 3, `You hit ${MOB} for 800 points of non-melee damage.`);
-    expect(hateOf(b)).toBe(1615);
+    expect(hateOf(b)).toBe(1635);
     // A later own non-melee hit (a weapon proc) is not the nuke and still counts its damage.
     feed(b, 9, `You hit ${MOB} for 120 points of non-melee damage.`);
-    expect(hateOf(b)).toBe(1735);
+    expect(hateOf(b)).toBe(1755);
   });
   it('a resisted cast keeps its hate and is not counted twice', () => {
     const b = mk();
     feed(b, 0, 'You begin casting Word of Morell.');
     feed(b, 2, 'Your target resisted the Word of Morell spell.');
-    expect(hateOf(b)).toBe(1200);
+    expect(hateOf(b)).toBe(1220);   // 1200 + the 20 every character near a mob starts with
   });
   it('a fizzle hands the cast back', () => {
     const b = mk();
     feed(b, 0, 'You begin casting Word of Morell.');
     feed(b, 1, 'Your spell fizzles!');
-    expect(hateOf(b)).toBe(1);   // the entry stays, floored at 1 like every hate list entry
+    expect(hateOf(b)).toBe(20);   // the entry stays, at the 20 baseline
   });
   it('a DoT adds its cast value, then each tick its damage', () => {
     const b = mk();
     feed(b, 0, 'You begin casting Pyrocruor.');
     feed(b, 6, `${MOB} has taken 111 damage from your Pyrocruor.`);
     feed(b, 12, `${MOB} has taken 111 damage from your Pyrocruor.`);
-    expect(hateOf(b)).toBe(333);
+    expect(hateOf(b)).toBe(353);
   });
   it('a hate-reducing spell takes hate off, floored at 1', () => {
     const b = mk();
     feed(b, 0, 'You begin casting Word of Morell.');
     feed(b, 5, 'You begin casting Jolt.');
-    expect(hateOf(b)).toBe(700);
+    expect(hateOf(b)).toBe(720);
   });
 });
 
@@ -124,7 +124,7 @@ describe("the threat meter's per-mob view", () => {
     expect(v.source).toBe('merged');
     expect(v.mobs[0].key).toBe(MOB.toLowerCase());
     const e = Object.fromEntries(v.mobs[0].entries.map(x => [x.name, x]));
-    expect(e.Aldenmar).toMatchObject({ hate: 1200, src: 'self' });     // the live local value, not the merge's 900
+    expect(e.Aldenmar).toMatchObject({ hate: 1220, src: 'self' });     // the live local value, not the merge's 900
     expect(e.Brackwyn.hate).toBeGreaterThan(50);                       // the higher of merge and local
     expect(e.Corvale).toMatchObject({ hate: 3000, src: 'self' });      // only in the merge
     expect(v.mobs[0].top).toBe('Corvale');
@@ -137,7 +137,7 @@ describe("the threat meter's per-mob view", () => {
     stats().hateMerged = { at: Date.now() - 60000, uploaders: 2, shed: false, mobs: [] };
     const v = agent._hateViewLive('Aldenmar');
     expect(v.source).toBe('local');
-    expect(v.mobs[0].entries[0]).toMatchObject({ name: 'Aldenmar', hate: 1200 });
+    expect(v.mobs[0].entries[0]).toMatchObject({ name: 'Aldenmar', hate: 1220 });
   });
   it("merges this PC's characters: each one's own count wins, others take the higher estimate", () => {
     const a = mk();                                   // Aldenmar's log
@@ -150,7 +150,7 @@ describe("the threat meter's per-mob view", () => {
     for (const b of [a, c]) b.hate.lists.forEach(l => l.entries.forEach(e => { e.lastHateMs = now; }));
     const v = agent._hateViewLive('Aldenmar');
     const e = Object.fromEntries(v.mobs[0].entries.map(x => [x.name, x]));
-    expect(e.Aldenmar).toMatchObject({ hate: 1200, src: 'self' });
+    expect(e.Aldenmar).toMatchObject({ hate: 1220, src: 'self' });
     expect(e.Corvale).toMatchObject({ src: 'self' });
     expect(v.source).toBe('local');
   });
@@ -215,13 +215,13 @@ describe("a GM's #hatelist on a test server is the answer key", () => {
     expect(truth.entries[2]).toMatchObject({ feigned: true, bonus: 0 });
     const v = agent._hateViewLive('Aldenmar');
     const e = Object.fromEntries(v.mobs[0].entries.map(x => [x.name, x]));
-    expect(e.Aldenmar).toMatchObject({ hate: 1200, server_hate: 1200, src: 'self' });   // the model and the server agree
+    expect(e.Aldenmar).toMatchObject({ hate: 1220, server_hate: 1200, src: 'self' });   // the model is the server's 1200 plus the 20 baseline
     expect(e.Brackwyn).toMatchObject({ server_hate: 15000, server_bonus: 2250 });     // the model never saw him: a server-only row
     agent._hateTruthFinish();
     const rec = JSON.parse(fs.readFileSync(agent.HATE_TRUTH_FILE, 'utf8').trim().split('\n').pop());
     expect(rec.mob.toLowerCase()).toBe(MOB.toLowerCase());
     expect(rec.server).toHaveLength(3);
-    expect(rec.model.find(x => x.name === 'Aldenmar').hate).toBe(1200);
+    expect(rec.model.find(x => x.name === 'Aldenmar').hate).toBe(1220);
   });
   it('ignores lines that are not a hate list, and a block with no target', () => {
     const b = mk();
@@ -229,5 +229,79 @@ describe("a GM's #hatelist on a test server is the answer key", () => {
     feed(b, 0, '- name: Brackwyn (Warrior), timer: 1, damage: 9000, hate: 15000');
     feed(b, 1, `Brackwyn says, '- name: is not a hate list'`);
     expect(agent._hateTruthForTest().size).toBe(0);
+  });
+});
+
+describe('nuke damage covers are per watched character and used up once', () => {
+  function mkFor(character) {
+    const b = new agent.EncounterBuilder({ character });
+    b._hateSelfTarget = () => MOB;
+    b.hate.mobMaxHp = () => null;
+    return b;
+  }
+  beforeEach(() => agent._setSpellCatalogForTest(ROWS.map(r => ({ name: r.name, good: 0, cast_time: 3000, hx: HX[r.name] }))));
+  it('two characters nuking in the same second each swallow their own damage line exactly once', () => {
+    const a = mkFor('Aldenmar'), c = mkFor('Brackwyn');
+    feed(a, 0, 'You begin casting Sunstrike.');
+    feed(c, 0, 'You begin casting Sunstrike.');
+    feed(a, 3, `You hit ${MOB} for 1616 points of non-melee damage.`);
+    feed(c, 3, `You hit ${MOB} for 1616 points of non-melee damage.`);
+    expect(hateOf(a, 'Aldenmar')).toBe(1635);
+    expect(hateOf(c, 'Brackwyn')).toBe(1635);
+    // The cover is spent: the next own non-melee hit (a proc) counts its damage, on each builder.
+    feed(a, 5, `You hit ${MOB} for 100 points of non-melee damage.`);
+    feed(c, 5, `You hit ${MOB} for 100 points of non-melee damage.`);
+    expect(hateOf(a, 'Aldenmar')).toBe(1735);
+    expect(hateOf(c, 'Brackwyn')).toBe(1735);
+  });
+  it("another caster's damage line in this log does not use up this character's cover", () => {
+    const a = mkFor('Aldenmar');
+    feed(a, 0, 'You begin casting Sunstrike.');
+    feed(a, 2, `Brackwyn hit ${MOB} for 900 points of non-melee damage.`);
+    feed(a, 3, `You hit ${MOB} for 1616 points of non-melee damage.`);
+    expect(hateOf(a, 'Aldenmar')).toBe(1635);
+  });
+  it('two nukes cast before the first lands each keep their own cover', () => {
+    const a = mkFor('Aldenmar');
+    feed(a, 0, 'You begin casting Sunstrike.');
+    feed(a, 1, 'You begin casting Sunstrike.');
+    feed(a, 3, `You hit ${MOB} for 1616 points of non-melee damage.`);
+    feed(a, 4, `You hit ${MOB} for 1616 points of non-melee damage.`);
+    expect(hateOf(a, 'Aldenmar')).toBe(20 + 2 * 1615);
+  });
+  it('a target name with a trailing spawn number still matches the log name', () => {
+    const a = mkFor('Aldenmar');
+    a._hateSelfTarget = () => `${MOB.replace(/ /g, '_')}00`;
+    feed(a, 0, 'You begin casting Sunstrike.');
+    feed(a, 3, `You hit ${MOB} for 1616 points of non-melee damage.`);
+    const total = a.hate.snapshot(lastMs).reduce((n, l) => n + l.entries.reduce((m, e) => m + (e.name === 'Aldenmar' ? e.hate : 0), 0), 0);
+    expect(total).toBe(1635);   // the cast's list only: the damage line made no second entry or list
+  });
+});
+
+describe('Spell Casting Subtlety: a pure caster\'s spell hate is x 0.8', () => {
+  beforeEach(() => agent._setSpellCatalogForTest(ROWS.map(r => ({ name: r.name, good: 0, cast_time: 3000, hx: HX[r.name] }))));
+  const wiz = () => { const b = mk(); b.hate.playerClass = () => 'Wizard'; b.hate.playerLevel = () => 65; return b; };
+  it('a wizard at 65 casts at 0.8 of the value, plus the 20 baseline (server 2212 vs model 2740 on the resisted nuke)', () => {
+    const b = wiz();
+    feed(b, 0, 'You begin casting Sunstrike.');
+    expect(hateOf(b)).toBe(Math.round(1615 * 0.8) + 20);
+  });
+  it('a wizard under 61, an unknown class and a non-caster class cast at the full value', () => {
+    const low = wiz(); low.hate.playerLevel = () => 55;
+    feed(low, 0, 'You begin casting Sunstrike.');
+    expect(hateOf(low)).toBe(1635);
+    const unknown = mk();   // no /who data for the invented name: class unknown
+    feed(unknown, 0, 'You begin casting Sunstrike.');
+    expect(hateOf(unknown)).toBe(1635);
+    const cleric = wiz(); cleric.hate.playerClass = () => 'Cleric';
+    feed(cleric, 0, 'You begin casting Sunstrike.');
+    expect(hateOf(cleric)).toBe(1635);
+  });
+  it('a fizzle hands back the scaled amount', () => {
+    const b = wiz();
+    feed(b, 0, 'You begin casting Word of Morell.');
+    feed(b, 1, 'Your spell fizzles!');
+    expect(hateOf(b)).toBe(20);
   });
 });

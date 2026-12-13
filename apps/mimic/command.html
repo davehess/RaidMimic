@@ -136,9 +136,31 @@
   .guest-row .gwhen.soon{color:#f0a52d}
   .guest-row .gwhen.out{color:#f87171}
   .guest-row .gn,.mgb-spell,.mgb-basis{flex-shrink:0;font-size:9px;color:#8b949e;font-variant-numeric:tabular-nums}
-  .guest-row .guestExt{cursor:pointer;flex-shrink:0;color:#e6edf3;font-size:9px;border:1px solid rgba(110,118,129,0.5);
-    border-radius:3px;padding:0 4px;opacity:0.85;user-select:none}
-  .guest-row .guestExt:hover{opacity:1;color:#f0c419;border-color:#f0c419}
+  /* Visitors: asking rows, running dots, real buttons (the hover handshake arms button tags on its own). */
+  .guests-card .head{display:flex;align-items:center;gap:6px}
+  .guests-card .gsum{margin-left:auto;font-size:10px;color:#9aa4ad;text-transform:none;letter-spacing:0}
+  .guest-row.vrow{flex-wrap:wrap;gap:4px 6px}
+  .guest-row .vwho{flex:1;min-width:112px;display:flex;flex-direction:column;overflow:hidden}
+  .guest-row .gsub{font-size:9px;color:#9aa4ad;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .vdot{flex-shrink:0;width:8px;height:8px;border-radius:50%;background:#6e7681}
+  .vdot.run{background:#3fb950}
+  .vdot.ask{background:#e3a008}
+  .vctl{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;margin-left:auto}
+  .vseg{display:inline-flex;flex-shrink:0;border:1px solid rgba(110,118,129,0.5);border-radius:3px;overflow:hidden}
+  .vopt{cursor:pointer;font:inherit;font-size:9px;color:#9aa4ad;background:transparent;border:0;padding:1px 5px}
+  .vopt.on{background:#30363d;color:#e6edf3}
+  .vbtn{cursor:pointer;flex-shrink:0;font:inherit;font-size:9px;line-height:1.4;color:#e6edf3;background:transparent;
+    border:1px solid rgba(110,118,129,0.5);border-radius:3px;padding:0 5px}
+  .vbtn.ext{color:#f0c419;border-color:rgba(240,196,25,0.5)}
+  .vbtn.allow{background:#238636;border-color:#2ea043;color:#fff}
+  .vbtn.danger{color:#f87171;border-color:rgba(248,113,113,0.6)}
+  .vbtn:hover{filter:brightness(1.25)}
+  .vbtn:disabled{opacity:0.45;cursor:default}
+  .verr{font-size:9px;color:#f87171;padding:0 0 2px 14px}
+  .vpause{display:flex;align-items:center;gap:6px;margin-top:5px;padding:4px 6px;border:1px solid rgba(248,113,113,0.4);
+    border-radius:4px;background:rgba(248,113,113,0.07)}
+  .vpause .vnote{flex:1;min-width:0;font-size:9px;color:#c9d1d9}
+  .vpause .vnote b{color:#f87171}
   .guest-row .gflash,.mgb-clock.ready{flex-shrink:0;font-size:9px;color:#56d364}
   .guest-row .gflash.bad{color:#f87171}
   /* MGB board: holders by class, a ready/down clock per row (painted each second, never in the HTML). */
@@ -971,9 +993,32 @@
     var h = Math.floor(m / 60), r = m % 60;
     return h + 'h' + (r < 10 ? '0' : '') + r + 'm';
   }
-  function guestsHtml(list){
+  // Visitors (2026-12-13): the same card now also lists visitors ASKING for a pass (s.guestsAsking, each { discord_id,
+  // name, requested_at }) with Allow / Deny and an Upload-only / + Raid view picker, shows a running dot per pass, a
+  // Revoke button, and one "Pause all visitors" switch (s.guestsRaidViewOn: true = raid view is on, false = paused,
+  // null = the bot did not say, so the switch is hidden). Every name is outside text and goes through esc().
+  var _visView = {};   // discord id -> 'raid' | 'upload' (the picker; absent = upload only)
+  var _visPend = {};   // action key -> true while its request is in flight
+  var _visErr  = {};   // action key -> { until }: a failed press, shown as one line for a few seconds
+  function guestClock(ms){
+    var d = new Date(ms), h = d.getHours(), m = d.getMinutes();
+    var ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12; if (h === 0) h = 12;
+    return h + (m ? ':' + (m < 10 ? '0' : '') + m : '') + ' ' + ap;
+  }
+  function visBtn(cls, act, attrs, label, key){
+    return '<button type="button" class="vbtn ' + cls + '" data-vact="' + act + '" ' + attrs
+         + (_visPend[key] ? ' disabled' : '') + '>' + esc(label) + '</button>';
+  }
+  function visErrLine(key, now){
+    var er = _visErr[key];
+    if (er && er.until <= now) { delete _visErr[key]; er = null; }
+    return er ? '<div class="verr">' + "Couldn't reach the bot. Try again." + '</div>' : '';
+  }
+  function guestsHtml(list, asking, rvOn){
     var now = Date.now();
     var rows = [];
+    list = Array.isArray(list) ? list : [];
     for (var gi = 0; gi < list.length; gi++) {
       var g = list[gi];
       if (!g || g.revoked || !g.id) continue;
@@ -981,31 +1026,109 @@
       if (!isFinite(exp) || exp < now - GUEST_REVIVE_MS) continue;
       rows.push({ g: g, exp: exp });
     }
-    if (!rows.length) return '';
+    var ask = [];
+    asking = Array.isArray(asking) ? asking : [];
+    for (var ai = 0; ai < asking.length; ai++) {
+      var a = asking[ai];
+      if (a && a.discord_id) ask.push(a);
+    }
+    if (!rows.length && !ask.length) return '';
+    var running = 0;
+    for (var qi = 0; qi < rows.length; qi++) if (rows[qi].g.running === true) running++;
     var col = _isCollapsed('guests');
-    var h = '<div class="card guests-card"><div class="head">' + secToggle('guests', '🎟 Guests', rows.length) + '</div>';
+    var h = '<div class="card guests-card"><div class="head">' + secToggle('guests', '🎟 Visitors', rows.length + ask.length)
+          + '<span class="gsum">' + running + ' running · ' + ask.length + ' asking</span></div>';
     if (!col) {
       h += '<div class="list">';
+      for (var si = 0; si < ask.length; si++) {
+        var as = ask[si], aid = String(as.discord_id);
+        var am = Math.floor((now - Date.parse(as.requested_at)) / 60000);
+        var asub = isFinite(am) ? (am < 1 ? 'asking · just now' : 'asking · ' + am + ' min ago') : 'asking';
+        var raid = _visView[aid] === 'raid';
+        var kd = 'd:' + aid;
+        h += '<div class="row guest-row vrow"><span class="vdot ask"></span>'
+           +   '<span class="vwho"><span class="nm" title="' + esc(as.name || 'Visitor') + '">' + esc(as.name || 'Visitor') + '</span><span class="gsub">' + esc(asub) + '</span></span>'
+           +   '<span class="vctl"><span class="vseg">'
+           +     '<button type="button" class="vopt' + (raid ? '' : ' on') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="upload">Upload only</button>'
+           +     '<button type="button" class="vopt' + (raid ? ' on' : '') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="raid">+ Raid view</button>'
+           +   '</span>'
+           +   visBtn('allow', 'allow', 'data-vid="' + esc(aid) + '"', 'Allow', kd)
+           +   visBtn('danger', 'deny', 'data-vid="' + esc(aid) + '"', 'Deny', kd)
+           +   '</span></div>' + visErrLine(kd, now);
+      }
       for (var ri = 0; ri < rows.length; ri++) {
         var gg = rows[ri].g, left = rows[ri].exp - now;
-        var when = left > 0 ? 'expires in ' + guestSpan(left) : 'expired ' + guestSpan(-left) + ' ago';
+        var isRun = gg.running === true;
+        var seen = Date.parse(gg.last_used_at);
+        var when;
+        if (left <= 0) when = 'expired ' + guestSpan(-left) + ' ago';
+        else if (isRun) when = 'running · until ' + guestClock(rows[ri].exp);
+        else when = 'not running · ' + (isFinite(seen) ? 'seen ' + guestSpan(Math.max(0, now - seen)) + ' ago' : 'not used yet');
         var cls = left <= 0 ? 'out' : (left < 600000 ? 'soon' : '');
         var n = Number(gg.fights) || 0;
+        var viewOn = gg.raid_view === true || (gg.raid_view == null && rvOn === true);
+        var vtxt = (viewOn && rvOn !== false) ? 'Raid view' : 'Upload only';
         var fl = _guestFlash[gg.id];
         if (fl && fl.until <= now) { delete _guestFlash[gg.id]; fl = null; }
+        var kr = 'r:' + gg.id;
         var ctl;
         if (_guestPend[gg.id]) ctl = '<span class="gflash">…</span>';
         else if (fl) ctl = '<span class="gflash' + (fl.bad ? ' bad' : '') + '">' + esc(fl.txt) + '</span>';
-        else ctl = '<span class="guestExt" data-wp-interact data-guest-id="' + esc(gg.id) + '" data-guest-h="1" title="Keep this guest link open one more hour">+1h</span>'
-                 + '<span class="guestExt" data-wp-interact data-guest-id="' + esc(gg.id) + '" data-guest-h="3" title="Keep this guest link open three more hours">+3h</span>';
-        h += '<div class="row guest-row"><span class="nm" title="' + esc((gg.label || 'Guest') + (gg.approved_by ? ' - approved by ' + gg.approved_by : '')) + '">' + esc(gg.label || 'Guest') + '</span>'
-           +   '<span class="gwhen ' + cls + '">' + esc(when) + '</span>'
-           +   '<span class="gn">' + n + (n === 1 ? ' fight' : ' fights') + '</span>'
-           +   ctl + '</div>';
+        else ctl = '<button type="button" class="vbtn ext guestExt" data-vact="extend" data-guest-id="' + esc(gg.id) + '" data-guest-h="1" title="Keep this pass open one more hour">+1h</button>'
+                 + '<button type="button" class="vbtn ext guestExt" data-vact="extend" data-guest-id="' + esc(gg.id) + '" data-guest-h="3" title="Keep this pass open three more hours">+3h</button>';
+        h += '<div class="row guest-row vrow"><span class="vdot' + (isRun ? ' run' : '') + '"></span>'
+           +   '<span class="vwho"><span class="nm" title="' + esc((gg.label || 'Guest') + (gg.approved_by ? ' - approved by ' + gg.approved_by : '')) + '">' + esc(gg.label || 'Guest') + '</span>'
+           +   '<span class="gsub gwhen ' + cls + '">' + esc(when) + '</span>'
+           +   '<span class="gsub gn">' + esc(vtxt) + ' · ' + n + (n === 1 ? ' fight' : ' fights') + '</span></span>'
+           +   ctl
+           +   visBtn('danger', 'revoke', 'data-guest-id="' + esc(gg.id) + '"', 'Revoke', kr)
+           +   '</div>' + visErrLine(kr, now);
       }
       h += '</div>';
+      if (rvOn === true || rvOn === false) {
+        var paused = rvOn === false, kp = 'p:all';
+        h += '<div class="vpause"><span class="vnote">' + (paused ? 'Raid view is hidden from every visitor' : '<b>PvP or private pull?</b> Hide the raid view from every visitor') + '</span>'
+           +   visBtn('danger', 'pause', 'data-vpaused="' + (paused ? '0' : '1') + '"', paused ? 'Resume visitors' : 'Pause all visitors', kp)
+           +   '</div>' + visErrLine(kp, now);
+      }
     }
     return h + '</div>';
+  }
+  // POST a Visitors action to the local agent, which forwards it to the bot. The button stays disabled while it is in
+  // flight; a failure leaves one short line under the row.
+  function visitorPost(kind, key, body){
+    if (_visPend[key]) return;
+    _visPend[key] = true;
+    delete _visErr[key];
+    if (_lastState) render(_lastState);
+    var finish = function(ok){
+      delete _visPend[key];
+      if (!ok) _visErr[key] = { until: Date.now() + 5000 };
+      tick();
+    };
+    try {
+      fetch('http://127.0.0.1:' + PORT + '/api/guest-' + kind, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      }).then(function(r){
+        return r.json().then(function(j){ return !!(r.ok && j && j.ok); }, function(){ return false; });
+      }).then(finish, function(){ finish(false); });
+    } catch (e) { finish(false); }
+  }
+  function visitorPress(btn){
+    var act = btn.getAttribute('data-vact');
+    var vid = btn.getAttribute('data-vid');
+    if (act === 'view') {
+      if (vid) { _visView[vid] = btn.getAttribute('data-vval') === 'raid' ? 'raid' : 'upload'; if (_lastState) render(_lastState); }
+    } else if (act === 'allow' || act === 'deny') {
+      if (vid) visitorPost('decide', 'd:' + vid, { discord_id: vid, decision: act, raid_view: act === 'allow' && _visView[vid] === 'raid' });
+    } else if (act === 'revoke') {
+      var rid = btn.getAttribute('data-guest-id');
+      if (rid) visitorPost('revoke', 'r:' + rid, { id: rid });
+    } else if (act === 'pause') {
+      visitorPost('pause', 'p:all', { paused: btn.getAttribute('data-vpaused') === '1' });
+    } else if (act === 'extend') {
+      guestExtend(btn.getAttribute('data-guest-id'), Number(btn.getAttribute('data-guest-h')));
+    }
   }
   function guestExtend(id, hours){
     if (!id || _guestPend[id] || (hours !== 1 && hours !== 3)) return;
@@ -1483,7 +1606,7 @@
     }
 
     // 🎟 Guests (officers only): s.guests is null for everyone else, and an empty list draws nothing.
-    if (s.guests && s.guests.length) html += guestsHtml(s.guests);
+    if ((s.guests && s.guests.length) || (s.guestsAsking && s.guestsAsking.length)) html += guestsHtml(s.guests, s.guestsAsking, s.guestsRaidViewOn);
 
     // Curse/Cure alerts — reuses the buff queue's real observed-debuff
     // tracking (not chat parsing) so it stays accurate even when nobody's
@@ -1636,10 +1759,10 @@
     // Guests card: +1h / +3h act on the press too (the card repaints as the clock moves).
     contentEl.addEventListener('mousedown', function(e){
       if (e.button !== 0) return;
-      var ext = e.target && e.target.closest ? e.target.closest('.guestExt') : null;
+      var ext = e.target && e.target.closest ? e.target.closest('[data-vact]') : null;
       if (!ext) return;
       e.preventDefault(); e.stopPropagation();
-      guestExtend(ext.getAttribute('data-guest-id'), Number(ext.getAttribute('data-guest-h')));
+      visitorPress(ext);
     });
     contentEl.addEventListener('click', function(e){
       var hmore = e.target && e.target.closest ? e.target.closest('.hail-more') : null;
