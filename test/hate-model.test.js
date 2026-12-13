@@ -141,16 +141,20 @@ describe('heal witness', () => {
     expect(entry(b, 'Corvale', MOB2).hate).toBe(300.5);
     expect(entry(b, 'Corvale').est).toContain('heal');
   });
-  it('is capped at 1500 per notice, 800 when the mob is level 50 or under', () => {
-    const m = model();
+  it('is capped at 1500 per notice, 800 when the HEALED player is level 50 or under (the mob\'s level does not matter)', () => {
+    const m = model({ playerLevel: () => 60 });
     tankAndHealer(m);
     m.onHeal('Corvale', 'Brackwyn', 6000, T0 + 1000);               // 1 + 4000 -> cap 1500 -> half
     const first = m.snapshot(T0 + 1000)[0].entries.find(e => e.name === 'Corvale').hate;
     expect(first).toBe(750);
-    const lowLevel = model({ mobLevel: () => 45 });
-    tankAndHealer(lowLevel);
-    lowLevel.onHeal('Corvale', 'Brackwyn', 6000, T0 + 1000);
-    expect(lowLevel.snapshot(T0 + 1000)[0].entries.find(e => e.name === 'Corvale').hate).toBe(400);
+    const lowMob = model({ playerLevel: () => 60, mobLevel: () => 45 });   // a level 60 tank on a level 45 mob: still 1500
+    tankAndHealer(lowMob);
+    lowMob.onHeal('Corvale', 'Brackwyn', 6000, T0 + 1000);
+    expect(lowMob.snapshot(T0 + 1000)[0].entries.find(e => e.name === 'Corvale').hate).toBe(750);
+    const lowTank = model({ playerLevel: () => 45 });
+    tankAndHealer(lowTank);
+    lowTank.onHeal('Corvale', 'Brackwyn', 6000, T0 + 1000);
+    expect(lowTank.snapshot(T0 + 1000)[0].entries.find(e => e.name === 'Corvale').hate).toBe(400);
   });
   it('a heal on someone who is on no list adds nothing', () => {
     const m = model();

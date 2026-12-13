@@ -76,6 +76,16 @@ describe('the mob-HP part and the caps', () => {
   it('a bard damage song adds its damage and no non-damage hate', () => {
     expect(hate('flameLick', { bard: true })).toBe(3);
   });
+  it("Harm Touch carries the server's level bonus over 40 (20 a level, at most 400)", () => {
+    const ht = row(88, 'Harm Touch', [0], [-1], [0], [10]);
+    const unholy = row(2821, 'Harm Touch', [0], [-1], [0], [14]);   // the Unholy Aura HT: formula 10 too
+    expect(spellHateAmount(spellHateDescriptor(ht, 65), DUMMY).hate).toBe(1 + 650 + 400);
+    expect(spellHateAmount(spellHateDescriptor(ht, 50), DUMMY).hate).toBe(1 + 500 + 200);
+    expect(spellHateAmount(spellHateDescriptor(ht, 40), DUMMY).hate).toBe(1 + 400);
+    expect(spellHateAmount(spellHateDescriptor(unholy, 65), DUMMY).hate).toBe(1 + 650 + 400);
+    const other = row(9999, 'Not Harm Touch', [0], [-1], [0], [10]);
+    expect(spellHateAmount(spellHateDescriptor(other, 65), DUMMY).hate).toBe(651);
+  });
   it('beneficial-only spells add nothing', () => {
     const heal = row(13, 'Complete Heal', [0], [7500], [0], [100]);
     expect(spellHateDescriptor(heal, 65)).toBe(null);
