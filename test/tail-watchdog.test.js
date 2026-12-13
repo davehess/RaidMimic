@@ -96,6 +96,23 @@ function start(name, initial) {
   return { file, got, base: name };
 }
 
+describe('tailFile — one bad line never stops the reader', () => {
+  // The position moves only after a chunk's lines are handed over, so a handler that threw left the reader re-reading
+  // the same bytes and throwing on the same line forever (a taunt line did exactly that; Tribunal, 2026-12-13).
+  it('a line whose handler throws is skipped once; the lines around it arrive once each', async () => {
+    const t = start('eqlog_Brackwyn_pq.proj.txt', 'before the tail\n');
+    let throws = 0;
+    await tailFile(t.file, l => { if (l === 'boom') { throws++; throw new Error('handler failed'); } t.got.push(l); }, { stallMs: 5000, watchdogMs: 20 });
+    fs.appendFileSync(t.file, 'one\nboom\ntwo\n');
+    expect(await waitFor(() => t.got.length === 2)).toBe(true);
+    fs.appendFileSync(t.file, 'three\n');
+    expect(await waitFor(() => t.got.length === 3)).toBe(true);
+    await settle(500);
+    expect(t.got).toEqual(['one', 'two', 'three']);   // nothing re-delivered
+    expect(throws).toBe(1);                           // and the bad line was tried once, not every 150 ms
+  }, 20_000);
+});
+
 describe('tailFile — healthy case is unchanged', () => {
   it('delivers each line once, carries a partial line over, and never calls itself stalled', async () => {
     const t = start('eqlog_Aldenmar_pq.proj.txt', 'before the tail\n');
