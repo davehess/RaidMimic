@@ -29,6 +29,9 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.41': [
+    'Harm Touch now counts its full hate on the threat meter (the level bonus over 40, as the server gives it).',
+  ],
   '4.1.40': [
     'The threat meter can now show each mob\'s own hate list, merged from every raider running Mimic, using the server\'s own spell hate values.',
   ],
