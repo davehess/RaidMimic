@@ -89,6 +89,28 @@ const GROUPS: KnobGroup[] = [
     ],
   },
   {
+    title: '⚔ Threat meter, per mob (agent-side, live in ~90s)',
+    blurb: 'The per-mob hate lists (Mimic 3.3.0). The numbers are Mimic\'s estimate; these correct them mid-raid without an update. Members only: a visitor\'s Mimic gets no tuning and runs on the defaults.',
+    knobs: [
+      { key: 'flag_threat_fight_view', label: 'Back to the fight-wide meter (1 = yes)', default: 0, min: 0, max: 1, step: 1,
+        desc: 'Set 1 if the per-mob lists are misleading people: every member\'s Threat meter shows the old fight-wide view and hides the Target / All switch. Set 0 or clear to bring the per-mob lists back.' },
+      { key: 'hate_swing_k', label: 'Melee hate per swing (share of a typical hit)', default: 0.63, min: 0.1, max: 2, step: 0.01,
+        desc: 'Each swing counts this share of the player\'s typical hit. Fitted to one test fight. Lower it if melee reads steadily higher than casters who are really ahead; raise it if tanks read too low.' },
+      { key: 'hate_caster_mult', label: 'Spell hate for Wizard, Magician, Necromancer, Enchanter', default: 0.8, min: 0.5, max: 1, step: 0.05,
+        desc: 'Those four classes count this share of their spell hate at 61 and up. Set 1 to count it in full.' },
+      { key: 'flag_hate_drop_infer', label: 'Follow scripted hate drops (1 = yes)', default: 1, min: 0, max: 1, step: 1,
+        desc: 'On a boss whose script drops its target\'s hate (Warlord Gintolaken), the meter cuts the old target to 1% when the boss turns to someone lower on the list. Set 0 if tanks are being cut when no drop happened.' },
+    ],
+  },
+  {
+    title: '🎟 Visitors (bot-side, live in ~60s)',
+    blurb: 'What a visitor on a guest pass gets from us. The Command Center\'s Visitors card flips the same switch.',
+    knobs: [
+      { key: 'flag_guest_raid_view', label: 'Raid view for visitors (1 = on)', default: 0, min: 0, max: 1, step: 1,
+        desc: 'On: a visitor allowed with "+ Raid view" gets our callouts and timers, who is casting on a mob, and the raid route. Set 0 for PvP or a private pull: every visitor drops to upload only within about two minutes.' },
+    ],
+  },
+  {
     title: '⛓ CH chain (agent-side, live in ~90s)',
     blurb: 'Complete Heal rotation overlay behavior.',
     knobs: [
