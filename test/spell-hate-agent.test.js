@@ -305,3 +305,19 @@ describe('Spell Casting Subtlety: a pure caster\'s spell hate is x 0.8', () => {
     expect(hateOf(b)).toBe(20);
   });
 });
+
+describe('the fleet-wide way back for per-mob threat (tuning flag_threat_fight_view)', () => {
+  afterEach(() => agent._overlayTuningForTest({}));
+  it('1 -> true; 0, absent and non-numeric -> false', () => {
+    const f = (t) => { agent._overlayTuningForTest(t); return agent._hateViewOff(); };
+    expect(f({ flag_threat_fight_view: 1 })).toBe(true);
+    expect(f({ flag_threat_fight_view: 0 })).toBe(false);
+    expect(f({})).toBe(false);
+    expect(f({ flag_threat_fight_view: '1' })).toBe(false);
+    expect(f({ flag_threat_fight_view: true })).toBe(false);
+  });
+  it('rides /api/state beside hateView', async () => {
+    const { readSource, stripJs, AGENT_INDEX } = await import('./_source-slice.js');
+    expect(stripJs(readSource(AGENT_INDEX))).toContain('hateViewOff: _hateViewOff(),');
+  });
+});

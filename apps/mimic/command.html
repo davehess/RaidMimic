@@ -1006,14 +1006,23 @@
     h = h % 12; if (h === 0) h = 12;
     return h + (m ? ':' + (m < 10 ? '0' : '') + m : '') + ' ' + ap;
   }
-  function visBtn(cls, act, attrs, label, key){
-    return '<button type="button" class="vbtn ' + cls + '" data-vact="' + act + '" ' + attrs
-         + (_visPend[key] ? ' disabled' : '') + '>' + esc(label) + '</button>';
+  // Deny, Revoke and Hide/Show raid view take two presses: the first arms the button for 3 seconds (its label asks),
+  // the second performs it. The armed key and deadline live here so the card's re-render keeps drawing it armed.
+  var _visArm = null;   // { key, until }
+  var VIS_ARM_MS = 3000;
+  function visArmed(armKey, now){
+    if (_visArm && _visArm.until <= now) _visArm = null;
+    return !!(armKey && _visArm && _visArm.key === armKey);
+  }
+  function visBtn(cls, act, attrs, label, key, armKey, armLabel, now){
+    var armed = armKey ? visArmed(armKey, now) : false;
+    return '<button type="button" class="vbtn ' + cls + (armed ? ' armed' : '') + '" data-vact="' + act + '" ' + attrs
+         + (_visPend[key] ? ' disabled' : '') + '>' + esc(armed ? armLabel : label) + '</button>';
   }
   function visErrLine(key, now){
     var er = _visErr[key];
     if (er && er.until <= now) { delete _visErr[key]; er = null; }
-    return er ? '<div class="verr">' + "Couldn't reach the bot. Try again." + '</div>' : '';
+    return er ? '<div class="verr">' + "Didn't go through. Check the list and try again." + '</div>' : '';
   }
   function guestsHtml(list, asking, rvOn){
     var now = Date.now();
@@ -1049,11 +1058,11 @@
         h += '<div class="row guest-row vrow"><span class="vdot ask"></span>'
            +   '<span class="vwho"><span class="nm" title="' + esc(as.name || 'Visitor') + '">' + esc(as.name || 'Visitor') + '</span><span class="gsub">' + esc(asub) + '</span></span>'
            +   '<span class="vctl"><span class="vseg">'
-           +     '<button type="button" class="vopt' + (raid ? '' : ' on') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="upload">Upload only</button>'
-           +     '<button type="button" class="vopt' + (raid ? ' on' : '') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="raid">+ Raid view</button>'
+           +     '<button type="button" class="vopt' + (raid ? '' : ' on') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="upload" title="Their fights reach the guild. They see nothing of ours.">Upload only</button>'
+           +     '<button type="button" class="vopt' + (raid ? ' on' : '') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="raid" title="They also get our callouts and timers.">+ Raid view</button>'
            +   '</span>'
            +   visBtn('allow', 'allow', 'data-vid="' + esc(aid) + '"', 'Allow', kd)
-           +   visBtn('danger', 'deny', 'data-vid="' + esc(aid) + '"', 'Deny', kd)
+           +   visBtn('danger', 'deny', 'data-vid="' + esc(aid) + '"', 'Deny', kd, 'deny:' + aid, 'Deny?', now)
            +   '</span></div>' + visErrLine(kd, now);
       }
       for (var ri = 0; ri < rows.length; ri++) {
@@ -1081,14 +1090,14 @@
            +   '<span class="gsub gwhen ' + cls + '">' + esc(when) + '</span>'
            +   '<span class="gsub gn">' + esc(vtxt) + ' · ' + n + (n === 1 ? ' fight' : ' fights') + '</span></span>'
            +   ctl
-           +   visBtn('danger', 'revoke', 'data-guest-id="' + esc(gg.id) + '"', 'Revoke', kr)
+           +   visBtn('danger', 'revoke', 'data-guest-id="' + esc(gg.id) + '"', 'Revoke', kr, 'revoke:' + gg.id, 'Revoke?', now)
            +   '</div>' + visErrLine(kr, now);
       }
       h += '</div>';
       if (rvOn === true || rvOn === false) {
         var paused = rvOn === false, kp = 'p:all';
-        h += '<div class="vpause"><span class="vnote">' + (paused ? 'Raid view is hidden from every visitor' : '<b>PvP or private pull?</b> Hide the raid view from every visitor') + '</span>'
-           +   visBtn('danger', 'pause', 'data-vpaused="' + (paused ? '0' : '1') + '"', paused ? 'Resume visitors' : 'Pause all visitors', kp)
+        h += '<div class="vpause"><span class="vnote">' + (paused ? 'Raid view is hidden from every visitor. Uploads keep working.' : '<b>PvP or private pull?</b> Hides our callouts and timers from every visitor. Uploads keep working.') + '</span>'
+           +   visBtn('danger', 'pause', 'data-vpaused="' + (paused ? '0' : '1') + '"', paused ? 'Show raid view' : 'Hide raid view (all)', kp, 'pause', paused ? 'Show?' : 'Hide?', now)
            +   '</div>' + visErrLine(kp, now);
       }
     }
@@ -1117,6 +1126,17 @@
   function visitorPress(btn){
     var act = btn.getAttribute('data-vact');
     var vid = btn.getAttribute('data-vid');
+    var armKey = act === 'deny' ? 'deny:' + vid : act === 'revoke' ? 'revoke:' + btn.getAttribute('data-guest-id') : act === 'pause' ? 'pause' : null;
+    if (armKey) {
+      var t = Date.now();
+      if (!visArmed(armKey, t)) {   // first press: arm it for 3 seconds, then draw it back
+        _visArm = { key: armKey, until: t + VIS_ARM_MS };
+        if (_lastState) render(_lastState);
+        setTimeout(function(){ if (_lastState) render(_lastState); }, VIS_ARM_MS + 50);
+        return;
+      }
+      _visArm = null;
+    }
     if (act === 'view') {
       if (vid) { _visView[vid] = btn.getAttribute('data-vval') === 'raid' ? 'raid' : 'upload'; if (_lastState) render(_lastState); }
     } else if (act === 'allow' || act === 'deny') {

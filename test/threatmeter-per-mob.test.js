@@ -105,6 +105,35 @@ describe('threat meter per-mob views', () => {
     expect(byName('Brackwyn')).not.toMatch(/dim/);
   });
 
+  it('a baseline-only row is quiet and says so; a row with real hate is not', () => {
+    const boss = { mob: 'a lone orc', key: 'a lone orc', top: 'Aldenmar', age_ms: 1,
+      entries: [e('Aldenmar', 900, { est: ['swing'] }), e('Brackwyn', 20, { est: ['baseline'] })] };
+    const html = buildBody(state({ mobs: [boss], target: 'a lone orc' }), 'target', null).html;
+    const rows = html.split('<div class="row ').slice(1);
+    const byName = (n) => rows.find(r => r.includes('>' + n));
+    expect(byName('Brackwyn')).toMatch(/^hv[^"]* base/);
+    expect(byName('Brackwyn')).toContain("title=\"On the mob's list, no hate yet\"");
+    expect(byName('Aldenmar')).not.toMatch(/^[^"]*base/);
+    expect(byName('Aldenmar')).not.toContain('no hate yet');
+    expect(HTML).toMatch(/\.row\.base[^{]*\{[^}]*var\(--wp-dim\)/);
+  });
+
+  it('hateViewOff forces the Fight view and hides the switch; clearing it brings the saved view back', () => {
+    const on = buildBody(Object.assign(state(), { hateViewOff: true }), 'all', null);
+    expect(on.view).toBe('fight');
+    expect(on.off).toBe(true);
+    expect(on.html).toContain('Aldenmar');                       // the fight-wide table, not the per-mob lists
+    expect(on.html).not.toContain('mobhd');
+    const off = buildBody(Object.assign(state(), { hateViewOff: false }), 'all', null);
+    expect(off.view).toBe('all');
+    expect(off.off).toBe(false);
+    expect(buildBody(state(), 'all', null).view).toBe('all');    // absent: nothing changes
+    const src = stripJs(HTML);
+    expect(src).toContain("ctlEl.style.display = (b.hasHate && !b.off) ? 'flex' : 'none'");
+    expect(src).toContain('Per-mob threat is off for now.');
+    expect(src).not.toMatch(/setItem\([^)]*hateViewOff/);        // the saved choice is never overwritten
+  });
+
   it('target view shows 8 rows, then you as an extra row after a divider', () => {
     const boss = Object.assign({}, BOSS, { entries: BOSS.entries.concat([e('Nyssara', 100)]).filter(x => !(x.name === 'Nyssara' && x.est)) });
     // Nyssara now sits last (11th of 10 entries listed): 9 others, you at the bottom.
