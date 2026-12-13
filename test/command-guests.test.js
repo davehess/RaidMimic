@@ -293,8 +293,8 @@ describe('command.html: the Guests card', () => {
     expect(out).toContain('asking · 2 min ago');
     expect(out).toContain('vdot ask');
     expect(out).toContain('1 asking');
-    expect(out).toMatch(/class="vopt on" data-vact="view" data-vid="123456789012345678" data-vval="upload">Upload only</);
-    expect(out).toMatch(/class="vopt" data-vact="view" data-vid="123456789012345678" data-vval="raid">\+ Raid view</);
+    expect(out).toMatch(/class="vopt on" data-vact="view" data-vid="123456789012345678" data-vval="upload" title="Their fights reach the guild\. They see nothing of ours\.">Upload only</);
+    expect(out).toMatch(/class="vopt" data-vact="view" data-vid="123456789012345678" data-vval="raid" title="They also get our callouts and timers\.">\+ Raid view</);
     expect(out).toMatch(/<button type="button" class="vbtn allow" data-vact="allow" data-vid="123456789012345678"\s*>Allow<\/button>/);
     expect(out).toMatch(/<button type="button" class="vbtn danger" data-vact="deny" data-vid="123456789012345678"\s*>Deny<\/button>/);
     // the picker choice shows
@@ -302,14 +302,15 @@ describe('command.html: the Guests card', () => {
     // an asking row alone (no passes) still draws the card
     expect(out).toContain('guests-card');
   });
-  it('the Pause button reads Pause all visitors, or Resume visitors while paused, with its one-line note', () => {
+  it('the pause button reads Hide raid view (all), or Show raid view while hidden, with its one-line note', () => {
     const on = html([g()], { rvOn: true });
-    expect(on).toContain('Pause all visitors');
+    expect(on).toContain('Hide raid view (all)');
     expect(on).toContain('data-vpaused="1"');
-    expect(on).toContain('PvP or private pull?');
+    expect(on).toContain('PvP or private pull?</b> Hides our callouts and timers from every visitor. Uploads keep working.');
     const off = html([g()], { rvOn: false });
-    expect(off).toContain('Resume visitors');
+    expect(off).toContain('Show raid view');
     expect(off).toContain('data-vpaused="0"');
+    expect(off).toContain('Raid view is hidden from every visitor. Uploads keep working.');
     // a paused switch makes even a raid-view pass read Upload only
     expect(html([g({ raid_view: true })], { rvOn: false })).toContain('Upload only · 3 fights');
   });
@@ -321,8 +322,62 @@ describe('command.html: the Guests card', () => {
     expect(pend).not.toMatch(/data-vact="revoke"[^>]* disabled/);
     expect(html([g()], { rvOn: true, vpend: 'p:all' })).toMatch(/data-vact="pause"[^>]* disabled>/);
     const bad = html([g()], { asking, verr: 'd:123456789012345678' });
-    expect(bad).toContain("Couldn't reach the bot. Try again.");
-    expect(html([g()], { asking })).not.toContain("Couldn't reach");
+    expect(bad).toContain("Didn't go through. Check the list and try again.");
+    expect(html([g()], { asking })).not.toContain("Didn't go through");
+  });
+  describe('Deny, Revoke and the pause button take two presses', () => {
+    const END2 = '\n  function guestExtend(id, hours){';
+    const blk = sliceBlock(cmd, '  var GUEST_REVIVE_MS = ', END2).replace(END2, '');
+    function rig() {
+      const clock = { t: NOW };
+      const fakeDate = Object.assign(function (...a) { return new Date(...a); }, { now: () => clock.t, parse: Date.parse });
+      const calls = [];
+      const timers = [];
+      const st = { rvOn: true };
+      const asking = [{ discord_id: '123456789012345678', name: 'Corvale', requested_at: new Date(NOW).toISOString() }];
+      const list = [g()];
+      // eslint-disable-next-line no-new-func
+      const f = new Function('esc', '_isCollapsed', 'secToggle', 'Date', 'fetch', 'PORT', 'tick', 'render', 'setTimeout', '_lastStateBox',
+        'var _lastState = _lastStateBox.v;\n' + blk + '\nreturn { guestsHtml, visitorPress };');
+      const env = f((s) => String(s == null ? '' : s), () => false, (k, l, c) => l + ' (' + c + ')', fakeDate,
+        (url, o) => { calls.push({ url, body: JSON.parse(o.body) }); return new Promise(() => {}); }, 1, () => {},
+        () => { st.drawn = env.guestsHtml(list, asking, st.rvOn); }, (fn) => timers.push(fn), { v: {} });
+      const draw = () => env.guestsHtml(list, asking, st.rvOn);
+      const btn = (attrs) => ({ getAttribute: (k) => attrs[k] == null ? null : attrs[k] });
+      return { env, clock, calls, draw, btn, timers };
+    }
+    const cases = [
+      ['deny', { 'data-vact': 'deny', 'data-vid': '123456789012345678' }, 'Deny', 'Deny?', '/api/guest-decide'],
+      ['revoke', { 'data-vact': 'revoke', 'data-guest-id': SID }, 'Revoke', 'Revoke?', '/api/guest-revoke'],
+      ['pause', { 'data-vact': 'pause', 'data-vpaused': '1' }, 'Hide raid view (all)', 'Hide?', '/api/guest-pause'],
+    ];
+    for (const [name, attrs, label, armed, route] of cases) {
+      it(name + ': first press arms (no request), second within 3 s acts, after 3 s it reverts', () => {
+        const r = rig();
+        const b = r.btn(attrs);
+        expect(r.draw()).toContain('>' + label + '</button>');
+        r.env.visitorPress(b);
+        expect(r.calls.length).toBe(0);
+        expect(r.draw()).toContain('>' + armed + '</button>');   // survives a re-render from state
+        r.clock.t += 1500;
+        expect(r.draw()).toContain('>' + armed + '</button>');
+        r.env.visitorPress(b);
+        expect(r.calls.length).toBe(1);
+        expect(r.calls[0].url).toContain(route);
+        expect(r.draw()).toContain('>' + label + '</button>');   // acting disarms
+        // a fresh arm that is left alone reverts after 3 s, and a late second press only re-arms
+        r.env.visitorPress(b);
+        r.clock.t += 3001;
+        expect(r.draw()).toContain('>' + label + '</button>');
+        r.env.visitorPress(b);
+        expect(r.calls.length).toBe(1);
+      });
+    }
+    it('Allow, +1h and +3h stay one press', () => {
+      const r = rig();
+      r.env.visitorPress(r.btn({ 'data-vact': 'allow', 'data-vid': '123456789012345678' }));
+      expect(r.calls.length).toBe(1);
+    });
   });
   it('escapes a hostile visitor name and a hostile pass label', () => {
     const evil = '<img src=x onerror=1>';

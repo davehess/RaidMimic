@@ -428,12 +428,18 @@ next touch one rather than assuming a missing row means a missing doc.
     - spell hate from Wizard, Magician, Necromancer and Enchanter at 61+ is x0.8 (Spell Casting Subtlety), tunable as
       `hate_caster_mult`: the test's resisted nuke (2212) and mez + Tash (1948) now match exactly;
     - the nuke cover holds up to four casts and ignores a trailing spawn number, so a second cast no longer loses its cover;
-    - a healer with no entry gets one when the healed player is on the list.
-    - **Open:** K rests on one 30 s warrior sample; pets have no entry of their own; the doubled normal nuke (8712 vs 4404)
-      was not reproduced from code; Feign Death, evade and bard songs are ungraded. A second graded run decides K.
+    - **After the trials (agent 4.1.18):** three rejected big hits in a row become the new normal (a weapon swap or a
+      discipline used to lock the window at the old mean); the hit window holds at most 300 names; a row that is only the
+      engage 20 draws dimmed ("On the mob's list, no hate yet"); and tuning `flag_threat_fight_view` = 1 sends every
+      member's meter back to the fight-wide view within a minute (visitors get no tuning, so it does not reach them).
+    - **Open:** K = 0.63 is a proxy fitted to one 30 s warrior sample, not a server constant (the server prices a swing
+      at weapon damage + damage bonus, hit or miss); the x0.8 rests on two test characters and is assumed for Magician
+      and Necromancer; pets have no entry of their own; the doubled normal nuke (8712 vs 4404) was not reproduced from
+      code; heal hate was not re-graded; Feign Death, evade and bard songs are ungraded. A second graded run decides K.
   - **Officer Visitors card (agent 4.1.17, `apps/mimic/command.html`; DECISIONS §699):** the Guests card shows who is
-    asking (Allow / Deny, Upload only or + Raid view), who is running, Revoke, +1h / +3h and Pause all visitors. It needs
-    bot 4.1.43 for the asking rows and the three new actions; on an older bot it is the old card plus Revoke.
+    asking (Allow / Deny, Upload only or + Raid view), who is running, Revoke, +1h / +3h and Hide raid view (all). It
+    needs bot 4.1.43 for the asking rows and the three new actions; on an older bot it is the old card plus Revoke.
+    Deny, Revoke and Hide/Show raid view take two presses inside 3 seconds (agent 4.1.18).
   - Tests: `test/mimic-tripwire.test.js`, `test/tripwire-grade.test.js`, `test/spell-hate-agent.test.js`, `test/hate-model.test.js`, `test/threatmeter-per-mob.test.js`, `test/mimic-bot-test-url.test.js`, `test/hate-sim-bot.test.js`.
   - **Waiting on:** the test-server run (`docs/RUNBOOK-mimic-tripwire.md`); its grade gates the 3.3.0 cut (DECISIONS §698).
 - **🧪 Threat meter: one hate list per mob, raid-wide, at the server's spell values (2026-12-13, agent 4.1.14 on `beta` + bot 4.1.40 on `main`; DECISIONS §697)**: the guild lead: *"threat is something that is target by target, so we need a way to track that for multiple targets."*
