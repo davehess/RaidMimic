@@ -135,6 +135,11 @@ describe('guest raid view switch', () => {
     ['GET', '/api/agent/my-history'], ['GET', '/api/agent/my-parses'], ['POST', '/api/agent/inventory'],
     ['GET', '/api/agent/guest-links'], ['POST', '/api/agent/historical_chat'], ['POST', '/api/agent/bosskill'],
     ['POST', '/api/agent/lockout'], ['POST', '/api/agent/pvp'], ['GET', '/api/me'],
+    // held by the Lashing trial (2026-12-13) until each handler has a guest branch
+    ['POST', '/api/agent/raid-roster'], ['POST', '/api/agent/mob-ticks'], ['GET', '/api/agent/extended-target'],
+    ['GET', '/api/agent/raid-buff-queue'], ['GET', '/api/agent/target-buffs'], ['GET', '/api/agent/character-live-state'],
+    ['POST', '/api/agent/live-state'], ['POST', '/api/agent/trigger-relay'], ['POST', '/api/agent/buff_casts'],
+    ['POST', '/api/agent/threat-snapshot'], ['POST', '/api/agent/hate-lists'], ['POST', '/api/agent/casting'],
   ];
 
   it('lists a real set of routes (a vacuous list would pass every check below)', () => {

@@ -92,13 +92,14 @@ const GUEST_ALLOWED_ROUTES = [
 // every guild character is, a PvP leak), live-state / casting / hate-lists writes (they trust the payload's name, so a
 // visitor could write under a member), trigger-relay (re-broadcasts the sender's actions to the whole raid), buff_casts
 // (durable rows + the coverage election), threat-snapshot (the 1.4 GB table), and the tuning stream (tag-channel spec).
+// Also closed after the Lashing trial (2026-12-13), until each handler gets a guest branch: raid-roster POST (a guest
+// could post HP and position under any member's name, and readers keep the freshest row per name), mob-ticks POST
+// (writes through to mob_ticks and can delete a member's row), extended-target and raid-buff-queue (their ?character=
+// reads any member's zone, so they work as a zone and proximity oracle), and target-buffs (?name= is an unescaped ilike).
 const GUEST_RAID_VIEW_ROUTES = [
   ['GET',  '/api/agent/guild-triggers'],   // the raid's callouts and timers (index.js strips officer notes + authors)
-  ['GET',  '/api/agent/recent-fires'],     // other raiders' callouts, scoped like a member's (needs the roster below)
-  ['GET',  '/api/agent/raid-buff-queue'],
-  ['GET',  '/api/agent/target-buffs'],
-  ['GET',  '/api/agent/target-casts'],
-  ['GET',  '/api/agent/extended-target'],
+  ['GET',  '/api/agent/recent-fires'],     // other raiders' callouts, scoped like a member's
+  ['GET',  '/api/agent/target-casts'],     // an exact lookup of who is casting on a mob
   ['GET',  '/api/agent/hate-merged'],
   ['GET',  '/api/agent/mob-ticks'],
   ['GET',  '/api/agent/raid-route'],
@@ -110,8 +111,6 @@ const GUEST_RAID_VIEW_ROUTES = [
   ['GET',  '/api/agent/zone-spawns'],
   ['GET',  '/api/agent/mob-pack'],
   ['GET',  '/api/agent/charm-pets'],
-  ['POST', '/api/agent/raid-roster'],      // rows keyed by the guest's own id, never a member's; places them in the raid
-  ['POST', '/api/agent/mob-ticks'],        // memory only
 ];
 // The poll streams a guest gets while the raid view is on (index.js _handleAgentPoll). Everything else stays withheld:
 // tuning carries the tag-channel spec, and prefs / backfill / ui_edits / rescan / pop are keyed by a member's characters.

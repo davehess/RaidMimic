@@ -1342,10 +1342,12 @@ next touch one rather than assuming a missing row means a missing doc.
 
 - **✅ Visitors' raid view behind a switch (bot 4.1.42, main, 2026-12-13, §700).** The guild lead: "this creates an attack surface unfortunately but it's
   one that we will have to put up with at least in the short term. we're going to have visitors tonight and we need them to be in on the action".
-  `flag_guest_raid_view = 1` (/admin/overlays) opens the raid-view routes and the triggers + recent_fires poll streams to guest sessions; officer
-  notes and trigger authors are stripped; `0` drops every visitor to upload-only within ~2 min. No Mimic update: the stable agent already calls these
-  routes. Open: the per-visitor Allow/Deny + running dot + view picker in Mimic (§699, Desk card "visitor-control"); live-state and trigger-relay writes
-  need a name-ownership branch before a visitor's own client can feed them. Tests `test/guest-link.test.js`.
+  `flag_guest_raid_view = 1` (/admin/overlays) opens the guild triggers, other raiders' callouts, target casts, merged hate, mob ticks, the route,
+  objectives, kite loops and catalogs, plus the triggers + recent_fires poll streams, to guest sessions; officer notes and trigger authors are
+  stripped; `0` drops every visitor to upload-only within ~2 min. No Mimic update: the stable agent already calls these routes. The Lashing trial held
+  five more (raid-roster and mob-ticks writes, extended-target, raid-buff-queue, target-buffs) until each gets a guest branch: name ownership on the
+  writes, no `?character=` zone lookup, an escaped name match. Open: those branches, and the per-visitor Allow/Deny + running dot + view picker in
+  Mimic (§699, Desk card "visitor-control"). Tests `test/guest-link.test.js`.
 
 - **🧪 Guest Mimic links: an officer-approved, time-limited key that uploads parses only (bot 4.0.35 + web 2.1.70, `draft/guest-link`; 2026-10-30; first
   draft, not pushed; migration `20261030150000_mimic_guest_sessions.sql` NOT yet applied, and it must be applied before the bot deploys).** The guild lead:
