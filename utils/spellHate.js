@@ -32,6 +32,7 @@ const LEVEL_X2 = new Set([SE.Harmony, SE.CastingLevel, SE.MeleeMitigation, SE.Cr
   SE.HitChance, SE.IncreaseArchery, SE.DamageModifier, SE.MinDamageModifier, SE.IncreaseBlockChance, SE.Accuracy,
   SE.DamageShield, SE.SpellDamageShield, SE.ReverseDS]);
 const SPELL_MANABURN = 2751;
+const SPELL_HARM_TOUCH = 88, SPELL_HARM_TOUCH2 = 2821, SPELL_IMP_HARM_TOUCH = 2774;   // common/spdat.h
 
 // spells.cpp CalcBuffDuration_formula
 function buffDuration(level, formula, duration) {
@@ -101,7 +102,18 @@ function effectValue(formula, base, max, level, spell, rand = 'mid') {
       break;
     }
     case 150: r = level > 50 ? 10 : level > 45 ? 5 + level - 45 : level > 40 ? 5 : level > 34 ? 4 : 3; break;
-    default: r = ubase + level * formula; break;   // 1-99, and the Harm Touch bonus is not a hate question here
+    default: {
+      // 1-99: base + level x formula. Harm Touch is special-cased the same way the server does it: the Unholy Aura HT uses
+      // formula 10, and with Velious content on (Quarm is past it) every HT gains 20 per level over 40, at most 400. Hate
+      // reads this same value, so a level 65 Harm Touch carries the bonus (the Stoning trial on 3.3.0, 2026-12-13).
+      const id = Number(spell && spell.id);
+      const f = id === SPELL_HARM_TOUCH2 ? 10 : formula;
+      r = ubase + level * f;
+      if ((id === SPELL_HARM_TOUCH || id === SPELL_HARM_TOUCH2 || id === SPELL_IMP_HARM_TOUCH) && level > 40) {
+        r += Math.min(20 * (level - 40), 400);
+      }
+      break;
+    }
   }
   if (max !== 0) {
     if (sign === 1) { if (r > max) r = max; }
