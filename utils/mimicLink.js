@@ -118,6 +118,11 @@ const GUEST_RAID_VIEW_STREAMS = ['triggers', 'recent_fires'];
 let _guestRaidView = false;
 function setGuestRaidView(on) { _guestRaidView = !!on; }
 function guestRaidViewOn() { return _guestRaidView; }
+// Per visitor (DECISIONS §701): the raid view needs the global switch AND the pass not saying no. raid_view is true or
+// false for a pass an officer decided on, null/absent for an officer-pasted code, which follows the global switch.
+function guestRaidViewFor(identity) {
+  return _guestRaidView === true && !!identity && identity.raid_view !== false;
+}
 function guestRouteAllowed(method, url, raidView = _guestRaidView) {
   const path = String(url || '').split(/[?#]/)[0];
   const hit = ([m, p]) => m === method && p === path;
@@ -431,6 +436,8 @@ async function handlePoll(req, res) {
       scope:       'guest',
       expires_at:  row.guest_expires_at,
       guest_label: String(row.guest_label).slice(0, GUEST_LABEL_MAX),
+      raid_view:   typeof row.guest_raid_view === 'boolean' ? row.guest_raid_view : null,
+      visitor_discord_id: row.visitor_discord_id ? String(row.visitor_discord_id) : null,
     } : {}),
     session_token: sessionToken,   // phase 1 keeps the plaintext column written; phase 2 stops and nulls it
     token_hash:    hashToken(sessionToken),
@@ -706,6 +713,8 @@ async function _lookupSessionToken(token, ip) {
       user_id: null, discord_id: row.discord_id, display_name: row.guest_label || 'Guest',
       role_names: [], is_officer: false,
       scope: 'guest', guest_label: row.guest_label || null, expires_at: row.expires_at,
+      raid_view: typeof row.raid_view === 'boolean' ? row.raid_view : null,   // the officer's per-visitor choice (§701)
+      visitor_discord_id: row.visitor_discord_id || null,
       guild_id: row.guild_id || null,   // the session's guild (utils/guildScoped.js scopes a request to it)
     };
     // Cached for a minute, not five: the officer's Revoke on /admin/links is a web write the bot is not told about.
@@ -887,7 +896,7 @@ async function requireAgentAuth(req, res) {
 
   // Guest scope (2026-10-30): one allowlist, here, so no handler has to remember it. A refused route answers 403
   // without the handler running; the refusal is logged once per guest per route, never warned (it is expected).
-  if (identity.scope === 'guest' && !guestRouteAllowed(req.method, req.url)) {
+  if (identity.scope === 'guest' && !guestRouteAllowed(req.method, req.url, guestRaidViewFor(identity))) {
     const path = String(req.url || '').split(/[?#]/)[0];
     const key  = `${identity.guest_label || identity.discord_id}|${path}`;
     if (!_guestRefusedLogged.has(key)) {
@@ -1062,7 +1071,7 @@ module.exports = {
   sweepIdleSessions, hashToken, isIdleExpired,
   listSessionsForUser,
   guestRouteAllowed, GUEST_ALLOWED_ROUTES, GUEST_LABEL_MAX,   // the guest-link allowlist (test/guest-link.test.js)
-  GUEST_RAID_VIEW_ROUTES, GUEST_RAID_VIEW_STREAMS, setGuestRaidView, guestRaidViewOn,   // visitors' raid view (§700)
+  GUEST_RAID_VIEW_ROUTES, GUEST_RAID_VIEW_STREAMS, setGuestRaidView, guestRaidViewOn, guestRaidViewFor,   // visitors' raid view (§700, per visitor §701)
   // the hub-session allowlists: everything a hub session may call, the free part of it, and the paid test
   // (test/mimic-link-hub.test.js, test/hub-sync.test.js)
   hubRouteAllowed, hubFreeRouteAllowed, hubPlanPaid, FREE_ROUTES, PAID_HUB_ROUTES, PLAYER_HUB,

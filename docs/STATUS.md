@@ -1340,6 +1340,15 @@ next touch one rather than assuming a missing row means a missing doc.
   polls and `POST /api/guest-extend` forwards; `command.html` draws the "Guests" card. Open: not run end to end against a live guest (decision §476 item 6).
   Tests `test/guest-extend.test.js`, `test/guest-extend-web.test.js`, `test/command-guests.test.js`.
 
+- **🧪 Visitor passes: a visitor asks, an officer allows or denies (bot 4.1.43 + web 2.2.64 on main, agent 4.1.17 + the Command Center card in
+  Mimic 3.3.0; 2026-12-13, §699/§701). Shipped with no live test.** The guild lead: "the goal for tonight is to have the visitor login work using A1
+  as the specific format and the current state of things as a fallback". A Visitor/Inactive role holder signs in with Discord from Mimic; the
+  sign-in callback records an ask (`visitor_passes`) and signs them out. Officers see who is asking in the Command Center "Visitors" card or on
+  https://wolfpack.quest/admin/links, pick Upload only or + Raid view, and Allow or Deny; a pass lasts until 1 AM Eastern, shows a running dot, and
+  can be revoked; Pause all visitors flips `flag_guest_raid_view`. Fallback, unchanged: the visitor posts the 6-character code and an officer pastes
+  it under Guest links. Visitor walkthrough: https://wolfpack.quest/visit. **Open:** no Discord ping when someone asks; the view cannot be changed
+  after Allow without Revoke; the five held raid-view routes (§700). Tests `test/visitor-pass.test.js`, `test/visitor-pass-web.test.js`.
+
 - **✅ Visitors' raid view behind a switch (bot 4.1.42, main, 2026-12-13, §700).** The guild lead: "this creates an attack surface unfortunately but it's
   one that we will have to put up with at least in the short term. we're going to have visitors tonight and we need them to be in on the action".
   `flag_guest_raid_view = 1` (/admin/overlays) opens the guild triggers, other raiders' callouts, target casts, merged hate, mob ticks, the route,
