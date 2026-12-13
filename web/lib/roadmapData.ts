@@ -37,6 +37,30 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'mimic-3-3-0-2026-12-13',
+    title: 'Mimic 3.3.0',
+    version: 'Mimic 3.3.0 · Agent 4.1.19',
+    date: '2026-12-13',
+    headline: 'A threat list for each mob, shared by the whole raid, and visitors who can raid with us on a pass an officer allows.',
+    features: [
+      { name: 'Threat meter, per mob (new, still being tested)', blurb: 'Each mob has its own hate list, with your target first. Tap another mob to see its list, All for every mob, or Fight for the old fight-wide meter. The lists are shared by everyone running Mimic. The numbers are Mimic\'s estimate, not the server\'s: use them to see who is close, not as exact figures.' },
+      { name: 'Bosses that drop hate', blurb: 'On a boss whose script drops its target\'s hate (Warlord Gintolaken), the meter follows the drop when the boss turns to someone else, so the next name on the list is the one to watch.' },
+      { name: 'Visitors (officers)', blurb: 'The Command Center\'s Visitors card shows who is asking to join tonight. Allow or Deny each one, choose Upload only or + Raid view, see who is running, Revoke a pass, or Hide raid view from every visitor at once. Deny, Revoke and Hide take two presses.' },
+      { name: 'CH chain', blurb: 'The overlay picks up a chain in whatever chat channel it runs in and keeps number and letter chains apart. The metronome needs no setup. Watch follows the chain when you are not in it, and Test metronome runs a 15-second practice chain on your screen only.' },
+      { name: 'Extended Target', blurb: 'A mob\'s health keeps up with the fight, a mob you just tabbed to shows at once, and the mobs you tabbed away from stay on the list and count down. A thin bar on each row counts the 12-second cycle in two server ticks.' },
+      { name: 'Spread out', blurb: 'For a targeted AE such as Storm Comet, the Map draws a ring around every raider that turns red when someone stands inside it, and the Command Center lists who is too close to whom.' },
+      { name: 'Target Info', blurb: 'Shows "reaches you in ~N s" next to Distance, so you can tell whether you have time to camp. Straight line only: walls make it longer.' },
+      { name: 'Chat overlay', blurb: 'An item linked in chat is a purple link. Click the name to copy it for pasting in game, or the small arrow to open it on PQDI.' },
+      { name: 'My parses', blurb: 'Each fight links to its page on wolfpack.quest, and "Report a problem with this parse" sends that fight\'s own part of the log with the report.' },
+      { name: 'Why Windows warns', blurb: 'Settings explains why Windows may flag Zeal or add-on files, and how to check your copy is the published one.' },
+    ],
+    fixes: [
+      'A taunt on a mob Mimic was not yet tracking could stop Mimic reading your log until a restart (beta builds only).',
+      'Privacy: chat channels with a dash in their name, and your own messages to any chat channel, are kept off a feedback log attachment like every other chat channel.',
+      'The CH metronome is never blank: it says what it is waiting for.',
+    ],
+  },
+  {
     key: 'mimic-3-2-4-2026-12-10',
     title: 'Mimic 3.2.4',
     version: 'Mimic 3.2.4 · Agent 4.1.0',
