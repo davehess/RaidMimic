@@ -29,6 +29,9 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.47': [
+    'Officers: 15 minutes before visitor passes run out, the officer channel lists every visitor and guest with their time left and how many times they have visited, with buttons to extend one of them, or everyone, to an hour from now.',
+  ],
   '4.1.46': [
     'Officers: the "a visitor is asking" line now has Allow, Allow + raid view and Deny buttons. Only officers can press them, and the line then says what was done and by whom.',
   ],
