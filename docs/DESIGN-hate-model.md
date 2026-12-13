@@ -44,7 +44,7 @@ every overlay stay as they are until the model has been scored against ground tr
 | Gap | Slice 1 |
 |---|---|
 | Weapon base damage of other players | estimate per player from their largest observed melee hit (`max hit × k`, `k` tunable, default 0.5); marked `est` |
-| Off-hand swings | not told apart; every swing counts as main hand |
+| Off-hand swings | the observer's own: from Zeal's optional melee pipe message (type 11, `PipeMelee`), which tags each swing's hand, so an off-hand swing counts half; everyone else's, and the observer's when the message is absent, are not told apart and count as main hand (agent 4.1.13) |
 | Mob max HP | the agent's mob-info cache when it has the mob, else the old flat 120; marked `est` |
 | Which mob noticed a heal | expected value: half the heal hate on every list holding the healed player |
 | Feign Death success and standing up | not visible in general; entries stay as they are (marked TODO until fixtures show what the client logs) |
