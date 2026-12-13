@@ -121,7 +121,8 @@ describe('the bot: sign-in reply and poll stream (source, comments stripped)', (
   it('a guest never gets the stream, a hub session still does', () => {
     const poll = bot.slice(bot.indexOf('async function _handleAgentPoll'), bot.indexOf('async function _handleAgentRescanDone'));
     expect(poll).toMatch(/const themeWanted = want\.has\('theme'\) && identity\.scope !== 'guest';/);
-    const order = ['themeWanted =', "scope === 'guest') want.clear()", 'identity.hub_guild) want.clear()', "if (themeWanted) want.add('theme')"].map((s) => poll.indexOf(s));
+    // A guest's branch keeps only the visitors' raid-view streams (never 'theme'; DECISIONS §700).
+    const order = ['themeWanted =', "if (identity.scope === 'guest') {", 'identity.hub_guild) want.clear()', "if (themeWanted) want.add('theme')"].map((s) => poll.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
