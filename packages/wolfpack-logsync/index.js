@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.14": ["Threat meter: each mob now has its own hate list. It shows your target's list first, with a tap to see any other mob, or every mob at once.", "The lists are shared across everyone running Mimic, so the meter shows the whole raid, not only what your log saw.", "Your spells now count the hate the server gives them, resisted casts included. The old fight-wide meter is still one tap away."],
   "4.1.13": ["Set up for me now also turns on Zeal's melee messages (needs a Zeal that has them; older Zeal ignores the setting).", "Behind the scenes: when those messages arrive, Mimic counts your own swings from them, off-hand and misses included, instead of from the log."],
   "4.1.12": ["Behind the scenes: Mimic now keeps a separate hate list for each mob using the server's own rules (taunts, heals, Evade, deaths, zoning).", "Nothing you see changes yet: it is being tested before it replaces the threat meter."],
   "4.1.11": ["My replay 3D: raiders now wear their armour's dye colours, read from Zeal for everyone in your raid or group. Turn on /pipeverbose in game for it to work. It stays on your PC."],
@@ -11613,6 +11614,20 @@ class HateModel {
     this._add(e, amt, ms);
     return amt;
   }
+  // A cast with the server's spell hate (the catalog's `hx`, _hateSpellAmount): the whole amount lands at the cast, nuke
+  // damage included, and a resisted or partly resisted cast adds the same (measured 2026-12-11). A negative amount (Jolt)
+  // takes hate off. Returns the amount added (handed back on a fizzle).
+  onSpellCast(player, mob, hx, ms, ctx) {
+    ms = HateModel._t(ms); ctx = ctx || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player || !hx) return 0;
+    const e = this._ensure(list, player, ms, ctx.petOwner);
+    const r = _hateSpellAmount(hx, { mobMaxHp: this.mobMaxHp(mob), mobLevel: this.mobLevel(mob), bard: !!ctx.bard, pet: !!ctx.petOwner });
+    if (r.est) e.est.add('spell');
+    this._add(e, r.hate, ms);
+    if (Number(hx.d) > 0) this._lastKey = list.key;
+    return r.hate;
+  }
   // Hand back a cast that fizzled or was interrupted inside its cast time.
   retract(player, mob, amount, ms) {
     ms = HateModel._t(ms);
@@ -11725,8 +11740,11 @@ class HateModel {
     for (const list of this.lists.values()) {
       const all = [...list.entries.values()];
       const byHate = all.slice().sort((a, b) => b.hate - a.hate || a.addOrder - b.addOrder);
+      let last = 0;
+      for (const e of all) if (e.lastHateMs > last) last = e.lastHateMs;
       out.push({
         mob: list.mob,
+        last_ms: last,
         own_melee_source: src,
         top: byHate.length ? byHate[0].name : null,
         entries: byHate.map(e => ({ name: e.name, hate: Math.round(e.hate * 10) / 10, damage: e.damage, pet_owner: e.pet_owner, est: [...e.est] })),
@@ -11749,6 +11767,30 @@ function _hateMobMaxHp(mob) {
 }
 function _hateMobLevel(mob) {
   try { const m = _npcMobInfoFor(mob); return m && Number(m.level) > 0 ? Number(m.level) : null; } catch { return null; }
+}
+// The hate one cast adds to one mob, from the spell catalog's `hx` (the bot computes it from the server's rule for a
+// level-cap caster: utils/spellHate.js spellHateDescriptor). A copy of utils/spellHate.js spellHateAmount; the agent ships
+// as one file, and test/spell-hate-agent.test.js holds the two to the same answers. ctx: { mobMaxHp, mobLevel, bard, pet,
+// proc }. Returns { hate, est }: est when the mob's max HP was unknown (the 1200 cap is assumed) or the damage is random.
+function _hateSpellAmount(hx, ctx = {}) {
+  if (!hx || typeof hx !== 'object') return { hate: 0, est: false };
+  let est = !!hx.r;
+  let std = 0;
+  if (hx.s) {
+    const hp = Number(ctx.mobMaxHp);
+    if (hp > 0) std = Math.min(1200, Math.trunc(Math.max(hp, 375) / 15));
+    else { std = 1200; est = true; }
+  }
+  let non = (Number(hx.n) || 0) + std;
+  const dmg = Number(hx.d) || 0;
+  if (ctx.pet && non > 100) non = 100;
+  if (ctx.proc && non > 400) non = 400;
+  if (ctx.bard) {
+    if (dmg > 0) non = 0;
+    else if (non > 40 && !(Number(ctx.mobLevel) > 0 && Number(ctx.mobLevel) < 20)) non = 40;
+  }
+  non += Number(hx.i) || 0;
+  return { hate: non + dmg, est };
 }
 
 class EncounterBuilder {
@@ -11781,6 +11823,7 @@ class EncounterBuilder {
     // The per-mob hate model (HateModel above): this observer's view, kept across fights like petLeaders.
     this.hate = new HateModel();
     this._hateCastPending = null;     // { spell, mob, amount, atMs, windowMs } — own detrimental cast counted, to hand back on a fizzle
+    this._hateNukeCover   = null;     // { mob, atMs, untilMs } — own nuke counted at its cast; its one damage line adds nothing
     this.reset();
   }
   reset() {
@@ -12228,6 +12271,10 @@ class EncounterBuilder {
     const isSpell = !HATE_SPECIAL_ABILITIES.has(a) && (event.nonMelee || a === 'harm touch' || !(MELEE_ABILITIES.has(a) || a === 'hit'));
     if (attacker === this.character && !isSpell) this.hate.noteOwnLogSwing(attacker);
     const ownPipe = attacker === this.character && this.hate.pipeActive(attacker);
+    // The observer's own nuke was counted at its cast with the server's spell hate; its damage line adds nothing.
+    const cover = this._hateNukeCover;
+    if (cover && attacker === this.character && event.nonMelee && cover.mob === String(def).toLowerCase()
+        && ms >= cover.atMs - 1000 && ms <= cover.untilMs) { this._hateNukeCover = null; return; }
     if (HATE_SPECIAL_ABILITIES.has(a)) {
       if (!ownPipe) this.hate.onSpecial(attacker, def, event.amount, ms, { petOwner });
     } else if (isSpell) {
@@ -13896,7 +13943,19 @@ class EncounterBuilder {
         }
         // Hate model: an own non-damage detrimental (a crowd-control, slow or snare spell, or one that adds hate)
         // adds its hate at the cast, on the observer's own target. _threatLine hands it back on a fizzle.
-        if (ch === undefined && this.character && !this.silent) {
+        // With the catalog's server spell hate (`hx`, bot 4.1.40+) every own detrimental cast on a mob counts at the
+        // server's value, nukes included: the nuke's own damage line is then skipped once (_hateNukeCover), since the
+        // server adds no hate for the damage dealt. A DoT's ticks still add their damage (the server's tick rule).
+        const hce = this.character && !this.silent ? _spellByNameLower.get(sl) : null;
+        const hxMob = hce && hce.hx ? this._hateSelfTarget() : null;
+        if (hxMob && this._hateMobish(hxMob)) {
+          const hMs = Date.parse(event.ts) || Date.now();
+          const bard = _ownClassOf(this.character) === 'Bard';
+          const hAmt = this.hate.onSpellCast(this.character, hxMob, hce.hx, hMs, { bard });
+          const win = _spellCastSecs(spell) * 1000 + 1500;
+          this._hateCastPending = { spell, mob: hxMob, amount: Math.max(0, hAmt), atMs: hMs, windowMs: win };
+          this._hateNukeCover = Number(hce.hx.d) > 0 ? { mob: hxMob.toLowerCase(), atMs: hMs, untilMs: hMs + win + 3000 } : null;
+        } else if (ch === undefined && this.character && !this.silent) {
           const ce = _spellByNameLower.get(sl);
           if (ce && ce.good === 0 && ((Array.isArray(ce.cc) && ce.cc.length) || Number(ce.hate) > 0)) {
             const hMob = this._hateSelfTarget();
@@ -21218,6 +21277,80 @@ function _hateSnapshotLive() {
   }
   return first || [];
 }
+// The builder whose lists this agent sends to the bot: the snapshot uploader's (the first watched character that is
+// not a guest). null when only a guest's log is open.
+function _hateUploaderBuilder() {
+  let who = null;
+  for (const w of stats.watchedLogs || []) {
+    if (w && w.character && !_isGuestChar(w.character)) { who = String(w.character).toLowerCase(); break; }
+  }
+  if (!who) return null;
+  let found = null;   // the newest builder for that character
+  for (const b of _liveBuilders) if (b && b.hate && String(b.character || '').toLowerCase() === who) found = b;
+  return found;
+}
+// A model snapshot trimmed to what the bot keeps (utils/hateMerge.js): the 12 most recently active mobs, 40 entries each.
+function _hateUploadLists(snap) {
+  return (Array.isArray(snap) ? snap : []).slice().sort((a, b) => (b.last_ms || 0) - (a.last_ms || 0)).slice(0, 12)
+    .map(l => ({ mob: l.mob, entries: (l.entries || []).slice(0, 40)
+      .map(e => ({ name: e.name, hate: e.hate, est: e.est || [], pet_owner: e.pet_owner || null })) }));
+}
+const HATE_MERGED_FRESH_MS = 10_000;
+// The threat meter's per-mob view (`hateView` on /api/state). Each mob's list is the bot's raid-wide merge when one is
+// fresh, with this agent's own lists laid over it: the watched character's own row (and their pet's) always comes
+// from here, since it is live and the merge is a few seconds old; anyone else takes the higher of the two. Mobs: the
+// character's current target first, then the most recently active. { at, source, me, target, mobs } or null.
+function _hateViewLive(activeCharacter) {
+  const now = Date.now();
+  const meL = activeCharacter ? String(activeCharacter).toLowerCase() : '';
+  let b = null, anyB = null;   // the newest builder for the character (a reopened log makes a new one)
+  for (const x of _liveBuilders) {
+    if (!x || !x.hate) continue;
+    if (meL && String(x.character || '').toLowerCase() === meL) b = x;
+    if (!anyB) anyB = x;
+  }
+  if (!b) b = anyB;
+  const me = activeCharacter || (b && b.character) || null;
+  const meKey = me ? String(me).toLowerCase() : '';
+  const local = b ? b.hate.snapshot(now) : [];
+  const hm = stats.hateMerged;
+  const merged = hm && !hm.shed && now - hm.at < HATE_MERGED_FRESH_MS ? hm.mobs : null;
+  const byKey = new Map();
+  (merged || []).forEach((m, i) => {
+    const key = _normMobName(m.key || m.mob);
+    if (!key) return;
+    const entries = new Map();
+    for (const e of m.entries || []) entries.set(String(e.name).toLowerCase(), { name: e.name, hate: Number(e.hate) || 0,
+      src: e.src === 'self' ? 'self' : 'seen', est: !!e.est, pet_owner: e.pet_owner || null });
+    byKey.set(key, { mob: m.mob, key, entries, rank: i, last: hm.at });
+  });
+  for (const l of local) {
+    const key = _normMobName(l.mob);
+    if (!key) continue;
+    let m = byKey.get(key);
+    if (!m) { m = { mob: l.mob, key, entries: new Map(), rank: 1000, last: 0 }; byKey.set(key, m); }
+    if ((l.last_ms || 0) > m.last) m.last = l.last_ms || 0;
+    for (const e of l.entries || []) {
+      const k = String(e.name).toLowerCase();
+      const mine = k === meKey || String(e.pet_owner || '').toLowerCase() === meKey;
+      const was = m.entries.get(k);
+      if (mine || !was || e.hate > was.hate) {
+        m.entries.set(k, { name: e.name, hate: e.hate, src: mine ? 'self' : 'local', est: !mine && Array.isArray(e.est) && e.est.length > 0,
+          pet_owner: e.pet_owner || null });
+      }
+    }
+  }
+  let target = null;
+  try { target = me ? _zealTargetForChar(meKey) : null; } catch { target = null; }
+  const tKey = target ? _normMobName(target) : '';
+  const mobs = [...byKey.values()].sort((a, b2) => (b2.key === tKey) - (a.key === tKey) || b2.last - a.last || a.rank - b2.rank)
+    .slice(0, 12).map(m => {
+      const entries = [...m.entries.values()].sort((a, b2) => b2.hate - a.hate || a.name.localeCompare(b2.name))
+        .map(e => ({ ...e, hate: Math.round(e.hate * 10) / 10 }));
+      return { mob: m.mob, key: m.key, top: entries.length ? entries[0].name : null, age_ms: m.last ? Math.max(0, now - m.last) : null, entries };
+    });
+  return { at: now, source: merged ? 'merged' : 'local', me, target: target ? String(target).replace(/^#/, '').replace(/_/g, ' ') : null, mobs };
+}
 function _serializeForDashboard() {
   const healersOut = {};
   for (const [name, s] of Object.entries(stats.sessionHealers || {})) {
@@ -21435,6 +21568,7 @@ function _serializeForDashboard() {
     // multiple logs (one player, several characters). Falls back to the last-write-wins global
     // when no per-character entry exists, preserving single-character UX.
     hate: _hateSnapshotLive(),
+    hateView: _hateViewLive(_activeCharacter),
     currentEncounterThreat: (() => {
       const map = stats.currentEncounterThreatByChar || {};
       const active = _activeCharacter;
@@ -49613,6 +49747,42 @@ function startChatRelay() {
     // degraded feature: startChatRelay() runs unguarded in watch mode, so the
     // agent died on startup for every beta build 3.5.5 → 3.5.14.)
   }, THREAT_SNAP_TICK_MS);
+
+  // ── Raid-wide per-mob hate lists (bot 4.1.40+) ──────────────────────────────
+  // During a fight, every HATE_SYNC_MS: send this uploader's own per-mob hate lists straight to the bot (not through
+  // the upload queue, whose 15 s drain would make them stale; memory only on the bot) and read back the merged lists,
+  // which _hateViewLive serves to the threat meter. Fight-gated like the snapshot above, so it costs nothing between
+  // pulls; an old bot (404) just leaves the meter on this agent's own lists. Shed with threat_snapshot.
+  const HATE_SYNC_MS = 3_000;
+  let _hateSyncAt = 0, _hateSyncBusy = false;
+  setInterval(() => {
+    if (!_uploadOpts || !_uploadOpts.botUrl || !_uploadOpts.token || _hateSyncBusy) return;
+    if (_controlStandDown().down) return;
+    const et = stats.currentEncounterThreat;
+    if (!et || !et.perPlayer || et.flushedAt || !Object.keys(et.perPlayer).length) return;
+    const now = Date.now();
+    if (now - _hateSyncAt < HATE_SYNC_MS) return;
+    _hateSyncAt = now;
+    const b = _hateUploaderBuilder();
+    if (!b) return;
+    const lists = _hateUploadLists(b.hate.snapshot(now));
+    _hateSyncBusy = true;
+    (async () => {
+      try {
+        const base = _uploadOpts.botUrl.replace(/\/encounter(\?.*)?$/, '');
+        const headers = { Authorization: `Bearer ${_uploadOpts.token}`, 'Content-Type': 'application/json' };
+        if (lists.length) {
+          const p = await fetch(`${base}/hate-lists`, { method: 'POST', headers, body: JSON.stringify({ uploader: b.character, hate: lists }) });
+          if (p.status === 404) return;   // an older bot: the meter stays on this agent's own lists
+        }
+        const r = await fetch(`${base}/hate-merged`, { headers: { Authorization: headers.Authorization } });
+        if (!r.ok) return;
+        const j = await r.json();
+        if (j && Array.isArray(j.mobs)) stats.hateMerged = { at: Date.now(), uploaders: j.uploaders || 0, mobs: j.mobs.slice(0, 24), shed: !!j.shed };
+      } catch { /* the meter falls back to local lists */ }
+      finally { _hateSyncBusy = false; }
+    })();
+  }, 1_000);
 }
 
 // ── Fight history: the guild's numbers, AFTER they have settled ─────────────
@@ -77625,7 +77795,7 @@ module.exports = {
   buffDurationFactorFor,
   _durationWithExtensions, _reinforcementPct, _setDurationFociCatalog, _castingKit, _ownDurTicks, _statsForTest: () => stats,
   SOURCELESS_SPELLS, BARD_SONGS,
-  EncounterBuilder, HateModel, _hateSnapshotLive, _pipeMeleeIngest,characterFromFilename, isBackupLogFile, _splitBackupSuffix,
+  EncounterBuilder, HateModel, _hateSnapshotLive, _hateSpellAmount, _hateViewLive, _hateUploadLists, _pipeMeleeIngest,characterFromFilename, isBackupLogFile, _splitBackupSuffix,
   trackChChainLine, chChainSnapshot, chChainOwnKind, _serializeCommandCenterState, removeChChainSlot, chChainLettersSnapshot, chParseLetters,
   _parseSntpReply,
   // Roll-call item labels — pure parser, tested against real captured chat.

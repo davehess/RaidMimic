@@ -122,6 +122,7 @@ const PRIVATE_KEYS = new Set([
   'uiInspectorWidth',                     // a dialog's width
   'wpTargetPgFilter', 'wpTargetPgView', 'wp.damageHistView', 'wp.histSource', // which history filter / view this person last looked at
   'wp.damagePartyView',                   // whether the DPS HUD shows the party's merged rows (a party exists only for a night)
+  'wp.threat.view',                       // which threat meter view this person last looked at (Target / All / Fight)
   'wpCouncilSpeak',                       // the Rathe Council card's spoken "hold dps" (off unless this person turns it on)
   'wp.models.light',                      // the Models window's light directions (a viewing preference on this PC)
 ]);
