@@ -16,6 +16,8 @@ import { isLockedOut, verifiedDiscord } from '@/lib/lockout';
 import { landingAfterSignIn } from '@/lib/landing';
 import { isRaidmimicOrigin } from '@/lib/raidmimicHost';
 import { openSignInCallback } from '@/lib/openSignIn';
+import { VISITOR_GUILD, isVisitorRoles, mimicCodeFromNext, visitorDecision, stampGuestCode, askForPass } from '../../../lib/visitorPass';   // relative on purpose, like termsAcceptance below
+import { cleanGuestLabel } from '../../../lib/guestLink';
 import { recordTermsAcceptance } from '../../../lib/termsAcceptance';   // relative on purpose: the tests that run this route mock every "@/" import by name
 
 // Sanitize the post-login redirect target. Must be a same-origin relative
@@ -120,11 +122,52 @@ export async function GET(req: NextRequest) {
   if (allowedNames.length > 0) {
     const hasAllowedRole = userRoleNames.some(n => allowedNames.includes(n));
     if (!hasAllowedRole) {
+      // Visitor pass: a visitor who came from Mimic's Sign in button asks an officer for a pass instead of being
+      // refused. They NEVER keep a website session and never get a wolfpack_members row: every path signs out first.
+      const visitorCode = isVisitorRoles(member.roles) ? mimicCodeFromNext(next) : null;
+      if (visitorCode) {
+        let visit: 'asked' | 'in' | 'denied' | 'retry' | null = null;
+        try {
+          const discordId = String(member.user.id);   // from Discord's own answer to the provider token, never user_metadata
+          const { data: pass } = await admin
+            .from('visitor_passes')
+            .select('status, expires_at, raid_view, decided_by_discord_id, display_name')
+            .eq('guild_id', VISITOR_GUILD)
+            .eq('discord_id', discordId)
+            .maybeSingle();
+          const decision = visitorDecision(pass, Date.now());
+          const name = memberDisplayName(member);
+          if (decision === 'denied') {
+            visit = 'denied';
+          } else if (decision === 'in' && pass?.decided_by_discord_id && pass.expires_at) {
+            const stamped = await stampGuestCode(admin, {
+              code: visitorCode, officerDiscordId: String(pass.decided_by_discord_id),
+              label: cleanGuestLabel(pass.display_name || name) || 'Visitor',
+              expiresAt: pass.expires_at, raidView: !!pass.raid_view, visitorDiscordId: discordId,
+            });
+            if (stamped) {
+              await admin.from('visitor_passes').update({ last_user_code: visitorCode })
+                .eq('guild_id', VISITOR_GUILD).eq('discord_id', discordId);
+              visit = 'in';
+            } else {
+              // The officer already said yes; this code was used or timed out. Keep the yes and ask for a fresh code.
+              visit = 'retry';
+            }
+          }
+          // Not decided yet: ask (refusal stays the default when the ask cannot be saved).
+          if (!visit && await askForPass(admin, { discordId, displayName: name, code: visitorCode })) visit = 'asked';
+        } catch { visit = null; }
+        if (visit) {
+          await supabase.auth.signOut();
+          return NextResponse.redirect(`${origin}/auth/mimic-link?visit=${visit}`);
+        }
+      }
       await supabase.auth.signOut();
       const have = userRoleNames.length ? userRoleNames.join(', ') : '(none)';
+      const startFromMimic = isVisitorRoles(member.roles) && !visitorCode ? ' Visiting? Start from the Sign in button in Raid Mimic.' : '';
       return NextResponse.redirect(
         `${origin}/auth/signin?error=${encodeURIComponent(
-          `You need one of these roles to sign in: ${allowedNames.join(', ')}. You have: ${have}.`,
+          `You need one of these roles to sign in: ${allowedNames.join(', ')}. You have: ${have}.${startFromMimic}`,
         )}`,
       );
     }

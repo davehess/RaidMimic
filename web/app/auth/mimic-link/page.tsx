@@ -151,17 +151,40 @@ const OK_LABELS: Record<string, string> = {
   '1':       '✓ Linked. Return to Mimic — it\'ll pick up the link within a couple of seconds.',
   'already': '✓ Already linked. Return to Mimic — it should already be signed in.',
 };
+// What a visitor is told after asking for a pass (web/lib/visitorPass.ts; set by auth/callback).
+const VISIT_LABELS: Record<string, string> = {
+  asked:  'Asked. An officer will let you in: keep Mimic open. If Mimic stops waiting, press Sign in again.',
+  in:     'You\'re in. Go back to Mimic: it signs in within a few seconds.',
+  denied: 'An officer declined this pass for tonight.',
+  retry:  'Your pass is approved. Go back to Mimic and press Sign in once more.',
+};
 
 export default async function MimicLinkPage({
   searchParams,
 }: {
-  searchParams: { code?: string; error?: string; ok?: string };
+  searchParams: { code?: string; error?: string; ok?: string; visit?: string };
 }) {
   const { data: { user } } = await supabaseServer().auth.getUser();
   const prefilled = cleanCode(searchParams.code);   // shown as context only, never put into the form
   if (isRaidmimicHost(headers().get('host'))) return <HubLinkPage user={user} searchParams={searchParams} />;
   if (!user) {
-    const next = '/auth/mimic-link' + (searchParams.code ? `?code=${encodeURIComponent(searchParams.code)}` : '');
+    // A visitor's pass answer (auth/callback signs them out, then lands here). Anything unknown falls through.
+    const visitMsg = searchParams.visit && Object.prototype.hasOwnProperty.call(VISIT_LABELS, searchParams.visit)
+      ? VISIT_LABELS[searchParams.visit] : null;
+    if (visitMsg) {
+      return (
+        <div className="max-w-lg mx-auto mt-10 space-y-6">
+          <section className="bg-panel border border-border rounded-lg p-6">
+            <h2 className="text-xl text-gold mb-2">Visitor pass</h2>
+            <p className="text-sm text-text">{visitMsg}</p>
+          </section>
+        </div>
+      );
+    }
+    // The cleaned code when there is one, so the visitor path in auth/callback sees exactly /auth/mimic-link?code=<CODE>.
+    const next = /^[A-Z0-9]{4,12}$/.test(prefilled)
+      ? `/auth/mimic-link?code=${prefilled}`
+      : '/auth/mimic-link' + (searchParams.code ? `?code=${encodeURIComponent(searchParams.code)}` : '');
     // A guest raider from another guild must not be sent into Discord sign-in: it walks them into joining the Wolf Pack
     // Discord and a link that needs a role they will never have (the guild lead, 2026-10-30). With a code in hand they
     // get a choice instead; the guest half shows the code to send to the officer, who approves it on /admin/links.
@@ -169,8 +192,8 @@ export default async function MimicLinkPage({
     return (
       <div className="max-w-lg mx-auto mt-10 space-y-6">
         <section className="bg-panel border border-border rounded-lg p-6">
-          <h2 className="text-xl text-gold mb-2">Wolf Pack member?</h2>
-          <p className="text-sm text-dim mb-4">Sign in with Discord to link this Mimic to your account.</p>
+          <h2 className="text-xl text-gold mb-2">Member or visitor tonight?</h2>
+          <p className="text-sm text-dim mb-4">Sign in with Discord. Members link this Mimic; visitors ask an officer for a pass.</p>
           <Link href={`/auth/signin?next=${encodeURIComponent(next)}`}
             className="inline-block bg-blue text-white rounded px-4 py-2 text-sm font-bold hover:bg-blue/90">
             Sign in with Discord

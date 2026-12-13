@@ -61,6 +61,9 @@ export default function StartPage() {
         Everything below takes about five minutes, once. After that miMIC runs in the
         background on raid nights and you never think about it again.
       </p>
+      <p className="mt-4">
+        <Link href="/visit" className="inline-block rounded-md border border-border bg-panel px-3 py-1.5 text-sm no-underline text-text transition-colors hover:border-[#d29922]">Visiting for a raid? Get set up in 10 minutes →</Link>
+      </p>
 
       <ol className="mt-10 list-none">
         <Step n={1} title="Download miMIC">

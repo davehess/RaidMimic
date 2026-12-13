@@ -146,7 +146,10 @@ describe('GET /api/agent/guest-links', () => {
     expect(body.guests).toEqual([{
       id: SID, label: 'Brackwyn of Another Guild', approved_by: 'Approver Ann', created_at: rows.created_at, expires_at: rows.expires_at,
       last_used_at: rows.last_used_at, revoked: false, fights: 2, last_fight_at: iso(NOW - 600_000),
+      raid_view: null, running: true, visitor_discord_id: null,   // visitor passes (§701): an officer-pasted code has none
     }]);
+    expect(body.asking).toEqual([]);
+    expect(body.raid_view_on).toBe(false);
   });
   it('reads guests of this guild only, from the last 24 hours, newest first and capped', async () => {
     await getList(tokens.officer);
