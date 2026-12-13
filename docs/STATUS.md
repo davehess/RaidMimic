@@ -410,7 +410,7 @@ next touch one rather than assuming a missing row means a missing doc.
   (standing 3 min) ages it out. On the Map and the radar; ⚙ → Show → Remembered mobs, default on. Tests: `test/map-remembered-mobs.test.js`
   (behaviour, mutation-checked). **Not yet seen in a real blind**; positions of OTHER raiders' targets are only as fresh as the bot's shared
   rows (they only count when they moved). Graduates with the next Mimic cut.
-- **🧪 Threat meter graded on the test server (2026-12-13, agent 4.1.15 + Mimic 3.3.0-beta.20 on `beta`; `docs/RUNBOOK-hate-sim.md`)**: the guild lead: *"can we simulate it with mimic on the test server so we can get it ready for tomorrow"*. The setup:
+- **🧪 Threat meter graded on the test server (2026-12-13, agent 4.1.15 + Mimic 3.3.0-beta.20 on `beta`; `docs/RUNBOOK-mimic-tripwire.md`)**: the guild lead: *"can we simulate it with mimic on the test server so we can get it ready for tomorrow"*. The setup:
   - **Override:** Mimic started with `MIMIC_BOT_URL` (a localhost address only, read at start, never saved; the tray says TEST BOT) talks to `scripts/hate-sim-bot.js` instead of the guild's bot.
   - **Merge:** one Mimic merges every character on the PC, each character's own count winning.
   - **Answer key:** a GM's `#hatelist` lines in their own log become the answer key. The meter shows `srv N +bonus` next to the model, and each block goes to `logsync.hate-truth.jsonl` for scoring.
