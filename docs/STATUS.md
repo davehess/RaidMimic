@@ -461,7 +461,11 @@ next touch one rather than assuming a missing row means a missing doc.
     `visitor-control`, 2026-12-13):** one line in the officer alert channel (`OFFICER_ALERT_CHANNEL_ID`, else the audit
     thread) with the visitor's name and where to allow them. Read every 30 s; the watermark is in `bot_kv`
     (`visitor_ask_ping`) so a redeploy cannot repeat one; a request over 30 minutes old is not announced; one line per
-    visitor per 10 minutes, five a tick; mentions off. Tests: `test/visitor-ping.test.js`. **Not seen live yet.**
+    visitor per 10 minutes, five a tick; mentions off. Tests: `test/visitor-ping.test.js`.
+    **Seen live 2026-12-13, 2:20 PM ET:** a test request posted its line within 30 s and the guild lead's Allow (raid
+    view on) set the pass until 1 AM Eastern. The line landed in the audit-trail thread (no alert channel is set), so
+    **bot 4.1.45** posts to `OFFICER_ALERT_CHANNEL_ID`, else the channel the audit thread sits in, falling back to the
+    thread if that channel refuses.
   - Tests: `test/mimic-tripwire.test.js`, `test/tripwire-grade.test.js`, `test/spell-hate-agent.test.js`, `test/hate-model.test.js`, `test/threatmeter-per-mob.test.js`, `test/mimic-bot-test-url.test.js`, `test/hate-sim-bot.test.js`.
   - **Waiting on:** the test-server run (`docs/RUNBOOK-mimic-tripwire.md`); its grade gates the 3.3.0 cut (DECISIONS §698).
 - **🧪 Threat meter: one hate list per mob, raid-wide, at the server's spell values (2026-12-13, agent 4.1.14 on `beta` + bot 4.1.40 on `main`; DECISIONS §697)**: the guild lead: *"threat is something that is target by target, so we need a way to track that for multiple targets."*
