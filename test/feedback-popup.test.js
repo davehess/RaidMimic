@@ -174,9 +174,9 @@ describe('the dashboard 💬 button prefers the Mimic window', () => {
 });
 
 describe('Mimic main process', () => {
-  const fn = sliceBlock(main, 'function openFeedback() {', "feedbackWindow.on('closed', () => { feedbackWindow = null; });\n  return true;\n}");
+  const fn = sliceBlock(main, 'function openFeedback(ctx) {', "feedbackWindow.on('closed', () => { feedbackWindow = null; });\n  return true;\n}");
   it('has an open-feedback IPC handler that returns the opener result', () => {
-    expect(main).toContain("ipcMain.handle('open-feedback', () => openFeedback());");
+    expect(main).toContain("ipcMain.handle('open-feedback', (_e, ctx) => openFeedback(ctx));");
   });
   it('loads the dashboard in feedback mode on the live agent port', () => {
     expect(fn).toContain('`http://127.0.0.1:${agentPort}/?feedback=1`');
@@ -211,6 +211,6 @@ describe('Mimic main process', () => {
 
 describe('preload bridge', () => {
   it('exposes openFeedback over the open-feedback channel', () => {
-    expect(preload).toContain("openFeedback:        ()         => ipcRenderer.invoke('open-feedback'),");
+    expect(preload).toContain("openFeedback:        (ctx)      => ipcRenderer.invoke('open-feedback', ctx),");
   });
 });

@@ -59,6 +59,14 @@ answer). The chat reply names the card and links the Desk; it does not hold the 
 recommendations and followups or related questions. don't hide the decision until the other questions are answered"*;
 DECISIONS §567): related questions go in the card's `extra` list, each with a recommended choice, and the Desk's
 `answered()` keeps the card under Unanswered until every follow-up has a pick ("Not now" and "Neither" close it).
+**Every desk card offers "Not now" and "Not sure"; a design choice is drawn, with the options on the drawing** (the guild
+lead, 2026-12-11: *"we need not now and not sure on the decision desk. things that would work well with a diagram should
+have it, with the options on the diagram"*; DECISIONS §691). "Not sure" sends the card to a "to talk about" group rather than
+closing it. When a card's options are different ways to build something, the card shows a small flow diagram with one row
+per option, and picking a row picks the option; the diagram carries shared notes and pen marks. Cards are grouped by
+topic, carry a fixed linkable number (`Q<n>`, `#q<n>`), and an answered card moves visibly to its new group rather than
+vanishing. ⚠ A desk's database hands back read-only objects: copy a snapshot (`JSON.parse(JSON.stringify(...))`) before
+changing it, or picks are dropped silently (a desk lost every pick that way on 2026-12-11 while its notes saved).
 
 ### Working rule — minimal diff
 Touch only the code the task requires. If a change appears to need edits to

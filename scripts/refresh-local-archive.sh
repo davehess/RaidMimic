@@ -125,3 +125,46 @@ CORE="$(psql_c "$DB" -tAc "select count(*) from encounters" | tr -d '[:space:]')
 FRESH="$(psql_c "$DB" -tAc "select count(*) from archive_meta.merge_log where ran_at >= to_timestamp($RUN_START)" | tr -d '[:space:]')"
 [ "${FRESH:-0}" -ge 1 ] || { echo "FAILED: no merge_log rows from this run — the archive is unchanged"; exit 1; }
 echo "OK: archive merged ($FRESH tables this run, encounters=$CORE)"
+
+# --- 6. tell production how far Tower holds the threat snapshots --------------
+# The bot's nightly sweep deletes encounter_threat_snapshots only up to bot_kv
+# `archive_watermark_threat_snapshots` ("every row at or before this is on
+# Tower"). It was set by hand on 2026-09-23 and 2026-10-31 and went stale both
+# times, so production kept 48 days under a 30-day rule (DECISIONS §494, §695).
+# This step moves it after every good merge:
+#   new = start of the day of Tower's newest snapshot, minus a margin (7 days);
+#   it only moves FORWARD, and only when production and Tower hold the same
+#   number of rows between the old and new dates. Nothing in production deletes
+#   inside that window (the sweep and the downsample both stop at the old
+#   date), and Tower only ever receives rows from production, so equal counts
+#   mean the same rows. Any doubt leaves the date where it is.
+# A failure here never fails the archive job: it prints WATERMARK NOT MOVED and
+# the bot keeps sweeping up to the old date, which only costs disk.
+THREAT_MARGIN_DAYS="${THREAT_MARGIN_DAYS:-7}"
+GUILD_ID="${SUPABASE_GUILD_ID:-wolfpack}"   # same name and default as the bot
+DB_URL_FILE="${DB_URL_FILE:-/boot/config/wolfpack-db-url}"
+wm_skip() { echo "WATERMARK NOT MOVED: $1"; exit 0; }
+case "$THREAT_MARGIN_DAYS" in ''|*[!0-9]*) wm_skip "THREAT_MARGIN_DAYS must be a whole number" ;; esac
+[ "$THREAT_MARGIN_DAYS" -ge 1 ] || wm_skip "THREAT_MARGIN_DAYS must be at least 1"
+[ -r "$DB_URL_FILE" ] || wm_skip "no production URL at $DB_URL_FILE"
+PROD_URL="$(tr -d '[:space:]' < "$DB_URL_FILE")"
+# The URL reaches psql through the container's environment, never its arguments (no host-side
+# expansion, nothing in the process list).
+prod_q() { docker run --rm --network host -e DB_URL="$PROD_URL" postgres:17 \
+  sh -c 'exec psql "$DB_URL" -qtA -v ON_ERROR_STOP=1 -c "$1"' sh "$1"; }
+NEW_WM="$(psql_c "$DB" -tAc "select to_char(date_trunc('day', max(snapshot_at) at time zone 'UTC') - interval '$THREAT_MARGIN_DAYS days', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') from encounter_threat_snapshots" | tr -d '[:space:]')"
+[ -n "$NEW_WM" ] || wm_skip "Tower holds no threat snapshots"
+OLD_WM="$(prod_q "select coalesce(to_char((value->>'through')::timestamptz at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), '') from bot_kv where guild_id = '$GUILD_ID' and key = 'archive_watermark_threat_snapshots'" | tr -d '[:space:]')" \
+  || wm_skip "could not read the current date from production"
+[ -n "$OLD_WM" ] || wm_skip "production has no watermark row; set the first one by hand after checking counts"
+[[ "$NEW_WM" > "$OLD_WM" ]] || { echo "watermark: already at $OLD_WM (Tower's newest less ${THREAT_MARGIN_DAYS}d is $NEW_WM)"; exit 0; }
+RANGE="snapshot_at > '$OLD_WM'::timestamptz and snapshot_at <= '$NEW_WM'::timestamptz"
+TOWER_N="$(psql_c "$DB" -tAc "select count(*) from encounter_threat_snapshots where $RANGE" | tr -d '[:space:]')"
+PROD_N="$(prod_q "select count(*) from encounter_threat_snapshots where $RANGE" | tr -d '[:space:]')" \
+  || wm_skip "could not count production's rows"
+case "$TOWER_N$PROD_N" in ''|*[!0-9]*) wm_skip "counts unreadable (tower='$TOWER_N' production='$PROD_N')" ;; esac
+[ "$TOWER_N" = "$PROD_N" ] || wm_skip "counts differ between $OLD_WM and $NEW_WM (tower=$TOWER_N production=$PROD_N)"
+MOVED="$(prod_q "update bot_kv set value = jsonb_build_object('through', '$NEW_WM', 'verified_at', to_char(now() at time zone 'UTC', 'YYYY-MM-DD'), 'source', 'refresh-local-archive.sh: $TOWER_N rows after $OLD_WM equal on Tower and production; margin ${THREAT_MARGIN_DAYS}d'), updated_at = now() where guild_id = '$GUILD_ID' and key = 'archive_watermark_threat_snapshots' and (value->>'through')::timestamptz < '$NEW_WM'::timestamptz returning 1" | tr -d '[:space:]')" \
+  || wm_skip "the update failed"
+[ "$MOVED" = "1" ] || wm_skip "the update changed nothing (moved by someone else?)"
+echo "watermark: $OLD_WM -> $NEW_WM ($TOWER_N rows checked on both sides)"

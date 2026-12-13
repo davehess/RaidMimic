@@ -6,7 +6,8 @@
 // "this zone has no map" from "we could not find out", and cache only the first.
 import { parseBrewallMaps, type BrewallLayer } from './brewall';
 import { parseEqemuMap, sliceZoneMap, type ZoneSlice } from './slice';
-import { brewallFileNames, brewallFileUrl, eqemuMapUrl, ZEAL_MAPS_LISTING } from './source';
+import { brewallFileNames, brewallFileUrl, eqemuMapUrl, eqemuWaterUrl, ZEAL_MAPS_LISTING } from './source';
+import { MAX_WTR_BYTES as MAX_WATER_BYTES } from '../waterMap';
 
 const FETCH_TIMEOUT_MS = 8000;
 // The biggest Quarm-era EQEmu mesh is a few MB and the biggest Zeal text file well under 1 MB; anything
@@ -37,6 +38,16 @@ export async function fetchEqemuMesh(zone: string): Promise<{ V: Float32Array; I
   const raw = Buffer.from(await res.arrayBuffer());
   if (raw.length > MAX_MESH_BYTES) throw new Error('EQEmu map too large');
   return parseEqemuMap(raw);
+}
+
+// The raw water map for the 3D replay (lib/waterMap.ts decodes it in the page). null: EQEmu has none for the zone.
+export async function fetchEqemuWater(zone: string): Promise<Buffer | null> {
+  const res = await fetch(eqemuWaterUrl(zone), { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), next: { revalidate: 86400 } });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`EQEmu maps answered ${res.status}`);
+  const raw = Buffer.from(await res.arrayBuffer());
+  if (raw.length > MAX_WATER_BYTES) throw new Error('EQEmu water map too large');
+  return raw;
 }
 
 // The directory listing is the only way to learn the real case of a label file's name (see

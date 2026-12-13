@@ -181,7 +181,7 @@ describe('the agent and the Models window agree on where a model is', () => {
   it('modelPaths() names the folders a library uses, and the replay pick round-trips', () => {
     const data = path.join(dir, 'userData');
     const m = lib.createModelLibrary({ dataDir: data, eqDirCandidates: () => [] });
-    expect(lib.modelPaths(data)).toEqual({ exportsDir: m.exportsDir, prefsFile: m.prefsFile });
+    expect(lib.modelPaths(data)).toEqual({ exportsDir: m.exportsDir, prefsFile: m.prefsFile, zonesDir: m.zonesRoot });
     expect(m.getPrefs()).toEqual({ replay: 'old' });
     expect(m.setPrefs({ replay: 'new' })).toEqual({ replay: 'new' });
     expect(m.getPrefs()).toEqual({ replay: 'new' });

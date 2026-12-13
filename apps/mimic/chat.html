@@ -103,6 +103,11 @@
   /* a /random as one line: the item the roll was for is a link to its PQDI page; ▲ marks a roll that beat every earlier one of its range */
   .ln .tx a.itm{color:#7ee7c7;text-decoration:underline dotted;cursor:pointer}
   .ln .tx a.itm:hover{text-decoration:underline}
+  /* an item link in chat: the in-game purple. The name copies the paste; the small arrow after it opens PQDI. */
+  .ln .tx a.itm.lnk{color:var(--c-spell-mine);text-decoration:none;cursor:copy}
+  .ln .tx a.itm.lnk:hover{text-decoration:underline}
+  .ln .tx a.itm.lnk.ok{color:var(--wp-green)}
+  .ln .tx a.itm.pq{color:var(--c-spell-mine);text-decoration:none;margin-left:2px;font-size:0.85em}
   .ln .tx .rtop{color:#e3b341;font-size:0.85em;white-space:nowrap}
   .ln .via{margin-left:6px;font-size:0.75em;font-style:italic;color:var(--wp-dim);white-space:nowrap}
   /* the title bar's hint while that feed is live */
@@ -447,10 +452,64 @@
   // that range was for, then " ▲ high" on a roll that beat every earlier one of its range (lineHtml builds it from l.roll).
   // The agent keeps the sentence in text, so a roll heard on two characters stays one line. The item links to PQDI when the
   // agent matched its name to an item id (the page the Mob Info overlay opens too); the click goes through openExternal.
+  // An item link (chat line or roll item): the name copies the in-game paste and flashes "✓ copied", the ↗ after it opens PQDI.
+  var ITEM_LINK_ID_DIGITS = 7;
+  function itemPaste(id, name){
+    var n = Math.floor(Number(id));
+    var nm = String(name == null ? '' : name).replace(/[\x00-\x1f]/g, '').trim();
+    if (!isFinite(n) || n <= 0 || !nm) return '';
+    var d = String(n);
+    while (d.length < ITEM_LINK_ID_DIGITS) d = '0' + d;
+    return '\x12' + d + nm + '\x12';
+  }
+  // PQDI answers only on www. (bare pqdi.cc resets the connection).
+  function itemPqdi(id){
+    var n = Math.floor(Number(id));
+    return (isFinite(n) && n > 0) ? 'https://www.pqdi.cc/item/' + n : '';
+  }
+  function itemLinkHtml(id, name){
+    var n = Math.floor(Number(id));
+    if (!(n > 0) || !String(name == null ? '' : name).trim()) return esc(name);
+    return '<a class="itm lnk" href="#" data-id="' + n + '" data-name="' + esc(name) + '" title="Click to copy the item link">' + esc(name) + '</a>'
+      + '<a class="itm pq" href="#" data-url="' + itemPqdi(n) + '" title="Open ' + esc(name) + ' on PQDI">↗</a>';
+  }
+  // Escape each stretch of plain text on its own and wrap the item names between them, so nothing unescaped is ever injected.
+  function textWithItems(text, items){
+    text = String(text == null ? '' : text);
+    var list = [];
+    if (Array.isArray(items)) for (var i = 0; i < items.length && i < 8; i++) {
+      var p = items[i];
+      if (Array.isArray(p) && Math.floor(Number(p[0])) > 0 && p[1] != null && String(p[1]) !== '') list.push([Math.floor(Number(p[0])), String(p[1])]);
+    }
+    if (!list.length) return esc(text);
+    var out = '', pos = 0;
+    while (pos < text.length) {
+      var best = -1, bi = -1;
+      for (var j = 0; j < list.length; j++) {
+        var at = text.indexOf(list[j][1], pos);
+        if (at !== -1 && (best === -1 || at < best || (at === best && list[j][1].length > list[bi][1].length))) { best = at; bi = j; }
+      }
+      if (best === -1) break;
+      out += esc(text.slice(pos, best)) + itemLinkHtml(list[bi][0], list[bi][1]);
+      pos = best + list[bi][1].length;
+    }
+    return out + esc(text.slice(pos));
+  }
   feedEl.addEventListener('click', function(e){
     var a = e.target && e.target.closest ? e.target.closest('a.itm') : null;
     if (!a) return;
     e.preventDefault();
+    var id = a.getAttribute('data-id');
+    if (id) {
+      var paste = itemPaste(id, a.getAttribute('data-name'));
+      if (!paste) return;
+      var label = a.textContent;
+      _copyText(paste, function(){
+        a.textContent = '✓ copied'; a.classList.add('ok');
+        setTimeout(function(){ if (a.isConnected) { a.textContent = label; a.classList.remove('ok'); } }, 1200);
+      });
+      return;
+    }
     var url = a.getAttribute('data-url') || '';
     if (/^https:\/\/www\.pqdi\.cc\/item\/[0-9]{1,8}$/.test(url)) { try { window.mimic.openExternal(url); } catch (er) {} }
   });
@@ -458,9 +517,9 @@
     // "Swapped to X": display only. No timestamp button, so there is nothing to copy; it is not a chat line.
     if (l.sep) return '<div class="sep" data-n="' + l.n + '"><span>' + esc(l.text) + '</span></div>';
     var you = !!l.self, who;
-    var tx = esc(l.text), rl = l.ch === 'random' ? l.roll : null;
+    var tx = textWithItems(l.text, l.items), rl = l.ch === 'random' ? l.roll : null;
     if (rl) {
-      if (rl.item) { var rid = Math.floor(Number(rl.id)); tx += ' for ' + (rid > 0 ? '<a class="itm" href="#" data-url="https://www.pqdi.cc/item/' + rid + '" title="Open ' + esc(rl.item) + ' on PQDI">' + esc(rl.item) + '</a>' : esc(rl.item)); }
+      if (rl.item) { tx += ' for ' + itemLinkHtml(rl.id, rl.item); }
       if (rl.top) tx += ' <span class="rtop" title="Highest roll so far for this range">▲ high</span>';
     }
     // A tell names YOUR character on every line, both ways — "Aldenmar → Brackwyn", "Brackwyn → Aldenmar" — so a

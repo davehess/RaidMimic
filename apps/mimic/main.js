@@ -2600,6 +2600,7 @@ function _zealMeleeNote(obj) {
   _zealPending.melee.push({
     character: obj.character.slice(0, 40), at: Date.now(), t: num(d.t), hand: s(d.hand, 12), result: s(d.result, 16),
     damage: num(d.damage), skill_type: num(d.skill_type), target: s(d.target, 64), target_id: num(d.target_id),
+    anim: num(d.anim),
   });
   if (_zealPending.melee.length > 2000) _zealPending.melee.splice(0, _zealPending.melee.length - 2000);
 }
@@ -5237,6 +5238,7 @@ async function launchAgent() {
     const mp = require('./modelLibrary').modelPaths(app.getPath('userData'));
     env.WOLFPACK_MODELS_DIR = mp.exportsDir;
     env.WOLFPACK_MODELS_PREFS = mp.prefsFile;
+    env.WOLFPACK_ZONES_DIR = mp.zonesDir;   // the textured zones Mimic converted (the replay's Textured button)
   } catch (e) { void e; }
   // Plural, path-delimited. The agent prefers this over its own watched-log
   // inference, which cannot see a folder that has never produced a log.
@@ -7438,6 +7440,8 @@ function _models() {
       // Mimic's log file, not stdout: when Mimic was started from a shell that has since closed, console.log threw
       // EPIPE as an uncaught exception and the Models window never got its answer (the guild lead, 2026-11-27).
       log: (m) => appendAgentLog(String(m) + '\n'),
+      // The textured zone is only built between fights: the agent's own word on whether one is live (DECISIONS §693).
+      zoneGate: () => _agentCall('GET', '/api/state'),
     });
   }
   return _modelLib;
@@ -7466,15 +7470,26 @@ function openModels() {
 // overlay feature-parity checklist, _overlayEntries and _HIDEALL_FLAGS stay out of it. Returns
 // false when the agent has no port yet, so the caller can fall back to the browser route.
 let feedbackWindow = null;
-function openFeedback() {
+// FB-143: the fight a report is about, from a page's `openFeedback({ fight, web, from, to })`. Ids and ISO times only; a
+// bad value drops the whole context (the form then opens plain). Returns '' or '&fight=…&web=…&from=…&to=…'.
+function _feedbackFightQuery(ctx) {
+  if (!ctx || typeof ctx !== 'object' || typeof ctx.fight !== 'string' || !/^[0-9a-z]{1,12}-[0-9a-f]{6}$/.test(ctx.fight)) return '';
+  const from = typeof ctx.from === 'string' ? Date.parse(ctx.from) : NaN;
+  const to = typeof ctx.to === 'string' ? Date.parse(ctx.to) : NaN;
+  if (!(from > 0) || !(to >= from)) return '';
+  const web = typeof ctx.web === 'string' && /^[0-9a-f-]{8,64}$/i.test(ctx.web) ? '&web=' + ctx.web : '';
+  return '&fight=' + ctx.fight + web + '&from=' + encodeURIComponent(new Date(from).toISOString()) + '&to=' + encodeURIComponent(new Date(to).toISOString());
+}
+function openFeedback(ctx) {
   if (!agentPort) return false;
-  const url = `http://127.0.0.1:${agentPort}/?feedback=1`;
+  const fightQ = _feedbackFightQuery(ctx);
+  const url = `http://127.0.0.1:${agentPort}/?feedback=1` + fightQ;
   if (feedbackWindow && !feedbackWindow.isDestroyed()) {
     try { if (feedbackWindow.isMinimized()) feedbackWindow.restore(); } catch (e) { void e; }
     feedbackWindow.show();
     feedbackWindow.focus();
-    // The agent came back on another port: this window is pointed at nothing, so follow it.
-    if (!feedbackWindow.webContents.getURL().startsWith(`http://127.0.0.1:${agentPort}/`)) {
+    // The agent came back on another port: this window is pointed at nothing, so follow it. A new fight context reloads it too.
+    if (fightQ || !feedbackWindow.webContents.getURL().startsWith(`http://127.0.0.1:${agentPort}/`)) {
       feedbackWindow.loadURL(url).catch((err) => appendAgentLog(`[mimic] feedback window reload REJECTED — ${err && err.message}\n`));
     }
     return true;
@@ -16629,6 +16644,26 @@ ipcMain.handle('models-load', (e, req) => _models().load(req || {}, (text) => {
   try { if (!e.sender.isDestroyed()) e.sender.send('models-progress', String(text || '')); } catch { /* window closed */ }
 }));
 ipcMain.handle('models-clear-cache', () => _models().clearCache());
+// The local replay's "Build textures" (DECISIONS §693): converts one zone from the player's EverQuest folder, once.
+// Not a STRICT channel: the page that asks is the agent's own http://127.0.0.1 replay. Because it downloads and runs the
+// converter (what STRICT_CHANNELS guards), Mimic itself asks the player first in a native dialog, so a page alone can only
+// raise a question. The zone name is checked here and in the library (letters and digits only); nothing leaves this PC.
+ipcMain.handle('zone-export', async (e, zone) => {
+  const z = String(zone || '').toLowerCase();
+  if (!/^[a-z0-9]{2,24}$/.test(z)) return { ok: false, error: 'unknown zone' };
+  let win = null;
+  try { win = BrowserWindow.fromWebContents(e.sender); } catch { win = null; }
+  const ask = await dialog.showMessageBox(win || null, {
+    type: 'question', buttons: ['Build', 'Cancel'], defaultId: 0, cancelId: 1, noLink: true,
+    title: 'Textured zone', message: 'Build the textured ' + z + ' from your EverQuest folder?',
+    detail: 'Mimic converts the zone on this PC, once. Nothing is uploaded.',
+  });
+  if (ask.response !== 0) return { ok: false, error: 'cancelled' };
+  const r = await _models().loadZone(z, (text) => {
+    try { if (!e.sender.isDestroyed()) e.sender.send('models-progress', String(text || '')); } catch { /* window closed */ }
+  });
+  return { ok: !!(r && r.ok), error: r && r.error ? String(r.error) : undefined };
+});
 // My replay's look (old / new) and "Build all" for it. Set and build are STRICT in ipcGuard.js.
 ipcMain.handle('models-prefs-get', () => _models().getPrefs());
 ipcMain.handle('models-prefs-set', (_e, p) => _models().setPrefs(p || {}));
@@ -16640,7 +16675,7 @@ ipcMain.handle('open-party-card', () => { showDashboardTab('party'); return true
 ipcMain.handle('party-share-get', async () => { const r = await _agentCall('GET', '/api/party'); return { ok: !!(r && r.ok), on: !!(r && r.share) }; });
 ipcMain.handle('party-share-set', (_e, on) => _partySetShare(!!on));
 // 💬 Feedback in its own window (the dashboard button and the tray item). False = no agent port yet.
-ipcMain.handle('open-feedback', () => openFeedback());
+ipcMain.handle('open-feedback', (_e, ctx) => openFeedback(ctx));
 // 🎒 "On this PC" pages (the dashboard rail group and the tray item). False = no agent port yet.
 ipcMain.handle('open-local-site', (_e, page) => openLocalSite(page));
 // "Send this panel to its own overlay window" — increment 2d of the

@@ -67,7 +67,7 @@
     // confirmed, so all three plausible ones are listed and BOTH lists stay configurable.
     twoVerbs: ['crush', 'crushes'],
     fistVerbs: ['punch', 'punches', 'hit', 'hits', 'strike', 'strikes'],
-    // The swap's round trip, press to 2H back in hand: 400 ms, as Basketweaver measured it (2026-11-09; was 150, too short).
+    // The swap's round trip, press to 2H back in hand: 400 ms (2026-11-09; was 150, too short: the last quarter second clipped).
     marginMs: 400, showTally: true,
     cls: 'monk', level: 60, race: 'human', epic: false,
     // The offhand the weave set puts in the secondary slot: 0 = bare fists (the level / race table, or the epic); a weapon
@@ -252,7 +252,7 @@
     this.last2H = null; this.last2HLine = null; this.lastFist = null; this.lastFistLine = null;
     this.samples = []; this.lastSwingAt = null; this.pending = null; this.offBand = []; this.divStreak = 0;
     this.lastPress = null; this.outcome = null; this.tally = { presses: 0, landed: 0, clips: 0, misses: 0, voided: 0, open: 0, bySet: {},
-      // Basketweaver's terms (2026-11-09): 2H rounds and how many carried a weave, bonus (fist) attacks tried and hit, the
+      // The tally (2026-11-09): 2H rounds and how many carried a weave, bonus (fist) attacks tried and hit, the
       // damage the weaved fists did, and the press's reaction (press - the window opening).
       rounds: 0, fistTried: 0, fistHit: 0, weaveDmg: 0, reactSum: 0, reactN: 0 };
     this.fightStart = null;
@@ -294,7 +294,7 @@
     if (this.hasteN && (this.buffN == null || (this.hasteAt != null && this.hasteAt >= this.buffAt))) return this.hasteN;
     return this.buffN || null;
   };
-  // /mystats (the guild lead, 2026-11-09: "running /mystats will sync up the basketweaver apparently"): the server prints
+  // /mystats (the guild lead, 2026-11-09): the server prints
   // "Haste: N (cap M)" with N = 100 + haste (Mob::GetHaste; under 100 = slowed), and times a swing as delay * 10000 / N
   // (Client::SetAttackTimer). With N and a measured 2H interval the 2H's real delay follows, and from it the haste at any
   // later interval: the fist window no longer leans on the "2H weapon delay" setting. Kept across fights; a new /mystats
@@ -365,7 +365,7 @@
   WeaveEngine.prototype.swing = function (text, t) {
     var s = parseSwing(text);
     if (!s) return false;
-    // A bare "miss" (the short form names no weapon; 2026-11-09, compared against Basketweaver's "52 attempts 38 landed"):
+    // A bare "miss" (the short form names no weapon; 2026-11-09, from a guild member's screenshot of missed weaves):
     // straight after a press it is the fist round missing (the 2H is out of the hand); near the next predicted 2H swing it is
     // the 2H round missing. Anything else (a kick, a stray line) is left alone.
     if (s.bareMiss) {
@@ -413,8 +413,7 @@
       }
       if (this.last2H != null) {
         var dt = t - this.last2H, med = this.samples.length >= 3 ? median(this.samples) : null;
-        // Say when the timeline moves (the guild lead, 2026-11-09: Basketweaver "will also autocalibrate when it detects a swing
-        // ... we do that too, but it jumps and doesn't say anything"): a 2H swing this far off the prediction re-syncs it.
+        // Say when the timeline moves (the guild lead, 2026-11-09: "it jumps and doesn't say anything"): a 2H swing this far off the prediction re-syncs it.
         if (med != null) {
           var kp = Math.max(1, Math.round(dt / med)), drift = Math.round(dt - kp * med);
           if (Math.abs(drift) >= SYNC_NOTE_MS && Math.abs(drift) < med / 2) this._note('sync', 'SYNC ' + (drift > 0 ? '+' : '') + drift + ' ms', t);
@@ -429,8 +428,8 @@
           this.offBand = [];
           this._calibrate();
         } else if (!clipped && raw >= 300 && raw <= FIGHT_GAP_MS) {
-          // Re-lock on a new speed (the guild lead, 2026-11-09: "basketweaver is catching the delay appropriately ... they've
-          // called for me to swing where ours was on red"; its card read 3.65 s against a hasted 1.65 s): haste dropping or
+          // Re-lock on a new speed (the guild lead, 2026-11-09: ours was on red where a swing was due; the real interval was
+          // 3.65 s against a hasted 1.65 s): haste dropping or
           // coming back moves every interval at once, and the old band refused the new ones forever. Two in a row that agree
           // with each other (within 15%) become the samples; so do three "missed rounds" in a row, which is a slower weapon.
           this.offBand.push(raw);

@@ -80,6 +80,8 @@ const SHARED = [
   ['wp_ext_show_players', 'extarget', 'players', FLAG],
   ['wp_ext_scope', 'extarget', 'scope', ENUM(['group', 'self', 'raid'])],
   ['wp_ext_self_keep', 'extarget', 'selfKeep', ONE_OF([30, 60, 120, 300])],
+  ['wp_ext_hold_secs', 'extarget', 'holdSecs', ONE_OF([12, 30, 60, 120])],   // how long a tabbed-off mob counts down (2026-12-11)
+  ['wp_ext_near_dist', 'extarget', 'nearDist', ONE_OF([0, 100, 200, 400])],  // keep still mobs while within this distance (0 = off)
   ['chchain_mute', 'chchain', 'mute', FLAG],
   ['chchain_go_tts', 'chchain', 'goTts', FLAG],
   ['chchain_ddr', 'chchain', 'ddr', FLAG],
@@ -88,6 +90,8 @@ const SHARED = [
   ['chchain_metro_on', 'chchain', 'metroOn', FLAG],              // ♩ metronome (2026-11-25)
   ['chchain_metro_after', 'chchain', 'metroAfter', INT(1, 99)],
   ['chchain_metro_wait', 'chchain', 'metroWait', NUM(0, 15)],
+  ['chchain_metro_watch', 'chchain', 'metroWatch', FLAG],        // follow the chain when not in it (FB-144, 2026-12-11)
+  ['chchain_kind', 'chchain', 'kind', ENUM(['auto', 'numbers', 'letters'])],   // which chain to follow (agent 4.1.5)
   ['wp:tick:detail', 'zeal', 'detail', FLAG],
   ['wpTargetMana', 'mobinfo', 'mana', ENUM(['on', 'off'])],
   ['wpTargetFqv', 'mobinfo', 'sub', WORD],

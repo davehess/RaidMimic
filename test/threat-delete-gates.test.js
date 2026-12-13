@@ -21,6 +21,28 @@ const { _threatDeleteCutoff } = evalBlock(
   ['_threatDeleteCutoff'],
 );
 const d = (s) => new Date(s);
+const { _threatArchiveLagDays } = evalBlock(
+  sliceBlock(src, 'function _threatArchiveLagDays(archivedThrough, retentionCutoff) {', '\n}'),
+  ['_threatArchiveLagDays'],
+);
+
+// The watermark went stale twice when set by hand (DECISIONS §494, §695); Tower's merge now moves it,
+// and the bot says so loudly when it stops.
+describe('_threatArchiveLagDays — how far the Tower watermark trails retention', () => {
+  it('counts whole days behind, and 0 when at or ahead', () => {
+    expect(_threatArchiveLagDays(d('2026-10-24'), d('2026-11-11'))).toBe(18);
+    expect(_threatArchiveLagDays(d('2026-11-11'), d('2026-11-11'))).toBe(0);
+    expect(_threatArchiveLagDays(d('2026-12-04'), d('2026-11-11'))).toBe(0);
+  });
+  it('is 0 when either date is missing (the skip path already explains that)', () => {
+    expect(_threatArchiveLagDays(null, d('2026-11-11'))).toBe(0);
+    expect(_threatArchiveLagDays(d('2026-11-11'), null)).toBe(0);
+  });
+  it('the midnight sweep warns past 3 days of lag', () => {
+    const clean = stripJs(src);
+    expect(clean).toMatch(/const archiveLag = _threatArchiveLagDays\(archivedThrough, retentionCutoff\);\s*if \(archiveLag > 3\) \{\s*console\.warn\(/);
+  });
+});
 
 describe('_threatDeleteCutoff — the oldest bound wins, and nothing without both watermarks', () => {
   const retention = d('2026-08-24T00:00:00Z');

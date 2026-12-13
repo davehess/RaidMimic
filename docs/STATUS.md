@@ -106,6 +106,53 @@ next touch one rather than assuming a missing row means a missing doc.
 
 ## The work ledger
 
+- **🧪 2026-12-11 — Target Info: "reaches you in ~Ns" beside Distance (Mimic beta, no agent change).** The guild lead:
+  *"if we can figure out when a mob will reach you if stationary from calculated runspeed and position can we give how many
+  seconds until they reach you in a straight line? for knowing how long a camp out could take you easy"*. Straight-line
+  distance ÷ speed; the measured speed (agent `observedSpeed`, used when it reads moving) wins, else the catalog run speed
+  through the server's own conversion: `int = ((int)(rs*40)+2) >> 2 << 2`, units a second = `int * 0.4 * 1.45`
+  (`zone/mob.cpp:162,182`, `zone/mob_movement_manager.cpp:439`; `SecretsOTheP/EQMacEmu` master as read 2026-12-11, not
+  pinned). 1.25 is 30.2 u/s, next to the 30.3 a player at 100% measured. Under 30 s (the /camp prepare time) it draws in the
+  orange token; the tip says straight line, walls make it longer, and which speed. Nothing when speed is unknown, 0 or rooted.
+  ⚠ **Snare is supported in the math but not fed:** the NPC rule is `speed_mod += 50 * movemod / 100`, floored at walk speed
+  (`zone/mob.cpp:681-703`), yet the agent's catalog entries carry the snare KIND, not its percent, so a catalog estimate on a
+  snared mob reads short (the tip says "a snare on it is not counted"); a measured speed is right either way. Needs the bot
+  to send a snare percent per spell. `apps/mimic/targetInfoShared.js` `etaView`, `test/target-info-eta.test.js`. The canvas
+  Target Info piece shows no Distance today, so it has no ETA either.
+
+- **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
+  lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
+  exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just
+  run the metronome with the timer. When we're running numbers and letters we should let the user ask which one they want to
+  be a part of or do it based on what they're sending"*; *"same for healer mana in command center"*. Cause: only custom
+  channels whose name STARTED with ch/chain/heal/cleric were read; the guild's is "Bcqc-heals". Now any channel is read by
+  name (after a separator) or adopted by content (3 calls, 2+ speakers, 30 s), locally only. See HOW-ITS-BUILT "CH chain
+  tracker". ⏳ Spoken gap alerts for a hidden numbers chain still sound when letters is chosen. ⏳ Adoption lasts until the
+  agent restarts. `test/ch-chain-adopt-channel.test.js`, `test/chchain-metronome.test.js`.
+  **FB-144 (beta, same day):** the metronome is never blank (says what it waits for: a chain, a 2nd healer, the next
+  call); ⚙ gains **Watch (not in chain)**, on by default, which follows each call and counts to NEXT for non-healers, and
+  **Test metronome**, a 15 s simulated 4-healer chain shown only on that screen (`apps/mimic/chchain.html`).
+
+- **🧪 2026-12-11 — Privacy: every custom channel line is dropped, hyphen or outgoing (agent 4.1.4, beta).** Found while
+  reading a CH chain in a channel named with a hyphen: the drop pattern `tells\s+\w+:\d+,` missed a channel name with a
+  hyphen ("Bcqc-heals:6") and every line the player sends to a channel ("You tell General:3, …"), so both passed
+  `triggerVisibleLine` and could ride a feedback log excerpt (opt-in, shown before sending). Now
+  `tells?\s+[^\s,:'"]+:\d+,`. Uploads of combat lines were never affected (`shouldKeep` is a keep-list). Local readers
+  that run before the drop list (CH chain, tag channel, chat overlay) are unchanged; a personal trigger written on your
+  own channel messages no longer sees them. `test/privacy-custom-channel.test.js` (mutation-checked: the old pattern
+  fails 4 of its 7 cases). ⏳ Stable fleet still has the gap until the next stable cut.
+
+- **🧪 2026-12-11 — FB-143: a parse report carries its fight (agent 4.1.3, beta).** The guild lead: *"Missing the link to the
+  website's parse on this and diff and local storage diff. the section of the EQ log should upload from that timeframe."* The
+  local My parses page (`web/local/app/parses/LocalParses.tsx`) gets "Open on wolfpack.quest ↗" (the guild record's
+  `encounters.id`, the id `/parses/[id]` reads) and "Report a problem with this parse", which opens the feedback window with
+  the fight's id, web id and times (`openFeedback(ctx)`, validated in `_feedbackFightQuery`). With the log box ticked, the slice
+  is that fight's window plus 60 s either side (`buildFeedbackLogSlice(…, win)`, same chat filter); over the caps it keeps the
+  start and the end with a marker; a fight older than the 24 MB tail read says `window_unavailable` instead of sending another
+  window. `log_meta` gains `fight`, `url` and a name-free diff summary (`_feedbackDiffSummary`). ⏳ The bot's Discord card and
+  `/admin/feedback` don't show the link yet. ⏳ The slice reads the newest watched log, which may not be the character that
+  fought. `test/feedback-fight.test.js`.
+
 - **🧪 2026-12-10 — Your own name in the AE rampage card (agent 4.0.170, beta).** The guild lead: *"let's highlight a player's
   own name if they're in aoe ramp range."* `_ccAeRange` marks your row `me: true` and sorts it first; `aeRangeHtml` gives it a
   gold band and puts a YOU chip on the card's head, so a folded card still says you are in it. Also fixed: the card added the
@@ -365,7 +412,16 @@ next touch one rather than assuming a missing row means a missing doc.
   (standing 3 min) ages it out. On the Map and the radar; ⚙ → Show → Remembered mobs, default on. Tests: `test/map-remembered-mobs.test.js`
   (behaviour, mutation-checked). **Not yet seen in a real blind**; positions of OTHER raiders' targets are only as fresh as the bot's shared
   rows (they only count when they moved). Graduates with the next Mimic cut.
+- **🧪 Hate model reads your own swings from Zeal's melee message when it is there (2026-12-12, agent 4.1.13 on `beta`)**: the guild lead: *"build it so that it can have it, not that it needs to have it"* and *"the setup for me should turn it on."* With Zeal's optional melee records (type 11), own swings count hit or miss with the off hand at half; without them the log path runs exactly as before. The switch is sticky across quiet gaps (no double count at the next pull) and hands back to the log after 15 s of own log swings with no record. "Set up for me" now writes `PipeMelee=TRUE`. The melee message is on the Zeal fork's `feat/pipe-melee` branch, not yet in the build raiders run. `test/hate-pipe-melee.test.js` (mutation-checked).
+- **🧪 Per-mob hate model from the server's rules (2026-12-11, agent 4.1.12 on `beta`, slice 1, passive; DECISIONS §696)**: the guild lead: *"start the per-mob hate model from the server rules now."* A hate list per mob next to the old meter, every rule cited to EQMacEmu `9e215290` (`docs/DESIGN-hate-model.md`): swings hit or miss, spells, detrimentals, heals (half expected), taunt top + 10, Evade, Memory Blur, deaths, own zoning, timeout, pets, rampage order. Served on the agent's `/api/state` (`hate`) and `GET /api/hate`; no overlay, meter or upload change. `test/hate-model.test.js` (34 tests, mutation-checked). **Estimated, to calibrate against `#hatelist` fixtures:** another player's swing value (`max hit × 0.5`), heal noticing (half), mob max HP when unknown (flat 120). **Not modelled yet:** a successful Feign Death and standing up, other raiders zoning, melee-range bonus, same-name mobs. **Next:** ground-truth fights on the local server (`test/fixtures/threat-groundtruth/`), then upload and the merged list per fight.
+- **🧪 My replay 3D: raiders wear their armour's dye colours (2026-12-11, agent 4.1.11 + web 2.2.68 on `beta`, slice 1)**: the guild lead: *"the new zeal has information about a user's worn gear, so we can dress the players in mimic."* The Zeal fork already sends every raid and group member's look in the zone (armour material and dye for seven slots, both weapon models, race, gender, face, hair), but only while that raider runs `/pipeverbose`, which is off by default. The agent keeps it locally (read every 2 s at most, written only on change, never uploaded) and the local replay's figures dye each armour slot. **Unverified on a real PC:** whether the converted models' material names carry the body-part codes the mapping reads; the Models window's "Material names" toggle shows them. **Next:** slice 2, real armour textures and weapon models from the player's own client files; the fork sending the look without `/pipeverbose` (a Zeal repo change); saving the Zeal look to `raid_night_appearance` (its `zeal_entity` writer) so a replay can dress raiders this PC did not see. `test/dressed-figures.test.js`.
+- **🧪 Extended Target: tab-through list with a countdown only on untargeted mobs (2026-12-11, agent 4.1.10 on `beta`; no bot change)**: the guild lead: *"the countdown should only start when nobody is targetting that mob … keep my tab targetted mobs for a certain timeframe or within a certain distance if they were stationary"* and *"a canonical list … available locally, married up with the rest of the raid's information if the zone matches."* The agent keeps one list per scope (the Map's remembered-mobs rules ported, `_mobMems`), served on the Extended Target route and `GET /api/mobs`; the overlay draws the bar only on rows nobody targets, with keep 12 s / 30 s / 1 m / 2 m and "keep still mobs within 100 / 200 / 400". Tests `test/ext-target-mob-list.test.js` (mutation-checked). **Not seen in a real raid**; a tab through a mob faster than ~1 s reads as still (the Map's rule). **Follow-up:** move `map.html` onto `/api/mobs` and retire its own copy of the RM functions (a test keeps the constants equal until then); the kite totals line is not on the overlay yet. Graduates with the next Mimic cut.
+- **🧪 Extended Target: fresher HP, a local row on a swap, a 12 s tick bar (2026-12-11, agent 4.1.9 on `beta`; no bot change)**: the guild lead saw a mob at 40% read 49%. Cause: target HP rode the live-state signature as a 10-point bucket. Now a target's HP is re-sent at ≥ 2 points moved, ≥ 2 s apart, and on any change under 20% (a Zeal frame triggers the flush; the proxy cache is 2 s). My own tabbed-to target is shown at once as a local row until the bot's row arrives. Every row has a bottom bar counting the 12 s cycle (server tick halves, the mob's own tick marked when learned). **Cost:** at most one extra live-state POST per raider per 2 s while their target's HP moves (≈ 15-30/min in a fight, replacing ~10 per kill). Tests `test/ext-target-freshness.test.js` (mutation-checked). **Not seen in a real raid**; the bar's phase and marks are unverified against the in-game tick. Graduates with the next Mimic cut.
+- **🧪 Replay 3D: textured zone, slice 1 — local only, ALIGNMENT UNVERIFIED (2026-12-11, web 2.2.67 + agent 4.1.8 on `beta`, DECISIONS §693; no bot change, no migration)**: Mimic's local replay can draw the zone's real textures, read from the player's own EverQuest folder. A **Build textures** button (Mimic's window only) converts `<EQ folder>/<zone>.s3d` once with the pinned LanternExtractor (zone glb with textures inside, objects folded in), kept under `<userData>/zones/<zone>/`; the agent serves it at `GET /api/local/track/zone-model?zone=` (`&probe=1` answers without the file); a **Textured** button, shown only when that answers, loads it with the glTF loader and hides the walls. The conversion waits while a fight or a raid is on. Never uploaded, never on the website, nothing in the repo. `web/lib/zoneModel.ts` holds the one axis mapping (`clientToServer`); tests `test/replay-textures.test.js`. **Not verified (no Windows, no converter, no EQ files here):** the converter's argument and output path, that the model lines up with the walls (mirror, quarter turn or offset), the converter on Luclin and Planes of Power zones (it officially supports Classic to Velious), size and speed on a big zone. Not done: a link from the local page to the website replay, Linux, progress beyond one line.
+- **🧪 Replay 3D: water and lava drawn (2026-12-11, web 2.2.64 + agent 4.1.7 on `beta`; no bot change, no migration)**: the guild lead: *"The water block areas are traversable AND we should be able to see them"*. Plane of Water read as empty space because only the collision mesh was drawn. Now EQEmu's `water/<zone>.wtr` (a BSP tree of liquid regions) is fetched beside the mesh (`GET /api/spectator/water`, or `/api/local/track/water` on Mimic's page; raw bytes, the page decodes), `web/lib/waterMap.ts` clips each liquid leaf to a convex cell inside the wall mesh's box and keeps its exposed top surface, and `Replay3D.tsx` draws it translucent (water blue, lava orange, slime green) behind a **Water** button that is on by default and only appears in a zone with liquid. Tests `test/replay-water.test.js`. Not done: side walls of the water (only surfaces), the public share page (its mesh route has no water twin yet), a real-screen look on beta.
 - **🧪 Raid review: full awards lists + officer raid stats (2026-11-21, web on `beta`, not yet on `main`; no bot change, no migration)**: the guild lead asked for the full stats we have, and for officers deaths, longest time not moving, % still, distance from the raid and a far-off marker. On `https://b.wolfpack.quest/raid/session`: every awards category keeps its top 3 and gains "Show all N" (every raider with a value). Officers only (built and sent only when the viewer is an officer; not on the share page) get a sortable "Raid stats (officers)" card: deaths, longest still, % still, average distance from the raid centre (median position, raid's busiest zone), time out of the raid zone, and far-off episodes (above the raid's mean + 2 SD, outside mass deaths and when 80% of the raid stood still; marked at 3+ episodes or one of 5+ min, shown as a count and a length, never a verdict). Opted-out raiders show as their label. Counts what the recording saw (Zeal positions via Mimic users, ~3 s frames); a gap is "not tracked", not "still". First read on 2026-11-20 01:02-04:31Z: 72% of frames were raid-wide still and the defaults flagged 35 of 50 raiders with no episode over 48 s, so the 3-episode rule is too loose and is the next call. Code `web/lib/raidOfficerStats.ts` (pure), `OfficerStatsCard.tsx`, `AwardsCard.tsx`, `raidSessionLoad.ts` (`opts.stats`); tests `test/raid-officer-stats.test.js`, `test/raid-awards.test.js`.
+- **🧪 Replay layout B: bigger map, raiders in a slide-out drawer (2026-12-11, web 2.2.65 on `beta`, not yet on `main`; DECISIONS §693)**: the guild lead picked B, "the UI is so much cleaner for targetting on a sidebar, much larger viewport". The map is `calc(100vh - 16rem)` tall (min 480 px, no 720 px cap; 70vh on a phone); the Raiders picker box and the In-zone list are one drawer over the map's right edge (w-72; a bottom sheet on a phone), opened by a Raiders ▸ handle, open by default from 1280 px wide, choice kept in `localStorage` `wp.replay.drawer`, Escape closes it. Same board on `https://b.wolfpack.quest/raid/session` and Mimic's local replay. Code `ReplayBoard.tsx`, `SidePanel.tsx`; tests `test/replay-drawer.test.js`. Not seen on a real screen from a session: look on the beta build.
+- **🧪 Replay: type a time to jump; fullscreen explorer (2026-12-11, web 2.2.64 on `beta`, not yet on `main`; no bot change, no migration)**: the guild lead asked for "a type in time instead of just joggling on the slider and a fullscreen explorer mode on local mimic". The ET clock under the board is now a button: click, type `8:45 pm`, `8:45:10`, `20:45` (no am/pm tries both and takes the one inside the window; a window that crosses midnight takes the occurrence inside it), Enter jumps, Escape or clicking away cancels, a time outside the window stays put and shows "outside this raid". A ⛶ button on the map (or **F** when not typing) fullscreens the whole board (map, raiders, slider, time), the map filling the height; hidden where the browser has no Fullscreen API. Same board on `https://b.wolfpack.quest/raid/session` and Mimic's local replay (next Mimic beta build). Code `web/lib/replayTimeInput.ts`, `ReplayBoard.tsx`; tests `test/replay-time-input.test.js`. Not seen on a real screen from a session: look on the beta build.
 - **🧪 Replay: heals travel from healer to target (2026-11-21, web on `beta`, not yet on `main`; no bot change, no migration)**: the guild lead asked for "the heals to move from the healer to the tank with a little green timer". On `https://b.wolfpack.quest/spectator/replay` and `https://b.wolfpack.quest/raid/session`, 2D and 3D: the arch is now a faint full-length guide, a small green dot rides it from the healer (cast start) to the target (cast start + cast time), a green seconds-left label (one decimal, hidden in the last 0.1 s) rides with it, and the target gets a green ring pulse for 0.6 s on landing before the arch fades. A chain of heals onto one tank labels only the one nearest to landing (the simpler of the two options; every dot still travels). Same cast data as the arcs, so it still shows only that a cast began, not that it landed. Code `web/lib/replayHeals.ts` (`healLabel`, `landPulse`, `labelledArcs`), `ReplayBoard.tsx`, `Replay3D.tsx`; tests `test/replay-me-ma-heals.test.js`.
 - **🧪 Awards card on the raid review (2026-11-21, web on `beta`, not yet on `main`)**: the guild lead asked for an awards card per raid. Top three for most damage, damage taken, deaths, spells cast, Rez casts, Divine Intervention and First on target, narrowed to the selected raid set; opted-out raiders show as their label; empty categories hide. Three new reads (`raid_casts`, `target_observations` windowed; `encounter_combat_rollup` by fight ids), run in parallel. Checked against production for 2026-11-20 01:02Z to 04:31Z: damage, taken, casts, rez and DI match the expected figures; deaths top is Peopleslayer 7; First on target differs (Hitya first, then 42 and 36 against the expected 62 and 53) because the clustering and the player exclusion are our reading of the ask. Files `web/lib/raidAwards.ts`, `raidAwardsLoad.ts`, `web/app/raid/session/AwardsCard.tsx`; test `test/raid-awards.test.js`. https://b.wolfpack.quest/raid/session
 - **🧪 Replay: Me button, MA marker, heal arcs (2026-11-21, web 2.2.21 on `beta`, not yet on `main`; no bot change, no migration)**: the guild lead asked for "make it easy to highlight yourself", "denote MA" and green arcs from healers to who they are healing. `https://b.wolfpack.quest/spectator/replay` and the raid review `https://b.wolfpack.quest/raid/session`, 2D and 3D. **Me**: the signed-in member's characters (`ownedCharacters`: household + OpenDKP family) that are in the replay; the button follows them through the existing Follow picks (several: each press moves to the next, one: press again to let go) and a gold ring marks them always. **MA**: raid-channel `chat_messages` lines parsed with a port of `utils/mainAssist.js` (`web/lib/mainAssist.ts`, parity test), from the declaration until a newer one or 6 h; an "MA" badge. Coverage is whatever raiders' agents uploaded to `chat_messages`; a night with no declaration shows none, and one raid is assumed (a night with two raids at once takes the newest declaration for both). **Heal arcs**: `raid_casts` with `heal_amount > 0` (the bot's own heal classification, no new spell list), drawn healer to target while `[cast_at, cast_at + cast_secs]` grows, then fading 1.2 s; both ends must be placed in the frame, and an arc shows only a cast BEGAN, not that it landed. Only casters whose stream is uploaded appear, so a missing arc is not evidence nobody healed. Served by the same window request as the frames (`casts`, `ma` in `/api/spectator/replay` and `/api/raid/session/replay`, opted-out names renamed like the dots; the public share serves none of it; the path fill sends `lean=1`). A member's own opted-out character reads as its class label on the review, so Me does not find it there. Code `web/lib/replayHeals.ts`, `replayHealsLoad.ts`, `mainAssist.ts`; tests `test/replay-me-ma-heals.test.js`.
@@ -774,6 +830,7 @@ next touch one rather than assuming a missing row means a missing doc.
   draws a small + marker, and one mob name labels at most its two nearest mobs (`LABEL_SAME_MAX`; your target always).
   Test `test/map-travel-points.test.js`.
 - **Spread rings for targeted AEs, agent 4.1.2 on beta (2026-12-11).** The guild lead: a ring around players, configurable per fight, for targeted AE nukes like Storm Comet, with the names served to the Command Center. Per-fight config: guild tuning key `spread_rings` = `{"<boss lowercase>": {"spell": "Storm Comet", "radius": n}}` (radius optional for the three spells in the built-in table) and a local override in the Map's ⚙ "Spread rings" section (local wins; sent to the agent by `POST /api/spread-config`, in memory). Radii from Quarm's own `spells_new.aoerange` (dump 2026-10-25): Storm Comet 30, Comet of Flames 30, Meteor Storm 80, all targettype 8. The agent (`_spreadClusters`, `_spreadFor`) groups raiders closer than the radius on flat x/y (the server measures 3D) and serves `spread` on the Map and Command Center payloads; the Map rings every raider (red when someone is inside), the Command Center lists the groups, yours first. Active fight = your target if configured, else the last configured boss targeted within 10 minutes. Open: `/admin/overlays` cannot edit a JSON key longer than 120 characters, so the guild value needs a web change or a direct edit; not yet seen live.
+- **Settings: "Why Windows warns about these files", Mimic beta (2026-12-11).** A data-driven list (`WARN_FILES` / `renderWarnFiles()` in `apps/mimic/settings.html`, group This PC, after the Windows Defender card) of add-on files Windows Defender or SmartScreen tends to flag: Raid Mimic (signed), Gusto's `GUSTO.asi` and `dinput8.dll` (1.1.0-beta.5, unsigned, SHA-256 shown, scan results pending), Zeal (no signing step in the fork's release build). Each entry says why it looks suspicious and how to check a copy with `Get-FileHash`; a match means "the published file", never "safe", and nothing tells players to turn Defender off (`test/settings-warn-files.test.js`). Add a file by adding an entry.
 - **Zeal pipe melee (type 11) read by Mimic, agent 4.1.1 on beta (2026-12-11).** With the fork's /pipemelee build, each own swing arrives with its hand, result and a millisecond tick. Mimic forwards them to the agent (`_zealMeleeNote` → `/api/zeal-event` `melee`); the agent summarises them per fight (`_pipeMeleeOf`: by hand, by skill, median swing gap, plus the log's own swing and miss counts to compare) as `rollup.by_char[uploader].pipe_melee`, also copied to `weave.pipe` because the bot already stores `weave` whole (`encounter_combat_rollup.weave->'pipe'`). Its own column needs a migration and a bot write (not done). The Weave timer takes the pipe swing (hand → 2H or fist) and ignores the chat copy of the same swing for 5 s; a primary-hand fist is NOT yet marked as an exact clip (the engine still decides clips from timing). Needs a live check on the weave build.
 - **🧾 Weave timer: a slim lane on the HUD ring and Box, and a Weaving timer Canvas piece (Mimic beta draft, 2026-11-07).** The guild lead, for a
   monk's kick + two `/bandolier load` weave: "A on HUD but slim ... right side of the HUD circle where Mana or Stamina would be, scroll
@@ -810,28 +867,26 @@ next touch one rather than assuming a missing row means a missing doc.
   (5 MB rotation). Zeal's `/pipe weave` (custom pipe object, type 4) marks a press and joins the loads within 1.2 s. A bandolier
   FAILURE (colour 1012, or the words: "canceling set load", "You cannot swap items when", "You are too busy to …") within
   2.5 s of the press voids it: out of presses / ✓ / ✕ / ·, counted as ⊘. "Already swapping" and "already equipped" are not
-  failures (ordinary channel; an overlapping second load prints them). **Reconciled with Basketweaver (2026-11-09):** the
+  failures (ordinary channel; an overlapping second load prints them). **Fist timing from gear (2026-11-09):** the
   epic checkbox is gone: agent 4.0.82 `/api/me` carries `gear` (`_meGear`: Hands item, weapons, /who race, from the parsed
   inventory export) and the HUD sends `epic` only for Celestial Fists (10652) in Hands, the server's own test (EQMacEmu
   `Client::GetHandToHandDelay`); Dark Hand Wraps (28949) are armour, so a monk in them is on bare fists (2.0 s at 65 human).
-  The swap time (press to 2H back) defaults to 400 ms under a new key `weaveSwapMs` (was `weaveMargin` 150): Basketweaver's
-  measured "Weave Off Delay", and the 150 left the last quarter second of green clipping (0 ✓ / 10 ✕ in the guild lead's
-  screenshot). Basketweaver's own "Offhand: Epic Fists 1.6 s" did not match the guild lead's gear. **Side-by-side video
-  (same day; Basketweaver "B 26/33 rounds weaved | Bonus attacks: 52 attempts 38 landed | Added DPS: 33 | Avg reaction:
-  334ms", ours 3✓ 5✕ 6· at the frame its count read 12):** the short form prints every miss as a bare `miss`, so a missed 2H
+  The swap time (press to 2H back) defaults to 400 ms under a new key `weaveSwapMs` (was `weaveMargin` 150): the 150 left the
+  last quarter second of green clipping (0 ✓ / 10 ✕ in the guild lead's screenshot). **A guild member's screenshot of missed
+  weave opportunities, graded by another weave tool they use (same day), next to ours reading 3 ✓ 5 ✕ 6 · on rounds the
+  player had mostly weaved:**
+  the short form prints every miss as a bare `miss`, so a missed 2H
   round vanished (the next weave read as a clip) and a missed fist read as no fist. `weave.js` now places a bare miss by time
   (after a press = the fist; within 300 ms of the predicted 2H = that round), treats lateness of a whole number of swings as
   unseen rounds (`onBeat`), and re-locks the swing speed when haste changes (two agreeing gaps outside the band, or three
-  "exact doubles", replace the samples; the old band refused a 1.65 s → 3.65 s change forever, so ours showed red where
-  Basketweaver said swing). Tally adds Basketweaver's terms (`rounds`, `fistTried` / `fistHit`, `weaveDmg`, `addedDps`,
-  `reactAvg`); a landed weave flashes green with "WEAVE +damage"; the highway and Thin bar show four swings ahead (were two;
-  ours scrolled twice as fast); the HUD lane can run bottom to top (`weaveDir`). **/mystats calibrates (same day,** *"running
-  /mystats will sync up the basketweaver apparently"***):** EQMacEmu `Mob::ShowStats` prints `Haste: N (cap M)` with N = 100 +
+  "exact doubles", replace the samples; the old band refused a 1.65 s → 3.65 s change forever, so ours showed red on real
+  swings). Tally adds `rounds`, `fistTried` / `fistHit`, `weaveDmg`, `addedDps`, `reactAvg`; a landed weave flashes green with "WEAVE +damage"; the highway and Thin bar show four swings ahead (were two;
+  ours scrolled twice as fast); the HUD lane can run bottom to top (`weaveDir`). **/mystats calibrates (same day):** EQMacEmu `Mob::ShowStats` prints `Haste: N (cap M)` with N = 100 +
   haste (`Mob::GetHaste`; under 100 = slowed) and `Client::SetAttackTimer` times a swing as delay × 10000 / N. The hub reads
   that line (your class only: a targeted pet prints its own), and `mystats()` / `_calibrate()` turn N and the measured interval
   into the 2H's real delay (`statsDelay`), which then sets the haste at any later interval, so the fist window no longer leans
   on the "2H weapon delay" setting. The guild lead's numbers fit: 3000 / 1.82 = 1648 ms hasted, 3000 / 0.82 = 3659 ms
-  slowed (Basketweaver's 3.65 s). **Re-syncs are said out loud (same day: "it jumps and doesn't say anything"):** the engine
+  slowed. **Re-syncs are said out loud (same day: "it jumps and doesn't say anything"):** the engine
   keeps `notice` { kind, text, at }: `SYNC ±N ms` when a 2H swing lands ≥ 150 ms off the prediction, `SPEED a → b s` on a
   re-lock, `/mystats: 2H delay D, haste H%` on a calibration; the highway's header and the ring (beside the arc's end) show it
   for 2 s, fading. **Haste from buffs and gear (same day: "We should be figuring out haste based on buffs too"; agent 4.0.83,
@@ -847,14 +902,12 @@ next touch one rather than assuming a missing row means a missing doc.
   (`delay * 10000 / N`) and a CHANGE re-locks at once with `HASTE 170% → 125% (buffs)`; three agreeing swings still win, and a
   `/mystats` newer than the last buff change still wins the prior and keeps its calibrated delay. ⚠ Needs the BOT part on
   `main` (catalog `hs`, `worn_haste`) and the migration applied; until then `gear.haste` is null and nothing changes.
-  Tests `test/weave-haste.test.js`. **Reconciled on the guild lead's own data (same day; our `weave-attempts.ndjson` and Basketweaver's
-  `%APPDATA%\Basketweaver` folder):** for a blood raven Basketweaver recorded 43 of 48 rounds weaved, 76 fist attempts / 46
-  landed, 2,930 fist damage, +37.9 dps, 287 ms average reaction (its `leaderboard.json`); our current build landed 40 of 50
-  presses, 4 clips, 6 with no fist line. Across the day's builds: before beta.13 21 of 151 landed, beta.13 260 of 994, beta.14+
+  Tests `test/weave-haste.test.js`. **Checked on the guild lead's own data (same day, `weave-attempts.ndjson`):** for a
+  blood raven our build landed 40 of 50 presses, 4 clips, 6 with no fist line. Across the day's builds: before beta.13 21 of 151 landed, beta.13 260 of 994, beta.14+
   108 of 129. Two of the four clips were scoring artefacts: a re-press before the 2H line arrived (now `open`, outside ✓ ✕ ·)
-  and two swings + 302 ms late (the on-beat tolerance now widens 100 ms a swing). Basketweaver's settings name the real fist
-  weapon, Primal Velium Fist Wraps, delay 20 (a hand-to-hand weapon the fist set puts in the secondary slot; the same 20 as a
-  level 65 human's bare fists, so our fist timing held). Its Zeal log shows why the lines are short: the client's "My Hits"
+  and two swings + 302 ms late (the on-beat tolerance now widens 100 ms a swing). The fist set's weapon is a hand-to-hand
+  weapon of delay 20 in the secondary slot, the same 20 as a level 65 human's bare fists, so our fist timing held. The Zeal
+  log shows why the lines are short: the client's "My Hits"
   mode 1 prints "verb target for N" (mode 2: the number alone, which no word reader can use), and Zeal moves strike, kick and
   backstab to channel 1004 (Zeal `chatfilter.cpp` HandleMyHitsMode). **Sounds and a crushing offhand (same day,** *"lets add
   some sounds into ours"*, *"I'm about to try a ribcracker"***):** four Freesound files in `apps/mimic/sounds`
@@ -1057,7 +1110,17 @@ next touch one rather than assuming a missing row means a missing doc.
   (`docs/DESIGN-opendkp-audit-cursor.md`, status line refreshed 2026-10-31) is reframed for many guilds behind one client. It is a page
   the guild lead hands over; the repo carries no contact detail. Its traffic figures must be re-measured on the day it is sent (the doc's
   own warning). Unblocks other guilds' DKP (order of work step 8).
-- **⚠ Needs a local session (or the guild lead) — Tower: the nightly merge writes the archive watermark, and `claude_ro` gets a policy (2026-10-31, §494).**
+- **⚠ Needs the guild lead on Tower (5 minutes) — install `refresh-local-archive.sh` step 6 so the archive watermark moves itself
+  (2026-12-11, bot 4.1.39, §695).** The hand-set watermark went stale again: stuck at 2026-10-24 since 2026-10-31, so production
+  held 48 days of threat snapshots under a 30-day rule (1,192 MB of 3,986 MB). Checked over the tailnet the same day: Tower's merge ran
+  every night except 2026-11-23/24 and holds exactly production's 654,966 rows before the 2026-12-11 dump. The watermark was moved by
+  hand to 2026-12-04, so tonight's sweep starts on ~411k rows past retention (2,000 a batch, 2 minutes a night, so it may take
+  several nights). New step 6 of the script moves it after every merge, only forward and only when both sides hold the same count;
+  tested on scratch databases in five cases, with the count guard mutation-checked. The bot now warns once a night when the
+  watermark trails retention by more than 3 days, so the daily error watch sees a stall. Install steps:
+  `docs/PATCH-tower-threat-watermark.md`. The `claude_ro` read on Tower's `encounter_threat_snapshots` still returns 0 rows (RLS, no
+  policy); the new step does not need it.
+- **✅ Superseded by the entry above — Tower: the nightly merge writes the archive watermark, and `claude_ro` gets a policy (2026-10-31, §494).**
   The threat-snapshot sweep is gated, not broken: it deletes only rows Tower holds, and `bot_kv.archive_watermark_threat_snapshots` was
   set by hand on 2026-09-23 and never refreshed, so 441,790 rows past retention were held back. A cloud session reached Tower through the
   tailnet, found the nightly merge had run every night since 2026-09-23 with no gap and its row count equal to Supabase's
@@ -1806,6 +1869,11 @@ next touch one rather than assuming a missing row means a missing doc.
   responsive (model unpack ~18 s, ~525 MB transient). Piper and the Windows voice were unaffected. `test/neural-voice.test.js`
   (91 tests incl. traversal/symlink/device rejection; source test now bans `tar.exe`/`-xjf` in that file). ⚠ Needs a
   Windows re-test on a box that showed the error (and that electron-builder ships `vendor/`).
+- **⏳ Chat overlay: item links are clickable (agent 4.1.6 beta, 2026-12-11).** The guild lead: *"clickable links in chat overlays to
+  copy as pastable purple text in game, or link to pqdi"*. The agent keeps the text names-only and adds `items: [[id, name], …]`
+  (≤ 8, de-duplicated) to the chat line; it rides the live ring, the history read and the encrypted cache (re-validated on
+  reload). chat.html wraps each name in a purple link that copies the in-game paste (7-digit id, no space) and flashes "✓ copied",
+  with a ↗ to PQDI; /random items use the same link. Relayed guild lines carry text only, so no links. `test/chat-item-links.test.js`.
 - **⏳ Chat overlay feed cached encrypted on the machine, wiped on logout-grace and before revoke (agent 3.8.0 / Mimic
   2.10.0, beta, 2026-10-18; DECISIONS §357).** The guild lead, 2026-10-17: *"cache the filled in chat overlay data
   encrypted locally and invalidate it on logout if a fresh session isn't established within a reasonable timeframe, and
@@ -2269,6 +2337,10 @@ next touch one rather than assuming a missing row means a missing doc.
   replay to one session with attendance, kills, loot, rolls and parses; officers make `/share/raid/<token>` links
   (no sign-in, window-bound, opted-out characters scrubbed, 7/30/90-day expiry, revocable; table `raid_shares`).
   Beta also has parchment + shaded floors (1.8.164). Mimic beta agent 3.7.180: kite coach, guild loops, Tail slider.
+- **✅ Other groups' raids are recorded for a week (bot 4.1.38, 2026-12-11, §692).** A raid one of our members joins
+  that is not ours goes to `raid_track_minutes_other` (7-day sweep) instead of being mixed into ours; a raid led by a
+  guild character always counts as ours. Nothing shows it yet; deciding what to show is the next step once a week of
+  rows exists. `docs/HOW-ITS-BUILT.md` (Recording for replay).
 - **✅ Raid replay A: the night scrubber is live [beta] (web 1.8.160, 2026-10-15); C, 3D walls, is on beta
   (web 1.8.162, `https://b.wolfpack.quest/spectator/replay`: 2D/3D, follow + highlight, floors, boss markers,
   split screen), waiting on the guild lead's look. Bot 3.1.274 records the raid's NPC targets from 2026-10-15.**

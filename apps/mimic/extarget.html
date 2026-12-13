@@ -104,6 +104,27 @@
     border-radius:2px;overflow:hidden;margin-top:3px}
   .bar .fill{height:100%;transition:width 250ms ease,background 250ms ease}
   .bar .fill.hi{background:var(--wp-green)} .bar .fill.mid{background:#f0b429} .bar .fill.lo{background:#f87171}
+  /* Tick bar — the bottom edge of an UNTARGETED row only (nobody has the mob targeted). It drains once, over the keep
+     window (--tb-dur), by CSS (no JS per frame). The dark lines are the SERVER tick, one per 6 s; the orange ones are
+     this mob's OWN tick, drawn only once the agent has learned it. Held near (a still mob while you stand close): a
+     steady full bar. Markup depends only on the keep window; JS sets the phase and the marks (paintTicks). */
+  .tickbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,0.07);overflow:hidden;
+    border-radius:0 0 3px 3px;pointer-events:none}
+  .tickbar .tb-fill{position:absolute;top:0;bottom:0;left:0;right:0;background:var(--wp-blue);opacity:.8;
+    transform-origin:left center;animation:tbdrain var(--tb-dur,12s) linear forwards;animation-delay:var(--tb-delay,0s);animation-fill-mode:both}
+  .tickbar .tb-t{position:absolute;top:0;bottom:0;width:1px;background:rgba(0,0,0,0.7);display:none}
+  .tickbar .tb-m{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--wp-orange);display:none}
+  .tickbar.off .tb-fill{animation:none;transform:scaleX(0)}
+  .tickbar.near .tb-fill{animation:none;transform:scaleX(1);background:var(--wp-green)}
+  @keyframes tbdrain{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+  .row.untgt{opacity:.85}
+  .row .who.untgt-who{display:flex;align-items:center;gap:8px}
+  .row .killbtn{font-family:inherit;font-size:11px;line-height:1.3;padding:0 5px;border-radius:3px;cursor:pointer;
+    background:rgba(255,255,255,0.06);color:var(--wp-red);border:1px solid var(--wp-red)}
+  .holdbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11px;color:var(--wp-text);padding:0 22px 4px;text-shadow:0 1px 2px rgba(0,0,0,0.9)}
+  .holdbar select{font-family:inherit;font-size:11px;background:rgba(95,208,201,0.12);color:var(--wp-accent);
+    border:1px solid rgba(95,208,201,0.35);border-radius:3px;padding:0 2px;cursor:pointer}
+  body.wp-in-canvas .holdbar{padding-left:0;padding-right:0}
   /* Debuff chips — the detrimental casts landed on this target. */
   .debuffs{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
   .debuffs .chip{font-size:8px;line-height:1.4;padding:0 4px;border-radius:2px;
@@ -279,6 +300,7 @@
       <span class="cnt" id="cnt"></span>
     </div>
     <div class="keepbar wp-mini-hide" id="keepBar" style="display:none"><label for="keepSel">keep for</label><select id="keepSel" title="How long a mob you targeted stays on your Self list after you tab off it"><option value="30">30s</option><option value="60">60s</option><option value="120">2m</option><option value="300">5m</option></select></div>
+    <div class="holdbar wp-mini-hide" id="holdBar"><span id="holdWrap"><label for="holdSel">keep tabbed</label> <select id="holdSel" title="How long a mob you tabbed off stays on the list, counting down, while nobody is targeting it"><option value="12">12s</option><option value="30">30s</option><option value="60">1m</option><option value="120">2m</option></select></span><label for="nearSel">keep still mobs within</label> <select id="nearSel" title="A mob that stood still when you last saw it stays while you are this close to where it was. Off: only the timer"><option value="0">off</option><option value="100">100</option><option value="200">200</option><option value="400">400</option></select></div>
     <div id="rows" class="rows"></div>
     <div id="empty">waiting for raid targets…</div>
     <div class="foot" id="foot" style="display:none"><b>*</b> non-unique name — buffs/debuffs may be inaccurate (same-name mobs share a name on the pipe).</div>
@@ -518,6 +540,108 @@
   function rowKey(t){
     return 'row:' + (t.name || '?') + '|' + (t.kind || '') + '|' + (t.dup_index || '') + '|' + (t.owner || '');
   }
+  function selfKey(t){ return 'self:' + (t.spawn_id > 0 ? t.spawn_id : t.name); }
+  // ── Tick bar ───────────────────────────────────────────────────────────────
+  // Rows carry server_tick_at / mob_tick_at (absolute ms of ONE tick boundary, set by the agent; mob null until
+  // learned). Both are 6 s periodic, so we keep a smoothed anchor and let CSS run the 12 s cycle from it. The HTML of
+  // a row never changes with them (byte-stable across polls): paintTicks restarts the animation only when an anchor
+  // moved by more than the smoothing allows. smoothAnchor is the same function as in zealhealth.html / triggers.html.
+  var TB_TICK = 6000, TB_CYCLE = 12000;
+  function smoothAnchor(prev, next, cycle){
+    if (prev == null || !(cycle > 0)) return next;
+    var err = (((next - prev) % cycle) + cycle) % cycle;
+    if (err > cycle / 2) err -= cycle;
+    var a = Math.abs(err);
+    if (a < 250) return prev;
+    if (a > 1500) return next;
+    return prev + err * 0.25;
+  }
+  function _mod(a, n){ return ((a % n) + n) % n; }
+  var _tbSrv = null;     // the smoothed server tick anchor, shared by every row
+  var _tbMob = {};       // row key → the smoothed mob tick anchor
+  var _tbRow = {};       // row key → { start, keep, near } of an untargeted row's countdown
+  function noteTicks(list, keyFn){
+    var kept = {}, srv = null, rows = {};
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (t.untargeted && isFinite(Number(t.untargeted_at)) && Number(t.keep_ms) > 0) {
+        rows[keyFn(t)] = { start: Number(t.untargeted_at), keep: Number(t.keep_ms), near: !!t.kept_near };
+      }
+      if (srv == null && t.server_tick_at != null && isFinite(Number(t.server_tick_at))) srv = Number(t.server_tick_at);
+      if (t.mob_tick_at != null && isFinite(Number(t.mob_tick_at))) {
+        var k = keyFn(t);
+        kept[k] = smoothAnchor(_tbMob[k], Number(t.mob_tick_at), TB_TICK);
+      }
+    }
+    _tbMob = kept;
+    _tbRow = rows;
+    _tbSrv = srv == null ? null : smoothAnchor(_tbSrv, srv, TB_TICK);
+  }
+  // The bar exists ONLY on a row nobody is targeting (the guild lead, 2026-12-11: "the countdown should only start when
+  // nobody is targetting that mob"). It drains over the keep window (keepMs), the divisions are the SERVER tick (dark, one
+  // per 6 s, anchored on server_tick_at) and the mob's own tick (orange, when learned). Markup depends only on the keep
+  // window, so a row's HTML is byte-stable across polls; paintTicks sets the phase and the marks.
+  function tickBarHtml(key, keepMs){
+    var n = Math.floor((Number(keepMs) || TB_CYCLE) / TB_TICK) + 1, marks = '';
+    for (var i = 0; i < n; i++) marks += '<i class="tb-t"></i>';
+    for (var j = 0; j < n; j++) marks += '<i class="tb-m"></i>';
+    return '<div class="tickbar off" data-tbk="' + esc(key) + '"><i class="tb-fill"></i>' + marks + '</div>';
+  }
+  // Marks for the ticks inside [start, start + keep]: a tick at absolute time A sits where the draining edge is when
+  // the real clock reaches A, i.e. at 1 - (A - start) / keep of the width.
+  function _placeMarks(list, anchor, start, keep){
+    var first = _mod(anchor - start, TB_TICK);
+    for (var i = 0; i < list.length; i++) {
+      var off = first + i * TB_TICK;
+      if (anchor == null || off > keep) { list[i].style.display = 'none'; continue; }
+      list[i].style.left = ((1 - off / keep) * 100) + '%';
+      list[i].style.display = 'block';
+    }
+  }
+  function paintTicks(root){
+    var els = root.querySelectorAll('.tickbar');
+    var now = Date.now();
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i], k = el.getAttribute('data-tbk'), row = _tbRow[k];
+      if (!row) { el.classList.add('off'); continue; }
+      var mob = _tbMob[k];
+      mob = mob == null ? null : mob;
+      var sig = Math.round(row.start) + '|' + row.keep + '|' + (row.near ? 'n' : '') + '|' + (_tbSrv == null ? '' : Math.round(_tbSrv)) + '|' + (mob == null ? '' : Math.round(mob));
+      if (el.__tb === sig) continue;
+      el.__tb = sig;
+      el.classList.remove('off');
+      el.classList.toggle('near', row.near);   // held near: a steady full bar, no draining
+      var fill = el.querySelector('.tb-fill');
+      fill.style.animation = 'none'; void fill.offsetWidth; fill.style.animation = '';   // restart so the new phase counts from now
+      fill.style.setProperty('--tb-dur', row.keep + 'ms');
+      fill.style.setProperty('--tb-delay', (-(now - row.start)) + 'ms');
+      var ts = el.querySelectorAll('.tb-t'), ms = el.querySelectorAll('.tb-m');
+      if (row.near) { for (var a = 0; a < ts.length; a++) { ts[a].style.display = 'none'; ms[a].style.display = 'none'; } continue; }
+      _placeMarks(ts, _tbSrv, row.start, row.keep);
+      _placeMarks(ms, mob, row.start, row.keep);
+    }
+  }
+  // ☠ killed on an untargeted row: the SAME agent route the Map's button posts to (/api/map-kill); the agent forgets the
+  // mob from the list and starts its respawn timer. The row goes at once; the next poll confirms.
+  var _killedKeys = {};
+  function killMob(name, spawnId){
+    var z = _lastPayload && _lastPayload.zone;
+    if (!z || !name) return;
+    _killedKeys[spawnId > 0 ? 'i:' + spawnId : 'n:' + String(name).toLowerCase()] = Date.now();
+    fetch('http://127.0.0.1:' + PORT + '/api/map-kill', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ zone: z, name: name, point_id: null, spawn_id: spawnId > 0 ? spawnId : null }) })
+      .then(function(){ tick(); }).catch(function(){});
+  }
+  function isKilled(t){
+    var k = Number(t.spawn_id) > 0 ? 'i:' + Number(t.spawn_id) : 'n:' + String(t.name || '').toLowerCase();
+    return _killedKeys[k] != null && Date.now() - _killedKeys[k] < 60000;
+  }
+  // What an untargeted row says in place of "N on it" (the Map's Engaged wording: n 0 = "hurt", with the reading's age).
+  function untgtWho(t){
+    var hp = Number(t.hp_pct), hurt = isFinite(hp) && hp > 0 && hp < 100;
+    return '<div class="who untgt-who"><span>' + (hurt ? 'hurt' : 'nobody on it') + (t.kept_near ? ' · held near' : '') + '</span>'
+      + '<button type="button" class="killbtn" data-wp-interact data-killname="' + esc(t.name) + '" data-killid="' + (Number(t.spawn_id) > 0 ? Number(t.spawn_id) : '') + '" title="Start the respawn timer from its last death message, or from now if none was seen">☠ killed</button></div>';
+  }
   // Zeal /tag shapes → glyphs, colored like Zeal's arrows. P = pet paw,
   // S = stop sign; unknown/absent shapes render nothing.
   var ZTAG_SHAPES = { R:['\u25B2','#f85149'], O:['\u25B2','#f0883e'], Y:['\u25B2','#f0b429'],
@@ -568,7 +692,7 @@
     var named = (kind === 'npc' && t.is_named);
     var pureOffTank = !!t.off_tank && !t.raider_count;   // nobody directly targets it — only the off-tank signal
     var rowCls = 'row ' + kind + (named ? ' named' : '') + (t.hurt ? ' hurt' : '')
-      + (t.off_tank ? ' offtank' : '') + (t.stale ? ' stale' : '');
+      + (t.off_tank ? ' offtank' : '') + (t.stale ? ' stale' : '') + (t.untargeted ? ' untgt' : '');
     // Name + flags: ★ named, * non-unique (with caveat tooltip), #idx for split
     // same-name mobs, owner for pets.
     var nm = esc(t.name);
@@ -612,6 +736,7 @@
     var ctHtml = pureOffTank ? '🛡' : String(ct);
     var ctCls = pureOffTank ? 'ct offtank-ct' : 'ct';
     var hpTxt = (t.hp_pct != null ? Math.round(t.hp_pct) + '%' : '—');
+    if (t.untargeted && t.hp_pct != null) hpTxt += ' · ' + selfAgo(t.seen_secs).replace(' ago', '');   // a remembered reading carries its age
     // #145 (overlay half) — absolute HP on player / needs-attention rows. The
     // bot aggregate is gaining hp_cur+hp_max on those rows; when present (and
     // hp_max > 100, guarding against a %-shaped or garbage value) append a dim
@@ -651,6 +776,7 @@
               +   '<span class="arrow">→</span>' + shown + more
               + '</div>';
     }
+    if (t.untargeted) whoLine = untgtWho(t);
     var ctTitle = pureOffTank ? 'held by an off-tank, not targeted'
       : (ct + ' raider' + (ct === 1 ? '' : 's') + ' targeting' + (raiders.length ? ': ' + esc(raiders.join(', ')) : ''));
     // data-k: stable identity for the FLIP reorder animation (glide when a
@@ -668,6 +794,7 @@
       +    whoLine
       +    timersLine(t.timers)
       +    deb
+      +    (t.untargeted ? tickBarHtml(key, t.keep_ms) : '')
       +  '</div>';
   }
 
@@ -692,7 +819,7 @@
     var kind = t.kind || 'npc';
     var tier = miniTier(t.hp_pct);
     var rowCls = 'row mrow ' + kind + ((kind === 'npc' && t.is_named) ? ' named' : '') + (t.hurt ? ' hurt' : '')
-      + (t.off_tank ? ' offtank' : '') + (t.stale ? ' stale' : '');
+      + (t.off_tank ? ' offtank' : '') + (t.stale ? ' stale' : '') + (t.untargeted ? ' untgt' : '');
     var tail = '<span class="nm wp-mini-name">' + esc(t.name) + '</span>' + ringChipHtml(t.ring) + ringMezHtml(t.ring);
     if (!t.id_proven && t.ambiguous) {
       tail += '<span class="amb" title="Non-unique name — another mob with this name may be alive too, so the debuffs counted here could belong to either.">*</span>';
@@ -722,6 +849,7 @@
       +    '<span class="hp ' + tier + ' wp-mini-num">' + (t.hp_pct != null ? Math.round(t.hp_pct) + '%' : '—') + '</span>'
       +    '<div class="bar wp-mini-bar"><div class="fill ' + tier + '" style="width:' + bw + '%"></div></div>'
       +    '<span class="mtail">' + tail + '</span>'
+      +    (t.untargeted ? tickBarHtml(rowKey(t), t.keep_ms) : '')
       +  '</div>';
   }
 
@@ -775,7 +903,27 @@
   try { if (localStorage.getItem('wp_ext_scope') === 'self') _scope = 'self'; } catch (e) {}
   var _keep = 60;
   try { var _k0 = parseInt(localStorage.getItem('wp_ext_self_keep'), 10); if (_k0 === 30 || _k0 === 60 || _k0 === 120 || _k0 === 300) _keep = _k0; } catch (e) {}
+  // Keep options for the untargeted rows (the guild lead, 2026-12-11): how long a tabbed-off mob counts down for
+  // (wp_ext_hold_secs: 12 default, 30, 60, 120) and how close a still mob is held (wp_ext_near_dist: off = 0, 100, 200, 400).
+  var _hold = 12, _near = 0;
+  try { var _h0 = parseInt(localStorage.getItem('wp_ext_hold_secs'), 10); if (_h0 === 12 || _h0 === 30 || _h0 === 60 || _h0 === 120) _hold = _h0; } catch (e) {}
+  try { var _n0 = parseInt(localStorage.getItem('wp_ext_near_dist'), 10); if (_n0 === 0 || _n0 === 100 || _n0 === 200 || _n0 === 400) _near = _n0; } catch (e) {}
+  (function(){
+    var hs = document.getElementById('holdSel'), ns = document.getElementById('nearSel');
+    if (hs) { hs.value = String(_hold); hs.addEventListener('change', function(){
+      var v = parseInt(hs.value, 10); _hold = (v === 30 || v === 60 || v === 120) ? v : 12;
+      try { localStorage.setItem('wp_ext_hold_secs', String(_hold)); } catch (e) {}
+      tick();
+    }); }
+    if (ns) { ns.value = String(_near); ns.addEventListener('change', function(){
+      var v = parseInt(ns.value, 10); _near = (v === 100 || v === 200 || v === 400) ? v : 0;
+      try { localStorage.setItem('wp_ext_near_dist', String(_near)); } catch (e) {}
+      tick();
+    }); }
+  })();
   function _paintScope(){
+    var hw = document.getElementById('holdWrap');
+    if (hw) hw.style.display = _scope === 'self' ? 'none' : '';   // the Self list has its own "keep for"
     var r = document.getElementById('scopeRaid'), g = document.getElementById('scopeGroup'), s = document.getElementById('scopeSelf');
     if (r) r.className = _scope === 'raid' ? 'on' : '';
     if (g) g.className = _scope === 'group' ? 'on' : '';
@@ -834,18 +982,20 @@
     var id = (t.spawn_id != null && t.spawn_id > 0)
       ? '<span class="known" title="Spawn id from the game client">#' + esc(t.spawn_id) + '</span>'
       : '<span class="noid" title="Zeal gave no spawn id for this one, so it is listed by name">no id</span>';
-    return '<div class="row selfrow' + (age < 5 ? ' now' : '') + (fade ? ' fade-' + fade : '') + '" data-k="' + esc('self:' + (t.spawn_id > 0 ? t.spawn_id : t.name)) + '">'
+    return '<div class="row selfrow' + (age < 5 ? ' now' : '') + (fade ? ' fade-' + fade : '') + '" data-k="' + esc(selfKey(t)) + '">'
       +    '<span class="nm-wrap"><span class="nm">' + esc(t.name) + '</span>' + id + '</span>'
       +    '<span class="ago">' + selfAgo(age) + '</span>'
       +    '<span class="hp ' + tier + '">' + (t.hp_pct != null ? Math.round(t.hp_pct) + '%' : '—') + '</span>'
       +    '<div class="bar"><div class="fill ' + tier + '" style="width:' + bw + '%"></div></div>'
       +    timersLine(t.timers)
+      +    (t.untargeted ? tickBarHtml(selfKey(t), t.keep_ms) : '')
       +  '</div>';
   }
   function renderSelf(payload){
     var rowsEl = document.getElementById('rows'), emptyEl = document.getElementById('empty');
     var cntEl = document.getElementById('cnt'), footEl = document.getElementById('foot');
     var list = Array.isArray(payload.targets) ? payload.targets : [];
+    noteTicks(list, selfKey);
     var html = '';
     for (var i = 0; i < list.length; i++) html += selfRowHtml(list[i], payload.keep_secs);
     cntEl.innerHTML = '<span>' + list.length + ' kept</span>';
@@ -857,6 +1007,7 @@
       rowsEl.__wpHtml = html;
       try { window.mimic && window.mimic.autoFitOverlay && window.mimic.autoFitOverlay(document.getElementById('wrap')); } catch (e) {}
     }
+    paintTicks(rowsEl);
   }
 
   var _lastPayload = null;
@@ -868,8 +1019,10 @@
     var cntEl   = document.getElementById('cnt');
     var footEl  = document.getElementById('foot');
     var all = (payload && Array.isArray(payload.targets)) ? payload.targets : [];
+    noteTicks(all, rowKey);
     var hiddenNow = 0;
     var targets = all.filter(function(t){
+      if (t.untargeted && isKilled(t)) return false;
       if (!_showOffTank && t.off_tank && !t.raider_count) return false;
       if (!_showPlayers && (t.kind === 'player' || t.kind === 'pet')) return false;
       if (_hidden.size && _hidden.has(rowKey(t))) { hiddenNow++; return false; }
@@ -993,12 +1146,25 @@
       }
       try { window.mimic && window.mimic.autoFitOverlay && window.mimic.autoFitOverlay(document.getElementById('wrap')); } catch (e) {}
     }
+    paintTicks(rowsEl);
     var footParts = [];
     if (anyAmb) footParts.push('<span><b>*</b> non-unique name — buffs/debuffs may be inaccurate (same-name mobs share a name on the pipe).</span>');
     if (hiddenNow > 0) footParts.push('<span>' + hiddenNow + ' hidden<span class="unhide" data-wp-interact data-unhide="1">show all</span></span>');
     if (footParts.length) { footEl.innerHTML = footParts.join(' · '); footEl.style.display = 'block'; }
     else footEl.style.display = 'none';
   }
+
+  // ☠ killed on an untargeted row (delegated: the rows are rebuilt by innerHTML). The button carries data-wp-interact, so
+  // the preload's hover handshake lets the click through the locked overlay.
+  (function(){
+    var re = document.getElementById('rows');
+    if (re) re.addEventListener('click', function(ev){
+      var b = ev.target && ev.target.closest ? ev.target.closest('.killbtn') : null;
+      if (!b) return;
+      ev.stopPropagation();
+      killMob(b.getAttribute('data-killname'), parseInt(b.getAttribute('data-killid'), 10) || 0);
+    });
+  })();
 
   // Footer "show all" restore — bound once (footer content is rebuilt each
   // render). Hover handshake so the click lands through the click-through veil.
@@ -1023,7 +1189,7 @@
   async function tick(){
     try {
       var asked = _scope;
-      var r = await fetch('http://127.0.0.1:'+PORT+'/api/extended-target?scope='+asked+(asked === 'self' ? '&keep='+_keep : '')+((asked === 'self' || _showPlayers) ? '&timers=1' : ''), { cache: 'no-store' });
+      var r = await fetch('http://127.0.0.1:'+PORT+'/api/extended-target?scope='+asked+(asked === 'self' ? '&keep='+_keep : '&hold='+_hold)+'&near='+_near+((asked === 'self' || _showPlayers) ? '&timers=1' : ''), { cache: 'no-store' });
       var p = await r.json();
       if (asked !== _scope) return;   // the switch flipped mid-request; the next tick is the right answer
       document.getElementById('conn').className = 'conn ok';

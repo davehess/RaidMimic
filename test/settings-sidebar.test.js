@@ -29,8 +29,10 @@ const h2s = [...html.matchAll(/^ {2}<h2\b([^>]*)>([\s\S]*?)<\/h2>/gm)].map((m) =
 }));
 
 describe('Settings section list', () => {
-  it('finds the 17 sections', () => {
-    expect(h2s.length).toBe(17);   // +1 2026-12-04: This PC → Files (agent log, Raid Mimic folder); +1 2026-12-06: Game → Steam Deck (Linux only)
+  it('finds the 18 sections', () => {
+    // +1 2026-12-04: This PC → Files (agent log, Raid Mimic folder); +1 2026-12-06: Game → Steam Deck (Linux only);
+    // +1 2026-12-11: This PC → Why Windows warns
+    expect(h2s.length).toBe(18);
   });
 
   it('Steam Deck is its own Game entry, listed only on Linux', () => {
