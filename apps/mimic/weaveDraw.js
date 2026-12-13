@@ -81,8 +81,8 @@
   // A landed weave lights up (the guild lead, 2026-11-09: "When we do weave we should highlight it"): a green outline that fades
   // over 900 ms, drawn by `stroke` (each painter gives its own shape).
   var FLASH_MS = 900;
-  // The highway and the Thin bar show four 2H swings ahead (were two): Basketweaver shows about four and a half, and ours
-  // scrolled twice as fast (the guild lead, 2026-11-09: "our weaving overlay is going faster than theirs").
+  // The highway and the Thin bar show four 2H swings ahead (were two): two scrolled twice as fast as players expect
+  // (the guild lead, 2026-11-09).
   var LOOK_SWINGS = 4.5;   // 2026-11-18: 4.5 swings with now 13% in, measured off a side-by-side screenshot, so the two bars can be compared
   function weaveFlash(c, ctx, st, now, stroke) {
     var o = st && st.outcome;
