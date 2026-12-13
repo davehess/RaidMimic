@@ -29,6 +29,12 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.45': [
+    'Officers: the "a visitor is asking" line now posts in the officer channel itself, not in the audit-trail thread inside it.',
+  ],
+  '4.1.44': [
+    'Officers: when a visitor asks for a pass, the bot now posts one line in the officer alert channel, so nobody has to watch the Visitors card.',
+  ],
   '4.1.43': [
     'Visitors can now ask for a pass by signing in with Discord from Raid Mimic. An officer allows or denies each one, picks what they see, and can revoke one or pause them all.',
     'New page for visitors: wolfpack.quest/visit walks through setup in about ten minutes.',

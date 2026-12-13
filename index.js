@@ -567,6 +567,39 @@ client.once(Events.ClientReady, async (readyClient) => {
   // New raidmimic.com guild registrations -> one card each in the officers' #feedback thread, every 10 minutes.
   setTimeout(() => _guildInterestNotice(readyClient).catch(() => {}), 150_000);
   setInterval(() => _guildInterestNotice(readyClient).catch(() => {}), 10 * 60_000);
+  // A visitor asking for a pass -> one line in the officer channel (utils/visitorPing.js; DECISIONS §699). Every 30 s:
+  // one small read, and it never throws. No channel configured: nothing is read at all.
+  // Where it posts (the guild lead, 2026-12-13, on the first live line: "went into the audit trail"):
+  // OFFICER_ALERT_CHANNEL_ID, else the CHANNEL the audit-trail thread sits in (officers read the channel, not a
+  // thread inside it). If that channel refuses the post, the line goes to the thread, so it is never lost.
+  {
+    const _visitorPingExplicit = process.env.OFFICER_ALERT_CHANNEL_ID;
+    const _visitorPingCh = _visitorPingExplicit || process.env.AUDIT_TRAIL_THREAD_ID;
+    if (_visitorPingCh) {
+      const _sb = require('./utils/supabase');
+      const _visitorPing = require('./utils/visitorPing').createPinger({
+        guildId: _sb.guildId(),
+        // quiet: the pinger says once on stdout when a pass fails, so a store outage is not a warn line every 30 s
+        select: (t, q) => _sb.select(t, q, { quiet: true }),
+        upsert: (t, rows, on) => _sb.upsert(t, rows, on, { quiet: true }),
+        log: (msg) => console.log(msg),
+        send: async (text) => {
+          const ch = await readyClient.channels.fetch(_visitorPingCh).catch(() => null);
+          if (!ch) throw new Error('no channel');
+          const msg = { content: text, allowedMentions: { parse: [] } };
+          const targets = await require('./utils/visitorPing').postTargets(ch, !!_visitorPingExplicit,
+            (id) => readyClient.channels.fetch(id).catch(() => null));
+          let lastErr = null;
+          for (const t of targets) {
+            try { await t.send(msg); return; } catch (e) { lastErr = e; }
+          }
+          throw lastErr || new Error('no channel');
+        },
+      });
+      setTimeout(() => _visitorPing(), 40_000);
+      setInterval(() => _visitorPing(), 30_000);
+    }
+  }
   // Quarm patch notes mirror (it never throws): a minute after boot, then every 6 hours.
   setTimeout(() => _syncQuarmPatchNotes(), 60_000);
   setInterval(() => _syncQuarmPatchNotes(), 6 * 60 * 60_000);

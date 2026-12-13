@@ -76,6 +76,7 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   `/api/agent/guest-links/decide|revoke|pause`, `utils/guestLinks.js`) or on `/admin/links` ("Visitors asking", `visitor-actions.ts`). A pass
   lasts until 1 AM Eastern and carries `raid_view` (`guestRaidViewFor(identity)` in `utils/mimicLink.js`: the global switch AND the pass's own
   choice). The officer-pasted code under "Guest links" is unchanged and is the fallback. Public walkthrough: `web/app/visit/page.tsx`.
+  A new ask also posts one line in the officer alert channel (`utils/visitorPing.js`, started in the bot's ready handler; watermark in `bot_kv`).
   Tests: `test/visitor-pass.test.js`, `test/visitor-pass-web.test.js`, `test/command-guests.test.js`.
 - **Extend and review (2026-10-30, §476)**: officer-only `GET /api/agent/guest-links` and `POST /api/agent/guest-links/extend` (`utils/guestLinks.js`;
   `forgetGuestSession` in `utils/mimicLink.js`). Extend is max(now, expiry) + 1 or 3 h; a key lapsed under 12 h can be revived, a revoked one never.
