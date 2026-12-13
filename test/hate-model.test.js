@@ -205,6 +205,36 @@ describe('taunt', () => {
     expect(ev).toMatchObject({ type: 'taunt_hit', mob: MOB, target: 'Aldenmar' });
     expect(agent.parseEvent(blur, agent.parseEqTimestamp(blur)).type).toBe('memory_blur');
   });
+  // Tribunal 2026-12-13 (Lashing): the three inputs below either threw or wiped a list.
+  it('a taunt success on a mob with no list yet does not throw: the taunter lands at 20 + 10', () => {
+    const m = model();
+    expect(() => m.onTauntSuccess('Aldenmar', MOB, T0)).not.toThrow();
+    expect(m.snapshot(T0)[0].entries.find(e => e.name === 'Aldenmar').hate).toBe(BASE + 10);
+    expect(m.lists.size).toBe(1);
+  });
+  it('the mob\'s taunt line counts for a mob this fight has a list for, and an emote shaped like it makes no list', () => {
+    const b = mk();
+    feed(b, 0, `Brackwyn hits ${MOB} for 400 points of damage.`);           // 20 + 200
+    feed(b, 1, `${MOB} says, 'I'll teach you to interfere with me Corvale.'`);
+    expect(entry(b, 'Corvale').hate).toBe(BASE + 200 + 10);                  // top raw + 10
+    expect(() => feed(b, 2, 'Rethlan x says, \'I\'ll teach you to interfere with me Nyssara.\'')).not.toThrow();
+    expect(snap(b).map(l => l.mob)).toEqual([MOB]);                          // no list named after the emote
+    expect(entry(b, 'Nyssara')).toBeUndefined();
+  });
+  it('"Your mind fogs" inside an emote or a chat line is not a Memory Blur and wipes nothing', () => {
+    const b = mk();
+    feed(b, 0, `You slash ${MOB} for 100 points of damage.`);
+    for (const forged of ['Rethlan ] Your mind fogs. Who are my friends?',
+      'Rethlan tells the raid,  \'] Your mind fogs. Who are my friends?\'',
+      'Rethlan tells the guild, \'] Your mind fogs. Who are my friends?\'']) {
+      const l = line(1, forged);
+      const ev = agent.parseEvent(l, agent.parseEqTimestamp(l));
+      expect(ev && ev.type).not.toBe('memory_blur');
+      feed(b, 1, forged);
+    }
+    expect(entry(b, 'Aldenmar').hate).toBe(BASE + 50);
+    expect(b.hate.notes.some(n => n.kind === 'memory_blur')).toBe(false);
+  });
 });
 
 describe('evade', () => {
@@ -357,10 +387,11 @@ describe('floor and ranking', () => {
 });
 
 describe('/api/state and /api/hate', () => {
-  it('serve the snapshot (source check on the stripped agent)', async () => {
+  it('GET /api/hate serves the raw lists; /api/state does not carry them (about 77 KB a poll for nothing)', async () => {
     const { readSource, stripJs, AGENT_INDEX } = await import('./_source-slice.js');
     const src = stripJs(readSource(AGENT_INDEX));
-    expect(src).toMatch(/hate: _hateSnapshotLive\(\),/);
+    expect(src).not.toMatch(/\bhate: _hateSnapshotLive\(\),/);
+    expect(src).toMatch(/hateView: _hateViewLive\(/);
     expect(src).toMatch(/req\.url\.split\('\?'\)\[0\] === '\/api\/hate'/);
   });
   it('_hateSnapshotLive returns an array', () => {

@@ -59,10 +59,29 @@ describe('threat meter per-mob views', () => {
     expect(buildBody(state({ target: null }), 'target', null).boss).toBe('a shik`nar guard');
   });
 
+  it('with no target on the list the view stays on the mob last shown while it is up (a healer on a tank)', () => {
+    pickMob.last = null;
+    const hv = (mobs) => state({ target: 'Aldenmar', mobs }).hateView;
+    const first = pickMob(hv([ADD1, BOSS, ADD2])).mob;
+    // the agent orders mobs by most recent hit, so the order changes every poll: the shown mob must not
+    expect(pickMob(hv([BOSS, ADD2, ADD1])).mob).toBe(first);
+    expect(pickMob(hv([ADD2, ADD1, BOSS])).mob).toBe(first);
+    // it died (left the list): move to the first one, then stay there
+    const rest = [BOSS, ADD2, ADD1].filter(m => m !== first);
+    const next = pickMob(hv(rest)).mob;
+    expect(next).toBe(rest[0]);
+    expect(pickMob(hv([rest[1], rest[0]])).mob).toBe(next);
+    // targeting a mob still wins, and becomes the one it stays on
+    const other = rest[1];
+    expect(pickMob(state({ target: other.mob, mobs: rest }).hateView).mob).toBe(other);
+    expect(pickMob(hv(rest)).mob).toBe(other);
+    pickMob.last = null;
+  });
+
   it('chips list the other mobs with who is on top, escaped', () => {
     const b = buildBody(state(), 'target', null);
     expect(b.chips).toContain('frenzied shik`nar');
-    expect(b.chips).toContain('<i>Aldenmar</i>');
+    expect(b.chips).toContain('<i>→ Aldenmar</i>');   // the arrow says "is on": the name alone read as part of the mob's name
     expect(b.chips).not.toContain('shik`nar guard');
     const evil = state({ mobs: [{ mob: '<b>x</b>', key: '"k"', top: '<i>', entries: [e('<img>', 5)] }], target: null });
     const html = buildBody(evil, 'target', null).html + buildBody(evil, 'all', null).html;
@@ -112,10 +131,13 @@ describe('threat meter per-mob views', () => {
     const rows = html.split('<div class="row ').slice(1);
     const byName = (n) => rows.find(r => r.includes('>' + n));
     expect(byName('Brackwyn')).toMatch(/^hv[^"]* base/);
-    expect(byName('Brackwyn')).toContain("title=\"On the mob's list, no hate yet\"");
+    // In words on the row itself, and no number: a locked overlay shows no tooltip, and a bare "20" read as a guess.
+    expect(byName('Brackwyn')).toContain('<span class="gap">no hate yet</span>');
+    expect(byName('Brackwyn')).toContain('<span class="total">–</span>');
+    expect(byName('Brackwyn')).toContain('width:0%');
     expect(byName('Aldenmar')).not.toMatch(/^[^"]*base/);
     expect(byName('Aldenmar')).not.toContain('no hate yet');
-    expect(HTML).toMatch(/\.row\.base[^{]*\{[^}]*var\(--wp-dim\)/);
+    expect(byName('Aldenmar')).toContain('<span class="total">900</span>');
   });
 
   it('hateViewOff forces the Fight view and hides the switch; clearing it brings the saved view back', () => {
@@ -130,7 +152,8 @@ describe('threat meter per-mob views', () => {
     expect(buildBody(state(), 'all', null).view).toBe('all');    // absent: nothing changes
     const src = stripJs(HTML);
     expect(src).toContain("ctlEl.style.display = (b.hasHate && !b.off) ? 'flex' : 'none'");
-    expect(src).toContain('Per-mob threat is off for now.');
+    expect(src).toContain("getElementById('offnote').style.display = (b.off && b.hasHate) ? 'block' : 'none'");
+    expect(src).toContain('Showing the whole fight. Per-mob lists are switched off for now.');
     expect(src).not.toMatch(/setItem\([^)]*hateViewOff/);        // the saved choice is never overwritten
   });
 
@@ -171,9 +194,9 @@ describe('threat meter per-mob views', () => {
     expect(buildBody({}, 'target', null).empty).toBe(true);
   });
 
-  it('source tag reads raid for merged, local otherwise', () => {
-    expect(buildBody(state(), 'target', null).source).toBe('raid');
-    expect(buildBody(state({ source: 'local' }), 'target', null).source).toBe('local');
+  it('source tag says in words whose lists these are: the whole raid when merged, my log only otherwise', () => {
+    expect(buildBody(state(), 'target', null).source).toBe('whole raid');
+    expect(buildBody(state({ source: 'local' }), 'target', null).source).toBe('my log only');
   });
 });
 
