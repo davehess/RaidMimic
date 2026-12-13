@@ -349,7 +349,7 @@ describe('command.html: the Guests card', () => {
     const cases = [
       ['deny', { 'data-vact': 'deny', 'data-vid': '123456789012345678' }, 'Deny', 'Deny?', '/api/guest-decide'],
       ['revoke', { 'data-vact': 'revoke', 'data-guest-id': SID }, 'Revoke', 'Revoke?', '/api/guest-revoke'],
-      ['pause', { 'data-vact': 'pause', 'data-vpaused': '1' }, 'Hide raid view (all)', 'Hide?', '/api/guest-pause'],
+      ['pause', { 'data-vact': 'pause', 'data-vpaused': '1' }, 'Hide raid view (all)', 'Hide raid view?', '/api/guest-pause'],
     ];
     for (const [name, attrs, label, armed, route] of cases) {
       it(name + ': first press arms (no request), second within 3 s acts, after 3 s it reverts', () => {
@@ -359,6 +359,8 @@ describe('command.html: the Guests card', () => {
         r.env.visitorPress(b);
         expect(r.calls.length).toBe(0);
         expect(r.draw()).toContain('>' + armed + '</button>');   // survives a re-render from state
+        // an armed button looks armed (filled), not only relabelled: the "?" alone was missed at this size (Tribunal, 2026-12-13)
+        expect(r.draw()).toMatch(new RegExp('class="vbtn danger armed" data-vact="' + name + '"'));
         r.clock.t += 1500;
         expect(r.draw()).toContain('>' + armed + '</button>');
         r.env.visitorPress(b);
@@ -377,6 +379,18 @@ describe('command.html: the Guests card', () => {
       const r = rig();
       r.env.visitorPress(r.btn({ 'data-vact': 'allow', 'data-vid': '123456789012345678' }));
       expect(r.calls.length).toBe(1);
+      // the button pressed is the answer sent: Allow never posts a deny, and the reverse
+      expect(r.calls[0].body).toMatchObject({ discord_id: '123456789012345678', decision: 'allow', raid_view: false });
+    });
+    it('the second press on Deny posts a deny for that visitor', () => {
+      const r = rig();
+      const b = r.btn({ 'data-vact': 'deny', 'data-vid': '123456789012345678' });
+      r.env.visitorPress(b); r.env.visitorPress(b);
+      expect(r.calls.length).toBe(1);
+      expect(r.calls[0].body).toMatchObject({ discord_id: '123456789012345678', decision: 'deny', raid_view: false });
+    });
+    it('the armed style exists, so an armed button is filled', () => {
+      expect(cmd).toMatch(/\.vbtn\.armed\{[^}]*background:/);
     });
   });
   it('escapes a hostile visitor name and a hostile pass label', () => {

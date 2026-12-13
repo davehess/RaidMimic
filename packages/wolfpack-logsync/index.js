@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.19": ["Fixed: a taunt on a mob Mimic was not yet tracking could stop Mimic reading your log until a restart. No single log line can stop the reader now.", "Threat meter: on a boss whose script drops its target's hate (Warlord Gintolaken), the meter follows the drop when the boss turns to someone else.", "Threat meter: a row with no hate yet says so, the view stays on one mob when you are not targeting one, and the tag reads whole raid or my log only.", "Officers: an armed Deny, Revoke or Hide raid view button turns solid red."],
   "4.1.18": ["Threat meter: a weapon swap or a discipline no longer freezes your melee hate. Three big hits in a row become the new normal.", "Threat meter: someone on a mob's list with no hate yet now shows dimmed, so the list reads as who is next.", "Officers: Deny, Revoke and Hide raid view now take two presses, so a slip mid-fight cannot remove a visitor."],
   "4.1.17": ["Threat meter: melee no longer reads about double. Each swing is now priced from your recent normal hits, not your biggest hit ever, and it resets each fight.", "Threat meter: everyone on a mob's list starts at the small amount of hate the server gives on engage, and pure casters count a little less spell hate, as in game.", "Officers: the Command Center's Guests card is now Visitors. Allow or deny a visitor who asks, pick what they see, see who is running, revoke one, or pause them all."],
   "4.1.16": ["Threat meter: heals now count the hate the server gives them for a high-level tank, and the top row's tooltip says it is Mimic's own count."],
@@ -1401,7 +1402,8 @@ function parseEvent(line, ts) {
   m = line.match(/\]\s+(.+?)\s+says,\s*['"]I'll teach you to interfere with me (\S+?)\.['"]\s*$/i);
   if (m) return { ts: tsIso, type: 'taunt_hit', mob: m[1], target: m[2] };
   // Memory Blur, as the server prints it on success; it names no mob. Handled by the hate model only.
-  if (/\]\s+Your mind fogs\.\s+Who are my friends\?/i.test(line)) return { ts: tsIso, type: 'memory_blur' };
+  // Anchored to the start of the line: unanchored, a chat or emote line carrying "] Your mind fogs…" wiped the list (Tribunal, 2026-12-13).
+  if (/^\[[^\]]*\]\s+Your mind fogs\.\s+Who are my friends\?/i.test(line)) return { ts: tsIso, type: 'memory_blur' };
 
   // ── Taunt skill ──────────────────────────────────────────────────────────
   // "You attempt to taunt Lord Nagafen."  — attempt (always logged, even if resisted)
@@ -11752,12 +11754,43 @@ class HateModel {
     if (prev != null && ms - prev >= 0 && ms - prev < HATE_TAUNT_DEDUPE_MS) return false;
     this._tauntAt.set(dk, ms);
     if (this._tauntAt.size > 500) this._tauntAt.clear();
-    this.onTauntAttempt(player, mob, ms, opts);
-    const e = list.entries.get(player);
+    // Ensure the taunter on THIS list. Going through onTauntAttempt re-read the list by name, and a list that was just
+    // created empty counts as expired there, so it was replaced and the entry landed on the replacement: `e` was
+    // undefined and the line threw (a taunt success on a mob with no list yet; Tribunal, 2026-12-13).
+    const e = this._ensure(list, player, ms, opts.petOwner);
     let topOther = 0;
     for (const o of list.entries.values()) if (o !== e && o.hate > topOther) topOther = o.hate;
     this._add(e, e.hate >= topOther ? 10 : topOther + 10 - e.hate, ms);
     return true;
+  }
+  // One melee swing (hit or miss) a mob made at a player. Tracks the mob's current melee target on its list (never creates
+  // a list). A switch A -> B is confirmed once B has been swung at in 2 distinct log seconds with no swing at A since the
+  // first of them (a rampage puts single stray swings elsewhere). With opts.hateDrop (the mob's script drops its target's
+  // hate to opts.pct percent) a confirmed switch cuts A's hate, unless the model already has B at or above A (a taunt).
+  // The state lives on the list, so every path that deletes a list clears it.
+  onMobSwing(mob, player, ms, opts) {
+    if (!player) return;
+    ms = HateModel._t(ms);
+    const list = this._list(mob, ms, false);
+    if (!list) return;
+    const sec = Math.floor(ms / 1000);
+    const s = list.swing;
+    if (!s) { list.swing = { cur: player, cand: null, last: 0 }; return; }
+    if (player === s.cur) { s.cand = null; return; }
+    if (player !== s.cand) { s.cand = player; s.last = sec; return; }
+    if (sec === s.last) return;   // the same log second as the last swing at B: still one second
+    const prev = s.cur;
+    s.cur = player; s.cand = null;
+    if (!opts || !opts.hateDrop || tuneNum('flag_hate_drop_infer', 1) === 0) return;
+    const ea = list.entries.get(prev);
+    if (!ea) return;
+    const eb = this._ensure(list, player, ms, null);
+    if (!(ea.hate > eb.hate)) return;
+    const pct = opts.pct > 0 && opts.pct <= 100 ? opts.pct : 1;
+    ea.hate = Math.max(1, Math.floor(ea.hate * pct / 100));
+    ea.est.add('hate_drop');
+    this.notes.push({ kind: 'hate_drop', mob: list.mob, player: prev, ms, est: true });
+    if (this.notes.length > 20) this.notes.shift();
   }
   // Rogue Evade: subtract min(level*10, 500). When the rogue was the mob's top and the list has more than 2 haters, the
   // hate becomes the midpoint of #2 and #3 if that is lower. The evade line names no mob, so `mob` null means every list
@@ -12416,9 +12449,43 @@ class EncounterBuilder {
     }
     this.hate.onSwing(attacker, event.defender, { hit: false, amount: 0, petOwner }, Date.parse(event.ts));
   }
+  // A mob's melee swing at a player: a damage line ("<mob> hits YOU for N points of damage.") or an avoid line
+  // ("<mob> tries to hit <player>, but misses!"). Feeds HateModel.onMobSwing (hate-drop inference).
+  _hateMobSwing(event) {
+    if (this.silent) return;
+    const atk = event.attacker, def = event.defender;
+    if (!atk || !def || /^you$/i.test(atk) || !this.hate.hasMob(atk)) return;
+    const player = /^you$/i.test(def) ? this.character : def;
+    if (!player || (player !== this.character && (this._hateMobish(def) || this._hatePetOwner(def)))) return;
+    const pct = this._hateDropPct(atk);
+    this.hate.onMobSwing(atk, player, Date.parse(event.ts), pct ? { hateDrop: true, pct } : null);
+  }
+  // The mob's script hate-drop percent (0 = none), from the scripted-mechanics dataset; cached per mob name until the
+  // dataset or the observer's zone changes.
+  _hateDropPct(mob) {
+    const c = this._hateDropCache || (this._hateDropCache = new Map());
+    const k = HateModel._key(mob);
+    const r = c.get(k);
+    let zone = null;
+    try { const st = _meZealFor(String(this.character || '').toLowerCase()); if (st && st.zone != null && Number.isFinite(Number(st.zone))) zone = Number(st.zone); } catch { zone = null; }
+    if (r && r.src === _questScripted && r.zone === zone) return r.pct;
+    let pct = 0;
+    try {
+      const cached = _mobInfoByName.get(_mobInfoCacheKey(mob, zone));
+      const rows = scriptMechanicsFor(mob, zone, cached && cached.mob ? cached.mob.id : null);
+      const row = Array.isArray(rows) ? rows.find(x => x && x.type === 'hate_drop' && !x.removes) : null;
+      if (row) pct = Number(row.pct) > 0 ? Number(row.pct) : 1;
+    } catch { pct = 0; }
+    if (c.size >= 200) c.clear();
+    c.set(k, { src: _questScripted, zone, pct });
+    return pct;
+  }
   _hateTauntSay(event) {
     if (this.silent || !event.mob || !event.target) return;
     const who = /^you$/i.test(event.target) ? this.character : event.target;
+    // The line is a mob SAYING it, and an emote can fake the shape ("/em x says, '…'" reads as a two-word speaker). So
+    // the speaker has to be a mob this fight already has a list for, or a name in the NPC catalog (Tribunal, 2026-12-13).
+    if (!this.hate.hasMob(event.mob) && !_isCatalogNpcName(event.mob)) return;
     if (who) this.hate.onTauntSuccess(who, event.mob, Date.parse(event.ts), { petOwner: this._hatePetOwner(who) });
   }
   // The Memory Blur line names no mob: the observer's current target when its list is known, else the mob most recently damaged.
@@ -13795,6 +13862,8 @@ class EncounterBuilder {
       }
     }
 
+    if (event.type === 'damage' && event.attacker && event.defender && !event.isRampage && !event.nonMelee && !event.ds
+        && (event.ability === 'hit' || MELEE_ABILITIES.has(String(event.ability || '').toLowerCase()))) this._hateMobSwing(event);
     // Tank-meter inbound damage. Sum incoming damage per player so the
     // overlay's "Tank" tab can show who's eating the boss's melee — same
     // perPlayer scoreboard, swapped data source (.took instead of .dmg).
@@ -13948,6 +14017,7 @@ class EncounterBuilder {
     }
     if (event.type === 'avoid' && event.defender) {
       this._hateAvoid(event);
+      this._hateMobSwing(event);
       const def = /^you$/i.test(event.defender) ? (this.character || 'You') : event.defender;
       const k = event.kind || 'miss';
       const col = k === 'miss' ? 'misses'
@@ -21780,7 +21850,8 @@ function _serializeForDashboard() {
     // Prefer the focused character's encounter when the agent is watching
     // multiple logs (one player, several characters). Falls back to the last-write-wins global
     // when no per-character entry exists, preserving single-character UX.
-    hate: _hateSnapshotLive(),
+    // The raw per-mob lists are NOT carried here: no overlay reads them (the meter reads hateView) and they added about
+    // 77 KB to every poll of every overlay in a 72-raider fight (Tribunal, 2026-12-13). GET /api/hate still serves them.
     hateView: _hateViewLive(_activeCharacter),
     hateViewOff: _hateViewOff(),   // tuning flag_threat_fight_view = 1: the overlay shows the fight-wide view only
     currentEncounterThreat: (() => {
@@ -39277,6 +39348,7 @@ const COMMAND_HTML = `<!doctype html>
   .vbtn.ext{color:#f0c419;border-color:rgba(240,196,25,0.5)}
   .vbtn.allow{background:#238636;border-color:#2ea043;color:#fff}
   .vbtn.danger{color:#f87171;border-color:rgba(248,113,113,0.6)}
+  .vbtn.armed{background:rgb(248 113 113);border-color:rgb(248 113 113);color:rgb(13 17 23);font-weight:700}
   .vbtn:hover{filter:brightness(1.25)}
   .vbtn:disabled{opacity:0.45;cursor:default}
   .verr{font-size:9px;color:#f87171;padding:0 0 2px 14px}
@@ -40220,7 +40292,7 @@ const COMMAND_HTML = `<!doctype html>
       if (rvOn === true || rvOn === false) {
         var paused = rvOn === false, kp = 'p:all';
         h += '<div class="vpause"><span class="vnote">' + (paused ? 'Raid view is hidden from every visitor. Uploads keep working.' : '<b>PvP or private pull?</b> Hides our callouts and timers from every visitor. Uploads keep working.') + '</span>'
-           +   visBtn('danger', 'pause', 'data-vpaused="' + (paused ? '0' : '1') + '"', paused ? 'Show raid view' : 'Hide raid view (all)', kp, 'pause', paused ? 'Show?' : 'Hide?', now)
+           +   visBtn('danger', 'pause', 'data-vpaused="' + (paused ? '0' : '1') + '"', paused ? 'Show raid view' : 'Hide raid view (all)', kp, 'pause', paused ? 'Show raid view?' : 'Hide raid view?', now)
            +   '</div>' + visErrLine(kp, now);
       }
     }
@@ -71366,6 +71438,7 @@ const TAIL_STALL_MS        = 15_000;   // no finished read / one read hung this 
 const TAIL_WATCHDOG_MS     = 5_000;    // watchdog cadence while healthy
 const TAIL_STALLED_POLL_MS = 500;      // sync-read cadence while stalled (triggers need it fast)
 const _tailStatus = new Map();         // basename → { stalled, stalls, syncReads, lastStallAt }
+let _tailLineErrAt = 0;                // last "skipped a log line" notice (one a minute, on stdout)
 
 async function tailFile(logPath, onLine, opts = {}) {
   let stat;
@@ -71400,7 +71473,16 @@ async function tailFile(logPath, onLine, opts = {}) {
     buf += text;
     const lines = buf.split(/\r?\n/);
     buf = lines.pop() || '';
-    for (const line of lines) if (line) onLine(line);
+    // One line that throws must never stop the reader: `pos` moves only after the loop, so an escaped throw re-read the
+    // same bytes and threw on the same line every 150 ms until a restart (Tribunal, 2026-12-13). Skip the line instead.
+    for (const line of lines) {
+      if (!line) continue;
+      try { onLine(line); }
+      catch (e) {
+        const now = Date.now();
+        if (now - _tailLineErrAt > 60000) { _tailLineErrAt = now; console.log(`[${base}] skipped a log line that failed to parse: ${e && e.message ? e.message : e}`); }
+      }
+    }
     pos = newPos;
     gen++;
   };

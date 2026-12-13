@@ -432,6 +432,23 @@ next touch one rather than assuming a missing row means a missing doc.
       discipline used to lock the window at the old mean); the hit window holds at most 300 names; a row that is only the
       engage 20 draws dimmed ("On the mob's list, no hate yet"); and tuning `flag_threat_fight_view` = 1 sends every
       member's meter back to the fight-wide view within a minute (visitors get no tuning, so it does not reach them).
+    - **After the six trials on the whole 3.2.4 to 3.3.0 change (agent 4.1.19, DECISIONS §701):**
+      - a taunt success on a mob with no list yet threw inside the model, and because the log reader moves its position
+        only after a chunk, it re-read and re-threw on that line until a restart (every agent since 4.1.14). Fixed at the
+        cause, and the reader now skips a line whose handler throws (`test/tail-watchdog.test.js`);
+      - the mob's taunt line counts only for a mob with a list or a catalog name (an emote could fake it), and the Memory
+        Blur line is anchored to the line start (a chat line could wipe a list);
+      - **scripted hate drops are inferred** (`HateModel.onMobSwing`, `test/hate-drop.test.js`): on a mob whose scripted
+        mechanics carry `hate_drop` (Warlord Gintolaken: each second a 1-in-45 chance the current target falls to 1%),
+        when its melee turns from A to B in two distinct log seconds with no swing at A between, and the model still has
+        A above B, A is cut to 1%. Off switch: tuning `flag_hate_drop_infer` = 0. **Unproven live**: an overtake the model
+        under-counted reads as a drop;
+      - the Target view stays on the mob last shown when you are not targeting one (it swapped about once a second for a
+        healer); a no-hate row says "no hate yet" with no number; the source tag reads "whole raid" / "my log only"; an
+        armed Visitors button is filled red; `/api/state` no longer carries the raw lists (about 77 KB a poll).
+      - **Known limits, not fixed:** same-named mobs share one list and one death wipes it (the Rathe Councilmen);
+        your own death or zoning empties your own lists until the raid's merged lists refill them; a visitor's own row
+        is not in the raid's merged lists (the bot refuses a visitor's hate upload), so others see a visitor by estimate.
     - **Open:** K = 0.63 is a proxy fitted to one 30 s warrior sample, not a server constant (the server prices a swing
       at weapon damage + damage bonus, hit or miss); the x0.8 rests on two test characters and is assumed for Magician
       and Necromancer; pets have no entry of their own; the doubled normal nuke (8712 vs 4404) was not reproduced from
