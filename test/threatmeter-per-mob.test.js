@@ -70,6 +70,16 @@ describe('threat meter per-mob views', () => {
     expect(html).toContain('&lt;img&gt;');
   });
 
+  it("a test server's #hatelist number sits next to the model's, with the melee bonus and a feign", () => {
+    const withSrv = Object.assign({}, ADD2, { entries: [
+      e('Zarrin', 2500, { server_hate: 2600, server_bonus: 2250 }),
+      e('Aldenmar', 0, { src: 'server', server_hate: 900, server_feigned: true }),
+    ] });
+    const html = buildBody(state({ target: 'a shik`nar scout', mobs: [withSrv] }), 'target', null).html;
+    expect(html).toContain('<span class="srv">srv 3k +2k</span>');   // the meter's own k rounding; exact values go to the grading file
+    expect(html).toContain('srv 900 FD');
+    expect(buildBody(state(), 'target', null).html).not.toContain('class="srv"');   // live: no #hatelist, no column
+  });
   it('gap readout shows only when you are not on top', () => {
     const below = buildBody(state(), 'target', 'a frenzied shik`nar').html;
     expect(below).toContain('to top');

@@ -2180,9 +2180,20 @@ async function _httpsJson(url, opts = {}) {
     req.end();
   });
 }
+// A test run against a local stand-in bot (docs/RUNBOOK-hate-sim.md) launches Mimic with MIMIC_BOT_URL, e.g.
+// http://127.0.0.1:8787/api/agent/encounter: every call Mimic and its agent would make to the guild's bot goes there
+// instead, so nothing from a test server reaches the guild. Read at call time and never saved into the config, so a
+// normal launch is back on the guild's bot. Only a localhost address is taken; anything else is ignored.
+function _botTestUrl() {
+  const o = String(process.env.MIMIC_BOT_URL || '').trim();
+  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/api\/agent\/encounter$/i.test(o) ? o : null;
+}
+function _effectiveBotUrl(cfg) {
+  return _botTestUrl() || cfg.botUrl;
+}
 function _botBaseUrl(cfg) {
   // cfg.botUrl points at /api/agent/encounter — strip to the origin.
-  try { return new URL(cfg.botUrl).origin; }
+  try { return new URL(_effectiveBotUrl(cfg)).origin; }
   catch { return 'https://wolfpackparse.up.railway.app'; }
 }
 function _stopWindowDrag() {
@@ -4776,7 +4787,7 @@ async function launchAgent() {
   // that's needless exposure. The agent reads --token OR env WOLFPACK_TOKEN.
   const uploadToken = resolveUploadToken(cfg);
   if (uploadToken && cfg.botUrl) {
-    args.push('--bot-url', cfg.botUrl);
+    args.push('--bot-url', _effectiveBotUrl(cfg));
   }
   // Auto-detect the EQ install dir + every eqlog_*_pq.proj.txt file in it.
   // The agent REQUIRES --log <path> (one per log) or it exits with
@@ -4874,6 +4885,8 @@ async function launchAgent() {
   // when we have a token + upload URL — local-only installs leave it unset so
   // the agent never tries to upload.
   if (uploadToken && cfg.botUrl) env.WOLFPACK_TOKEN = uploadToken;
+  // A test run's local stand-in bot also replaces the agent's own default, so nothing it fetches on its own goes to the guild.
+  if (_botTestUrl()) env.WOLFPACK_BOT_URL = _botTestUrl();
   // The Chat cache key + the identity it belongs to (see "Chat cache"). Anything inherited from our own environment is
   // dropped first: only Mimic's decision counts, and no decision means no cache.
   delete env.WOLFPACK_CHAT_CACHE_KEY; delete env.WOLFPACK_CHAT_CACHE_ID;
@@ -11386,7 +11399,8 @@ function currentStatus() {
     // #74 Part 3 — "reverted to last-known-good" notice (shown ~30 min after a
     // crash-loop auto-rollback so the dashboard/settings can surface it).
     lkgReverted: _lkgReverted && (Date.now() - _lkgReverted.at < 30 * 60_000) ? _lkgReverted : null,
-    botUrl: cfg.botUrl,
+    botUrl: _effectiveBotUrl(cfg),
+    botTestOverride: !!_botTestUrl(),
     // The guild this install points at ({ slug, display_name, url, site }); the pages name it in the sign-in copy.
     hub: hubs.hubOf(cfg),
     // The guild the pages' wording and links name ({ name, site }), or null for "your guild" with no link (_guildForUi).
@@ -11427,7 +11441,7 @@ function pushStatus() {
   try { _syncMapTimersPopped(); } catch (e) { void e; }   // the Map hides its own list while the pop-out is on
 }
 function tooltipFor(s) {
-  const v = `v${app.getVersion()}`;
+  const v = `v${app.getVersion()}${_botTestUrl() ? ' · TEST BOT (local)' : ''}`;
   if (!s.agentRunning) return `Raid Mimic ${v} — agent starting…`;
   // Setup state wins the tooltip when something's wrong — the tray icon is the
   // last visible Mimic surface for users who hide the window, so the tooltip
