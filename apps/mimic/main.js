@@ -2180,9 +2180,20 @@ async function _httpsJson(url, opts = {}) {
     req.end();
   });
 }
+// A test run against a local stand-in bot (scripts/hate-sim-bot.js; docs/RUNBOOK-mimic-tripwire.md) launches Mimic with MIMIC_BOT_URL, e.g.
+// http://127.0.0.1:8787/api/agent/encounter: every call Mimic and its agent would make to the guild's bot goes there
+// instead, so nothing from a test server reaches the guild. Read at call time and never saved into the config, so a
+// normal launch is back on the guild's bot. Only a localhost address is taken; anything else is ignored.
+function _botTestUrl() {
+  const o = String(process.env.MIMIC_BOT_URL || '').trim();
+  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/api\/agent\/encounter$/i.test(o) ? o : null;
+}
+function _effectiveBotUrl(cfg) {
+  return _botTestUrl() || cfg.botUrl;
+}
 function _botBaseUrl(cfg) {
   // cfg.botUrl points at /api/agent/encounter — strip to the origin.
-  try { return new URL(cfg.botUrl).origin; }
+  try { return new URL(_effectiveBotUrl(cfg)).origin; }
   catch { return 'https://wolfpackparse.up.railway.app'; }
 }
 function _stopWindowDrag() {
@@ -2224,12 +2235,29 @@ let zealLastConnectedPids = [];
 // status. We coalesce events into a ~2s window: one sample per type per flush
 // (the agent keeps the latest), plus per-type counts, so a chatty pipe doesn't
 // hammer the localhost endpoint or balloon the payload.
-const _zealPending = { events: [], sampledTypes: new Set() };
+const _zealPending = { events: [], sampledTypes: new Set(), melee: [] };
+// Zeal pipe type 11 = the player's own melee swings (/pipemelee): one compact record per swing, forwarded to the agent for
+// the per-fight hand/timing summary. Bounded; a malformed object is dropped.
+function _zealMeleeNote(obj) {
+  if (!obj || (obj.type !== 11 && obj.type !== '11') || typeof obj.character !== 'string') return;
+  let d = obj.data;
+  if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return; } }
+  if (!d || typeof d !== 'object') return;
+  const s = (v, n) => (typeof v === 'string' ? v.slice(0, n) : undefined);
+  const num = (v) => (typeof v === 'number' && isFinite(v) ? v : undefined);
+  _zealPending.melee.push({
+    character: obj.character.slice(0, 40), at: Date.now(), t: num(d.t), hand: s(d.hand, 12), result: s(d.result, 16),
+    damage: num(d.damage), skill_type: num(d.skill_type), target: s(d.target, 64), target_id: num(d.target_id),
+    anim: num(d.anim),
+  });
+  if (_zealPending.melee.length > 2000) _zealPending.melee.splice(0, _zealPending.melee.length - 2000);
+}
 function _flushZealToAgent() {
   if (!agentPort) return;
   const conn = zealLastConnectedPids;
-  if (_zealPending.events.length === 0 && conn.length === 0) return;
-  const body = JSON.stringify({ connectedPids: conn, events: _zealPending.events });
+  if (_zealPending.events.length === 0 && conn.length === 0 && _zealPending.melee.length === 0) return;
+  const body = JSON.stringify({ connectedPids: conn, events: _zealPending.events, melee: _zealPending.melee });
+  _zealPending.melee = [];
   _zealPending.events = [];
   _zealPending.sampledTypes.clear();
   const req = http.request({
@@ -3307,6 +3335,7 @@ function startZealCapture() {
         try { _mapDirect.note(obj); } catch (e) { void e; }   // the Map's direct position path (a no-op unless it is up)
         try { _zealChatNote(obj); } catch (e) { void e; }     // the Chat overlay's channels (a no-op unless it is open)
         try { _zealFastLineNote(obj); } catch (e) { void e; } // the server's two enrage lines, to the agent at once
+        try { _zealMeleeNote(obj); } catch (e) { void e; }    // pipe type 11 (own melee swings) to the agent's fight summary
         try { _weaveHub.note(obj); } catch (e) { void e; }    // the Weave timer: your swings and bandolier loads, timed at arrival (a no-op unless a lane is listening)
       },
     });
@@ -4758,7 +4787,7 @@ async function launchAgent() {
   // that's needless exposure. The agent reads --token OR env WOLFPACK_TOKEN.
   const uploadToken = resolveUploadToken(cfg);
   if (uploadToken && cfg.botUrl) {
-    args.push('--bot-url', cfg.botUrl);
+    args.push('--bot-url', _effectiveBotUrl(cfg));
   }
   // Auto-detect the EQ install dir + every eqlog_*_pq.proj.txt file in it.
   // The agent REQUIRES --log <path> (one per log) or it exits with
@@ -4842,6 +4871,7 @@ async function launchAgent() {
     const mp = require('./modelLibrary').modelPaths(app.getPath('userData'));
     env.WOLFPACK_MODELS_DIR = mp.exportsDir;
     env.WOLFPACK_MODELS_PREFS = mp.prefsFile;
+    env.WOLFPACK_ZONES_DIR = mp.zonesDir;   // the textured zones Mimic converted (the replay's Textured button)
   } catch (e) { void e; }
   // Plural, path-delimited. The agent prefers this over its own watched-log
   // inference, which cannot see a folder that has never produced a log.
@@ -4855,6 +4885,8 @@ async function launchAgent() {
   // when we have a token + upload URL — local-only installs leave it unset so
   // the agent never tries to upload.
   if (uploadToken && cfg.botUrl) env.WOLFPACK_TOKEN = uploadToken;
+  // A test run's local stand-in bot also replaces the agent's own default, so nothing it fetches on its own goes to the guild.
+  if (_botTestUrl()) env.WOLFPACK_BOT_URL = _botTestUrl();
   // The Chat cache key + the identity it belongs to (see "Chat cache"). Anything inherited from our own environment is
   // dropped first: only Mimic's decision counts, and no decision means no cache.
   delete env.WOLFPACK_CHAT_CACHE_KEY; delete env.WOLFPACK_CHAT_CACHE_ID;
@@ -7043,6 +7075,8 @@ function _models() {
       // Mimic's log file, not stdout: when Mimic was started from a shell that has since closed, console.log threw
       // EPIPE as an uncaught exception and the Models window never got its answer (the guild lead, 2026-11-27).
       log: (m) => appendAgentLog(String(m) + '\n'),
+      // The textured zone is only built between fights: the agent's own word on whether one is live (DECISIONS §693).
+      zoneGate: () => _agentCall('GET', '/api/state'),
     });
   }
   return _modelLib;
@@ -7071,15 +7105,26 @@ function openModels() {
 // overlay feature-parity checklist, _overlayEntries and _HIDEALL_FLAGS stay out of it. Returns
 // false when the agent has no port yet, so the caller can fall back to the browser route.
 let feedbackWindow = null;
-function openFeedback() {
+// FB-143: the fight a report is about, from a page's `openFeedback({ fight, web, from, to })`. Ids and ISO times only; a
+// bad value drops the whole context (the form then opens plain). Returns '' or '&fight=…&web=…&from=…&to=…'.
+function _feedbackFightQuery(ctx) {
+  if (!ctx || typeof ctx !== 'object' || typeof ctx.fight !== 'string' || !/^[0-9a-z]{1,12}-[0-9a-f]{6}$/.test(ctx.fight)) return '';
+  const from = typeof ctx.from === 'string' ? Date.parse(ctx.from) : NaN;
+  const to = typeof ctx.to === 'string' ? Date.parse(ctx.to) : NaN;
+  if (!(from > 0) || !(to >= from)) return '';
+  const web = typeof ctx.web === 'string' && /^[0-9a-f-]{8,64}$/i.test(ctx.web) ? '&web=' + ctx.web : '';
+  return '&fight=' + ctx.fight + web + '&from=' + encodeURIComponent(new Date(from).toISOString()) + '&to=' + encodeURIComponent(new Date(to).toISOString());
+}
+function openFeedback(ctx) {
   if (!agentPort) return false;
-  const url = `http://127.0.0.1:${agentPort}/?feedback=1`;
+  const fightQ = _feedbackFightQuery(ctx);
+  const url = `http://127.0.0.1:${agentPort}/?feedback=1` + fightQ;
   if (feedbackWindow && !feedbackWindow.isDestroyed()) {
     try { if (feedbackWindow.isMinimized()) feedbackWindow.restore(); } catch (e) { void e; }
     feedbackWindow.show();
     feedbackWindow.focus();
-    // The agent came back on another port: this window is pointed at nothing, so follow it.
-    if (!feedbackWindow.webContents.getURL().startsWith(`http://127.0.0.1:${agentPort}/`)) {
+    // The agent came back on another port: this window is pointed at nothing, so follow it. A new fight context reloads it too.
+    if (fightQ || !feedbackWindow.webContents.getURL().startsWith(`http://127.0.0.1:${agentPort}/`)) {
       feedbackWindow.loadURL(url).catch((err) => appendAgentLog(`[mimic] feedback window reload REJECTED — ${err && err.message}\n`));
     }
     return true;
@@ -11354,7 +11399,8 @@ function currentStatus() {
     // #74 Part 3 — "reverted to last-known-good" notice (shown ~30 min after a
     // crash-loop auto-rollback so the dashboard/settings can surface it).
     lkgReverted: _lkgReverted && (Date.now() - _lkgReverted.at < 30 * 60_000) ? _lkgReverted : null,
-    botUrl: cfg.botUrl,
+    botUrl: _effectiveBotUrl(cfg),
+    botTestOverride: !!_botTestUrl(),
     // The guild this install points at ({ slug, display_name, url, site }); the pages name it in the sign-in copy.
     hub: hubs.hubOf(cfg),
     // The guild the pages' wording and links name ({ name, site }), or null for "your guild" with no link (_guildForUi).
@@ -11395,7 +11441,7 @@ function pushStatus() {
   try { _syncMapTimersPopped(); } catch (e) { void e; }   // the Map hides its own list while the pop-out is on
 }
 function tooltipFor(s) {
-  const v = `v${app.getVersion()}`;
+  const v = `v${app.getVersion()}${_botTestUrl() ? ' · TEST BOT (local)' : ''}`;
   if (!s.agentRunning) return `Raid Mimic ${v} — agent starting…`;
   // Setup state wins the tooltip when something's wrong — the tray icon is the
   // last visible Mimic surface for users who hide the window, so the tooltip
@@ -16025,6 +16071,26 @@ ipcMain.handle('models-load', (e, req) => _models().load(req || {}, (text) => {
   try { if (!e.sender.isDestroyed()) e.sender.send('models-progress', String(text || '')); } catch { /* window closed */ }
 }));
 ipcMain.handle('models-clear-cache', () => _models().clearCache());
+// The local replay's "Build textures" (DECISIONS §693): converts one zone from the player's EverQuest folder, once.
+// Not a STRICT channel: the page that asks is the agent's own http://127.0.0.1 replay. Because it downloads and runs the
+// converter (what STRICT_CHANNELS guards), Mimic itself asks the player first in a native dialog, so a page alone can only
+// raise a question. The zone name is checked here and in the library (letters and digits only); nothing leaves this PC.
+ipcMain.handle('zone-export', async (e, zone) => {
+  const z = String(zone || '').toLowerCase();
+  if (!/^[a-z0-9]{2,24}$/.test(z)) return { ok: false, error: 'unknown zone' };
+  let win = null;
+  try { win = BrowserWindow.fromWebContents(e.sender); } catch { win = null; }
+  const ask = await dialog.showMessageBox(win || null, {
+    type: 'question', buttons: ['Build', 'Cancel'], defaultId: 0, cancelId: 1, noLink: true,
+    title: 'Textured zone', message: 'Build the textured ' + z + ' from your EverQuest folder?',
+    detail: 'Mimic converts the zone on this PC, once. Nothing is uploaded.',
+  });
+  if (ask.response !== 0) return { ok: false, error: 'cancelled' };
+  const r = await _models().loadZone(z, (text) => {
+    try { if (!e.sender.isDestroyed()) e.sender.send('models-progress', String(text || '')); } catch { /* window closed */ }
+  });
+  return { ok: !!(r && r.ok), error: r && r.error ? String(r.error) : undefined };
+});
 // My replay's look (old / new) and "Build all" for it. Set and build are STRICT in ipcGuard.js.
 ipcMain.handle('models-prefs-get', () => _models().getPrefs());
 ipcMain.handle('models-prefs-set', (_e, p) => _models().setPrefs(p || {}));
@@ -16036,7 +16102,7 @@ ipcMain.handle('open-party-card', () => { showDashboardTab('party'); return true
 ipcMain.handle('party-share-get', async () => { const r = await _agentCall('GET', '/api/party'); return { ok: !!(r && r.ok), on: !!(r && r.share) }; });
 ipcMain.handle('party-share-set', (_e, on) => _partySetShare(!!on));
 // 💬 Feedback in its own window (the dashboard button and the tray item). False = no agent port yet.
-ipcMain.handle('open-feedback', () => openFeedback());
+ipcMain.handle('open-feedback', (_e, ctx) => openFeedback(ctx));
 // 🎒 "On this PC" pages (the dashboard rail group and the tray item). False = no agent port yet.
 ipcMain.handle('open-local-site', (_e, page) => openLocalSite(page));
 // "Send this panel to its own overlay window" — increment 2d of the

@@ -1495,6 +1495,7 @@ contextBridge.exposeInMainWorld('mimic', {
   modelsPrefsGet:      ()         => ipcRenderer.invoke('models-prefs-get'),
   modelsPrefsSet:      (p)        => ipcRenderer.invoke('models-prefs-set', p),
   modelsBuildAll:      (set)      => ipcRenderer.invoke('models-build-all', set),
+  zoneExport:          (zone)     => ipcRenderer.invoke('zone-export', String(zone || '')),
   // 🐺 Raid Mimic party: Settings' way in to the dashboard's party card (the tray's "Raid Mimic party…" does the same).
   openPartyCard:       ()         => ipcRenderer.invoke('open-party-card'),
   // "Share with my in-game group and raid": the setting (default off) lives in the agent; Settings, the tray and the card all drive it.
@@ -1502,7 +1503,7 @@ contextBridge.exposeInMainWorld('mimic', {
   setPartyShare:       (on)       => ipcRenderer.invoke('party-share-set', !!on),
   // Feedback in its own window — the dashboard's 💬 Feedback button and the tray item.
   // Resolves false when the agent has no port yet (the page then opens its in-page card).
-  openFeedback:        ()         => ipcRenderer.invoke('open-feedback'),
+  openFeedback:        (ctx)      => ipcRenderer.invoke('open-feedback', ctx),
   // A page of the local site ("On this PC", served by the agent under /local/) in its own window: the
   // dashboard rail's Inventory item and the tray item. Resolves false when the agent has no port yet.
   openLocalSite:       (page)     => ipcRenderer.invoke('open-local-site', page),

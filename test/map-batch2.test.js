@@ -93,9 +93,9 @@ describe('2. Filled option, strength and the untargetable color reach the canvas
 
 describe('settings: merge, schemes, controls', () => {
   const schemeSrc = sliceBlock(MAP_HTML, '  var CFG_SHOW = [', '    return c;\n  }\n  // Picking a scheme');
-  const M = new Function('FACING_DEFAULT', 'TAIL_STEPS', 'TAIL_DEFAULT', 'ORIENT_DEFAULT', 'COMPASS_DEFAULT', 'facingFrom', 'orientFrom', 'compassFrom', 'huntMode',
+  const M = new Function('FACING_DEFAULT', 'TAIL_STEPS', 'TAIL_DEFAULT', 'ORIENT_DEFAULT', 'COMPASS_DEFAULT', 'facingFrom', 'orientFrom', 'compassFrom', 'huntMode', 'spreadCfgClean',
     schemeSrc + '\nreturn { mergeMapCfg, mapCfgDefaults, MAP_SCHEMES, CFG_COLS };')(
-    'arrow', [0, 10, 30], 30, 'north', 'rose', () => 'arrow', () => 'north', () => 'rose', () => 'off');
+    'arrow', [0, 10, 30], 30, 'north', 'rose', () => 'arrow', () => 'north', () => 'rose', () => 'off', () => ({}));
   it('the new settings validate: strengths 0-1, Hide only as "hide", Filled for the quiet two', () => {
     const d = M.mapCfgDefaults();
     expect(d).toMatchObject({ ringUp: 'fill', ringUntarget: 'faint', ringNotUp: 'faint', ringUpA: null, ringUntargetA: 0.15, ringNotUpA: 0.15, heightOutside: 'fade' });

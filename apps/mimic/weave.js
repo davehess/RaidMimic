@@ -577,6 +577,28 @@
         if (name) { try { o.onSound({ name: name, volume: cf.sndVol, character: e.character, kind: oc.kind }); } catch (err) { /* never into the pipe */ } }
       }
     }
+    // One pipe swing (type 11), fed to the engine as the chat line it stands for, at arrival. The class comes from the hand:
+    // the secondary hand is the fist; the primary is the 2H unless it swung with skill 28 (hand to hand = a fist round from
+    // the primary, which the engine reads as it reads any fist line). A hand Zeal could not tell falls back to the skill.
+    // Returns true when the engine took it. Anything malformed is ignored.
+    function pipeSwing(obj, e, now) {
+      var d = obj.data;
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch (err) { return false; } }
+      if (!d || typeof d !== 'object') return false;
+      var skill = Number(d.skill_type), fistSkill = skill === 28;
+      var kind = d.hand === 'secondary' ? 'fist' : d.hand === 'primary' ? (fistSkill ? 'fist' : '2h') : (fistSkill ? 'fist' : '2h');
+      if (!e) { e = entry(obj.character, true); if (!e) return false; e.lastPipe = now; }
+      var cfg = e.eng.cfg, verb = (kind === 'fist' ? cfg.fistVerbs : cfg.twoVerbs)[0];
+      if (!verb) return false;
+      var res = d.result, dmg = Math.max(0, Math.min(9999999, Math.floor(Number(d.damage) || 0)));
+      var text = (res === 'hit' && dmg > 0) ? 'You ' + verb + ' mob for ' + dmg + ' points of damage.' : 'You try to ' + verb + ' mob, but miss!';
+      if (res !== 'hit' && res !== 'miss' && res !== 'block' && res !== 'parry' && res !== 'riposte' && res !== 'dodge') return false;   // invulnerable / junk
+      e.pipeSwingAt = now;
+      var prev2H = e.eng.last2H, took = e.eng.swing(text, now);
+      if (took && e.eng.held && e.eng.last2H !== prev2H) { e.eng.held = null; emit(e, e.eng.snapshot(now), now); }
+      if (took && now - e.sentAt >= SEND_MS) { e.wasActive = true; emit(e, e.eng.snapshot(now), now); }
+      return took;
+    }
     return {
       engines: engines,
       setEnabled: function (on) { enabled = !!on; },
@@ -596,6 +618,8 @@
         if (!obj || typeof obj.character !== 'string') return false;
         var e = entry(obj.character, false), now = clock();
         if (e) e.lastPipe = now;
+        // Type 11 = your own melee swings with the hand and result (Zeal /pipemelee). Handled apart from the chat path.
+        if (obj.type === 11 || obj.type === '11') { try { return (e || enabled) ? pipeSwing(obj, e, now) : false; } catch (err) { return false; } }
         if ((obj.type !== 0 && obj.type !== 4) || (!e && !enabled)) return false;
         var d = obj.data;
         if (typeof d === 'string') { try { d = JSON.parse(d); } catch (err) { return false; } }
@@ -642,6 +666,8 @@
         // 2026-11-08). parseSwing only takes "You <verb> <target> for N points of damage." and "You try to …", never
         // non-melee damage, and classify() only a 2H or fist word.
         var swing = maybeSwing(d.text);   // "You …" or the short form, with or without a leading timestamp
+        // A pipe swing (type 11) already timed this one to the millisecond: its chat line is the same swing, not another.
+        if (swing && e && e.pipeSwingAt && now - e.pipeSwingAt <= PIPE_QUIET_MS) return false;
         var load = !swing && d.text.indexOf('oading bandolier set') > 0;
         if (!swing && !load) return false;
         if (!e) { e = entry(obj.character, true); e.lastPipe = now; }

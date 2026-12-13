@@ -7,7 +7,7 @@
 // did against what this PC saw, the players only others saw, and your own row against the guild's. Without a guild
 // record (local-only, signed out, or the server not offering it yet) the page says so plainly and shows this PC's
 // view alone. Nothing is uploaded; the agent makes the one read-only call, not this page.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { ClassificationChip } from '@/components/KillCard';
 import { fmtDmg, fmtDuration, fmtTime } from '@/lib/format';
 
@@ -19,6 +19,8 @@ type ListFight = {
   guild: null | { damage: number; seen_pct: number | null; others: number; classification: string | null; mine_delta_pct: number | null };
   /** Set when the fight was made under a raid code: the code, and whose side this PC was on ('guest' = not signed in to Wolf Pack). */
   code?: string; role?: 'guest' | 'away'; imported?: boolean;
+  /** From the guild's record of your own fights: how sure the numbers are. Partial rows are listed but never counted in a total. */
+  history?: { tier: 'certain' | 'solid' | 'partial'; label: string; guild_only: boolean };
 };
 type ListResponse = { ok: boolean; total: number; truncated: boolean; hub: Hub; fights: ListFight[] };
 
@@ -49,6 +51,30 @@ type DetailResponse = {
 };
 
 const API = '/api/local/parses';
+
+/** The guild's page for the same fight. `id` is the guild record's own id (encounters.id), the one /parses/[id] reads. */
+export const webParseUrl = (id: string) => `https://wolfpack.quest/parses/${encodeURIComponent(id)}`;
+/** The feedback window's address for a fight: the dashboard in feedback mode with the fight's id, guild id and times. */
+export function feedbackHref(fightId: string, webId: string | null, from: string, to: string): string {
+  const q = new URLSearchParams({ feedback: '1', fight: fightId });
+  if (webId) q.set('web', webId);
+  q.set('from', from); q.set('to', to);
+  return `/?${q.toString()}`;
+}
+
+/** Inside Mimic the bridge opens its own feedback window; in a plain browser the same address opens in a new tab. */
+function ReportButton({ f, webId }: { f: { id: string; t: string; end: string }; webId: string | null }) {
+  const href = feedbackHref(f.id, webId, f.t, f.end);
+  const open = (e: ReactMouseEvent) => {
+    const m = (window as unknown as { mimic?: { openFeedback?: (c: object) => Promise<boolean> } }).mimic;
+    if (!m?.openFeedback) return;
+    e.preventDefault();
+    m.openFeedback({ fight: f.id, web: webId ?? undefined, from: f.t, to: f.end })
+      .then(ok => { if (!ok) window.open(href, '_blank', 'noopener'); })
+      .catch(() => { window.open(href, '_blank', 'noopener'); });
+  };
+  return <a href={href} target="_blank" rel="noopener" onClick={open} data-report-parse="1" className="text-xs text-blue">Report a problem with this parse</a>;
+}
 const TZ = 'America/New_York';
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric' });
 const num = (n: number) => n.toLocaleString('en-US');
@@ -82,6 +108,18 @@ function CodeBadge({ code, role, imported }: { code?: string; role?: 'guest' | '
         <span data-away="1" className="text-[9px] uppercase tracking-wide px-1 py-px rounded border border-border text-dim"
           title="A Wolf Pack member in someone else’s raid. It was not sent to the guild.">away raid</span>
       )}
+    </span>
+  );
+}
+
+/** How sure a row from the guild's record is: you uploaded it, 2+ raiders saw it, or one raider's log may be partial. */
+function TierTag({ history }: { history?: ListFight['history'] }) {
+  if (!history) return null;
+  const tone = history.tier === 'partial' ? 'border-orange/60 text-orange' : 'border-green/50 text-green';
+  return (
+    <span data-tier={history.tier} className={`ml-2 text-xs px-1 py-px rounded border ${tone}`}
+      title={history.tier === 'partial' ? 'Another raider’s log is all the guild has of this fight, so the numbers may be incomplete. Not counted in your totals.' : 'Counted in your totals'}>
+      {history.label}
     </span>
   );
 }
@@ -195,7 +233,8 @@ function FightList() {
                     <a href={`/local/parses/?id=${encodeURIComponent(f.id)}`} className="text-blue">{f.name}</a>
                     {f.boss && <span className="ml-2 text-[9px] uppercase tracking-wide px-1 py-px rounded border border-gold/40 text-gold">boss</span>}
                     <CodeBadge code={f.code} role={f.role} imported={f.imported} />
-                    {f.zone && <div className="text-[11px] text-dim">{f.zone}</div>}
+                    <TierTag history={f.history} />
+                    {f.zone &&<div className="text-[11px] text-dim">{f.zone}</div>}
                   </td>
                   <td className="py-2 px-2 text-right whitespace-nowrap">
                     {f.mine.length ? (
@@ -300,6 +339,10 @@ function FightView({ id }: { id: string }) {
         <div className="text-sm text-dim mt-1">
           {dayOf(f.t)}, {fmtTime(f.t)} · {fmtDuration(f.dur)}{f.zone ? ` · ${f.zone}` : ''}
           {f.mine.length > 0 && <> · You: <span className="text-text">{f.mine.map(m => `${m.char} ${fmtDmg(m.dmg)} (${num(Math.round(m.dps))} dps)`).join(', ')}</span></>}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          {guild && <a href={webParseUrl(guild.id)} target="_blank" rel="noopener" data-web-parse="1" className="text-xs text-blue">Open on wolfpack.quest ↗</a>}
+          <ReportButton f={f} webId={guild ? guild.id : null} />
         </div>
         <HubBanner hub={hub} />
         {hub.available && !hasGuild && (

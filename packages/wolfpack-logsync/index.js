@@ -70,6 +70,25 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.19": ["Fixed: a taunt on a mob Mimic was not yet tracking could stop Mimic reading your log until a restart. No single log line can stop the reader now.", "Threat meter: on a boss whose script drops its target's hate (Warlord Gintolaken), the meter follows the drop when the boss turns to someone else.", "Threat meter: a row with no hate yet says so, the view stays on one mob when you are not targeting one, and the tag reads whole raid or my log only.", "Officers: an armed Deny, Revoke or Hide raid view button turns solid red."],
+  "4.1.18": ["Threat meter: a weapon swap or a discipline no longer freezes your melee hate. Three big hits in a row become the new normal.", "Threat meter: someone on a mob's list with no hate yet now shows dimmed, so the list reads as who is next.", "Officers: Deny, Revoke and Hide raid view now take two presses, so a slip mid-fight cannot remove a visitor."],
+  "4.1.17": ["Threat meter: melee no longer reads about double. Each swing is now priced from your recent normal hits, not your biggest hit ever, and it resets each fight.", "Threat meter: everyone on a mob's list starts at the small amount of hate the server gives on engage, and pure casters count a little less spell hate, as in game.", "Officers: the Command Center's Guests card is now Visitors. Allow or deny a visitor who asks, pick what they see, see who is running, revoke one, or pause them all."],
+  "4.1.16": ["Threat meter: heals now count the hate the server gives them for a high-level tank, and the top row's tooltip says it is Mimic's own count."],
+  "4.1.15": ["Threat meter: if you play several characters on one PC, each one's hate now counts on every mob's list, even before the raid lists arrive.", "On a test server, a GM's hate list shows next to Mimic's own number on the meter, to check it against the server."],
+  "4.1.14": ["Threat meter: each mob now has its own hate list. It shows your target's list first, with a tap to see any other mob, or every mob at once.", "The lists are shared across everyone running Mimic, so the meter shows the whole raid, not only what your log saw.", "Your spells now count the hate the server gives them, resisted casts included. The old fight-wide meter is still one tap away."],
+  "4.1.13": ["Set up for me now also turns on Zeal's melee messages (needs a Zeal that has them; older Zeal ignores the setting).", "Behind the scenes: when those messages arrive, Mimic counts your own swings from them, off-hand and misses included, instead of from the log."],
+  "4.1.12": ["Behind the scenes: Mimic now keeps a separate hate list for each mob using the server's own rules (taunts, heals, Evade, deaths, zoning).", "Nothing you see changes yet: it is being tested before it replaces the threat meter."],
+  "4.1.11": ["My replay 3D: raiders now wear their armour's dye colours, read from Zeal for everyone in your raid or group. Turn on /pipeverbose in game for it to work. It stays on your PC."],
+  "4.1.10": ["Extended Target: the countdown bar now shows only on mobs nobody is targeting. Tab through mobs and the ones you left stay on the list and count down; the next tab slides the previous one down.", "Extended Target: new options to keep the mobs you tabbed (12 seconds, 30 seconds, 1 or 2 minutes) and to keep still mobs while you stay near them."],
+  "4.1.9": ["Extended Target: a mob's health now keeps up with the fight instead of lagging by up to 9 points, and a mob you just tabbed to shows on your list at once.", "Extended Target: a thin bar on every row counts down the 12-second cycle in two server ticks, with the mob's own tick marked once Mimic has learned it."],
+  "4.1.8": ["Experimental, Windows: My replay 3D can build a zone's real textures from your own EverQuest folder and show them with a Textured button. It stays on your PC and may not line up with the walls yet."],
+  "4.1.7": ["My replay 3D: water and lava areas are now drawn, so zones like the Plane of Water no longer look like empty space. The new Water button turns them off."],
+  "4.1.6": ["Chat overlay: an item someone links in chat is now a purple link. Click the name to copy it so you can paste it in game; click the small arrow to open it on PQDI."],
+  "4.1.5": ["CH chain: a chain is picked up in whatever chat channel it runs in, including names like Bcqc-heals, and the Command Center shows the healers' mana from it.", "Number and letter chains are kept apart; Mimic follows the one you call on, or pick Numbers / Letters on the overlay.", "The metronome needs no setup: it follows the call before yours and the chain's own beat."],
+  "4.1.4": ["Privacy fix: chat channels with a dash in their name, and your own messages to any chat channel, are now kept off a feedback log attachment like every other chat channel."],
+  "4.1.3": ["My parses: each fight links to its page on your guild's site, and a new button reports a problem with that parse.", "A report sent from a fight attaches that fight's own log, not the last few minutes, plus a short web-versus-this-PC summary with no names."],
+  "4.1.2": ["Map: spread rings. Pick a boss and a radius, or take the guild's, and a ring shows around every raider, red when someone stands inside it.", "Command Center: a Spread out card lists who is too close for the boss's targeted AE, with your own name first."],
+  "4.1.1": ["With Zeal's melee option on, your fight reports now note which hand swung and how fast, to check swing timing against the log."],
   "4.1.0": ["Command Center: a list of raiders standing in the boss's AE rampage range (non-tanks in red, your own name on top), and the boss's debuffs fold to one line with the real slow.", "Map: a band (green, or blue with colour-blind colours) shows where melee can hit the boss without being hit by its AE rampage.", "Warriors: the Shield timer counts the Living Shield AA, and warriors' shields show in the Command Center's Defensives list."],
   "4.0.170": ["Command Center: when you are inside the boss's AE rampage, your own name is highlighted at the top of the AE rampage list, and a YOU tag shows on the card even when it is folded."],
   "4.0.169": ["Warriors: the Shield timer now counts the Living Shield AA, showing how long your shield lasts (12 to 48 seconds) and learning your rank from the line when it ends.", "Command Center: warriors' shields now show in the Defensives list beside Defensive Discipline, while the shield holds and then the 3-minute cooldown, for every warrior near you."],
@@ -332,7 +351,10 @@ const DEFAULT_DROP_PATTERNS = [
   // Officer / sensitive channels (these are the privacy-critical ones)
   /\bWolfpackofficer\b/i,             // catch any line referencing the officer channel
   /\btells\s+Wolfpackofficer:/i,      // outgoing officer
-  /\btells\s+\w+:\d+,\s*['"]/i,       // ALL custom channel tells (Lfg:3, Ports:4, General:2, etc.)
+  // ALL custom channel tells (Lfg:3, Ports:4, General:2, etc.), from others ("tells") and from you ("You tell"),
+  // whatever the channel name holds: a hyphen ("Bcqc-heals:6") or your own outgoing line slipped past the old
+  // `tells\s+\w+:` (2026-12-11).
+  /\btells?\s+[^\s,:'"]+:\d+,\s*['"]/i,
   /\bsay to your officer,/i,          // /officer (built-in)
 
   // Tells (incoming + outgoing) — includes merchant NPC chat which is verbose noise
@@ -403,6 +425,9 @@ const PRIORITY_KEEP_PATTERNS = [
   // flag catalog, so the NPC list can grow data-only with no agent release.
   // Recorded in docs/PRIVACY.md.
   /\bsays,?\s*['"]Hail[,!. ]/i,
+  // A successful taunt, seen by everyone: the mob says "I'll teach you to interfere with me <name>." (hate model).
+  // Only a multi-word speaker (an NPC; a player's name is one word), so a player's own /say stays dropped.
+  /^\[[^\]]+\]\s+[^,'"\]:]*\s[^,'"\]:]*\s+says,\s*['"]I'll teach you to interfere with me \S+\.['"]\s*$/i,
   // Charm-pet attribution. EQ only tells the CHARMER about its pet's target:
   //   "A Soriz Skeleton tells you, 'Attacking A Shissar Taskmaster Master.'"
   // Without this priority-keep, the line is dropped by the generic
@@ -557,6 +582,8 @@ const KEEP_PATTERNS = [
   /\byou have fallen to the ground\b/i,
   /\byou have momentarily ducked away from the main combat\b/i,
   /\byour attempts at ducking clear of combat fail\b/i,
+  // Memory Blur landing (hate model: the mob's whole list is wiped).
+  /\byour mind fogs\.\s+who are my friends\?/i,
   // /who output — needed so these survive shouldKeep() and reach parseEvent.
   // Matches '[60 Druid] Bob (Human) <Wolf Pack>' and the AFK/LFG/ANON/GM forms.
   /^\[.+?\]\s+(?:AFK\s+|LFG\s+)?\[\s*(?:\d+\s+\w|ANONYMOUS|GM)\b/i,
@@ -1368,6 +1395,15 @@ function parseEvent(line, ts) {
   if (m) {
     return { ts: tsIso, type: 'cast', attacker: m[1], ability: m[2] };
   }
+
+  // ── Hate-model lines (docs/DESIGN-hate-model.md) ─────────────────────────
+  // A successful taunt shows only as the mob saying "I'll teach you to interfere with me <name>." (special_attacks.cpp),
+  // so every observer in range sees it. The speaker is a mob (the keep-list narrows it to a multi-word speaker).
+  m = line.match(/\]\s+(.+?)\s+says,\s*['"]I'll teach you to interfere with me (\S+?)\.['"]\s*$/i);
+  if (m) return { ts: tsIso, type: 'taunt_hit', mob: m[1], target: m[2] };
+  // Memory Blur, as the server prints it on success; it names no mob. Handled by the hate model only.
+  // Anchored to the start of the line: unanchored, a chat or emote line carrying "] Your mind fogs…" wiped the list (Tribunal, 2026-12-13).
+  if (/^\[[^\]]*\]\s+Your mind fogs\.\s+Who are my friends\?/i.test(line)) return { ts: tsIso, type: 'memory_blur' };
 
   // ── Taunt skill ──────────────────────────────────────────────────────────
   // "You attempt to taunt Lord Nagafen."  — attempt (always logged, even if resisted)
@@ -7992,9 +8028,73 @@ function chLearnState() {
 // The speaker + quoted body, as the original reads them, plus a chain-named custom channel.
 function _chExtraLine(line, character) {
   if (!line) return;
+  const any = line.match(_CH_ANYCHAN_RX);
+  if (any) { _chChannelLine(any, line, character); return; }
   const m = line.match(_CH_SPEAKER_RX) || line.match(_CH_SPEAKER_CHAN_RX);
   if (!m) return;
   _chExtraText(m[2].trim(), /^you$/i.test(m[1]) ? (character || 'You') : m[1], line, character);
+}
+// ── Any custom channel can carry the chain (the guild lead, 2026-12-11) ───────────────────────────
+// A raid's chain ran in a custom channel whose name matched nothing above, so the overlay sat on "waiting for CH calls".
+// A channel is read when its NAME says chain ("ch:1", "Bcqc-heals:6") OR when its CONTENT does: three chain-shaped calls
+// ("666 - CH - <name>", "BBB - CH - <name>") from at least two different speakers inside 30 s adopt it for the session.
+// Read locally only: every line here is a custom-channel line the privacy filter already drops from uploads, and nothing in
+// this block enqueues anything. Calls seen before the adopting one are replayed, so the chain is not missing its first beats.
+const _CH_ANYCHAN_RX = /^\[[^\]]+\]\s+(\S+)\s+tells?\s+([^\s:'",]+):\d+,\s*'(.+)'\s*$/i;
+const _CH_CHAN_NAME_RX = /(?:^|[-_.])(?:ch|chain|heal|cleric)/i;
+const CH_ADOPT_CALLS = 3;
+const CH_ADOPT_WINDOW_MS = 30 * 1000;
+const _chAdopted = new Map();      // lowercased channel name -> name as the log spells it
+const _chAdoptSeen = new Map();    // lowercased channel name -> [{ atMs, speaker, line }] chain-shaped calls, newest last
+function _chCallShape(body) {
+  const t = String(body || '').trim();
+  const l = chParseLetters(t);
+  if (l) return l.kind === 'call' ? 'letters' : null;
+  const x = chTranslateExtra(t);
+  if (x) return x.kind === 'call' ? 'numbers' : null;
+  const m = t.match(_CH_CALL_RX);
+  return m && m[2] && _chLooksLikeName(m[2]) && _chSlotFromToken(m[1]) ? 'numbers' : null;
+}
+function _chChannelLine(any, line, character) {
+  const name = any[2], key = name.toLowerCase();
+  const speaker = /^you$/i.test(any[1]) ? (character || 'You') : any[1];
+  const body = any[3].trim();
+  if (!_chAdopted.has(key) && _CH_CHAN_NAME_RX.test(name)) _chAdopted.set(key, name);
+  if (!_chAdopted.has(key)) {
+    if (!_chCallShape(body)) return;
+    const ts = parseEqTimestamp(line);
+    const atMs = ts ? ts.getTime() : Date.now();
+    const seen = (_chAdoptSeen.get(key) || []).filter(e => atMs - e.atMs <= CH_ADOPT_WINDOW_MS && atMs >= e.atMs);
+    seen.push({ atMs, speaker, line });
+    _chAdoptSeen.set(key, seen);
+    if (seen.length < CH_ADOPT_CALLS || new Set(seen.map(e => e.speaker.toLowerCase())).size < 2) return;
+    _chAdopted.set(key, name);
+    _chAdoptSeen.delete(key);
+    for (const e of seen) _chChannelRun(name, e.line, character);
+    return;
+  }
+  _chChannelRun(name, line, character);
+}
+function _chChannelRun(name, line, character) {
+  const any = line.match(_CH_ANYCHAN_RX);
+  if (!any) return;
+  const body = any[3].trim();
+  _chExtraText(body, /^you$/i.test(any[1]) ? (character || 'You') : any[1], line, character);
+  // The adopted channel's name rides on whichever chain this call fed, for the overlay's header.
+  const c = chParseLetters(body) ? _chChainLetters : _chChain;
+  if (c) c.channel = name;
+}
+// Which chain the watched character calls on ('numbers' | 'letters' | null): the chain whose newest own slot is freshest.
+function chChainOwnKind() {
+  let best = null, bestAt = 0;
+  for (const [kind, c] of [['numbers', _chChain], ['letters', _chChainLetters]]) {
+    if (!c || !c.slots || (Date.now() - c.updatedAt) > CH_CHAIN_IDLE_RESET_MS) continue;
+    for (const k of Object.keys(c.slots)) {
+      const s = c.slots[k];
+      if (s && s.lastAtMs && _isOwnCharacterName(s.name) && s.lastAtMs >= bestAt) { best = kind; bestAt = s.lastAtMs; }
+    }
+  }
+  return best;
 }
 // ── A chain tool's own setup line (2026-10-23) ──
 // Another guild's raid sets its chain with a rotation tool that announces the order and the beat in raid-say:
@@ -8442,6 +8542,8 @@ function chChainSnapshot() {
     beat_ms:    beatMs,
     // Only a chain tool's set_delay sets it; absent otherwise, so Wolf Pack's snapshot is unchanged (the golden pins it).
     ...(_chChain.declaredBeatMs ? { declared_beat_ms: _chChain.declaredBeatMs } : {}),
+    // The custom channel this chain is read from, when it came from one (a name-matched or content-adopted channel).
+    ...(_chChain.channel ? { channel: _chChain.channel } : {}),
     started_at: _chChain.startedAt,
     updated_at: _chChain.updatedAt,
     slipped,
@@ -11202,6 +11304,130 @@ function _weaveOf(events) {
   };
 }
 
+// ── Pipe melee per fight (rollup.by_char[uploader].pipe_melee) ────────────────────────────
+// Zeal pipe type 11 (the player's own melee swings, /pipemelee) arrives through Mimic as records
+// { character, at, t, hand, result, damage, skill_type, target, target_id }. They sit in a short per-character ring and a
+// fight's summary is read from it by arrival time. What the log cannot say: millisecond timing and WHICH hand swung.
+// Shape (zero fields omitted): { swings, by_hand: { primary|secondary|unknown: { n, hit, miss, block, parry, riposte,
+// dodge, dmg, med_gap_ms } }, by_skill: { "<skill_type>": n }, first_at, last_at, log_misses, log_swings }.
+//  · med_gap_ms   — median gap between consecutive swings of that hand, gaps over 10 s ignored.
+//  · log_misses / log_swings — the same fight's melee misses / auto-attack swings counted from the LOG events with the
+//                   filters _weaveOf uses, so the two sources can be compared.
+const _PIPE_MELEE_KEEP_MS = 15 * 60 * 1000;
+const _PIPE_MELEE_MAX = 5000;
+const _pipeMeleeRing = new Map();   // lowercase character → [record]
+const _PIPE_HANDS = new Set(['primary', 'secondary', 'unknown']);
+const _PIPE_RESULTS = new Set(['hit', 'miss', 'block', 'parry', 'riposte', 'dodge', 'invulnerable']);
+function _pipeMeleeIngest(list) {
+  if (!Array.isArray(list)) return 0;
+  let kept = 0;
+  const now = Date.now();
+  for (const r of list.slice(-2000)) {
+    try {
+      if (!r || typeof r.character !== 'string' || !r.character) continue;
+      const at = Number(r.at);
+      if (!isFinite(at) || at <= 0) continue;
+      const rec = {
+        at,
+        t: isFinite(Number(r.t)) && r.t != null ? Number(r.t) : null,
+        hand: _PIPE_HANDS.has(r.hand) ? r.hand : 'unknown',
+        result: _PIPE_RESULTS.has(r.result) ? r.result : 'hit',
+        damage: isFinite(Number(r.damage)) ? Math.max(0, Math.min(1e7, Number(r.damage))) : 0,
+        skill: isFinite(Number(r.skill_type)) && r.skill_type != null ? Number(r.skill_type) : null,
+      };
+      const k = r.character.slice(0, 40).toLowerCase();
+      let ring = _pipeMeleeRing.get(k);
+      if (!ring) _pipeMeleeRing.set(k, ring = []);
+      ring.push(rec);
+      kept++;
+      _pipeMeleeHate(k, r, rec);
+    } catch { /* junk record: skip */ }
+  }
+  for (const [k, ring] of _pipeMeleeRing) {
+    while (ring.length && (ring[0].at < now - _PIPE_MELEE_KEEP_MS || ring.length > _PIPE_MELEE_MAX)) ring.shift();
+    if (!ring.length) _pipeMeleeRing.delete(k);
+  }
+  return kept;
+}
+// The same swing also feeds the character's per-mob hate model (HateModel.onOwnMelee), which then stops counting that
+// character's own swing lines from the log. A build or setting without the message never gets here, so the log path is
+// unchanged. `r` is the raw record (it also carries `anim` and `target`); never throws.
+function _pipeMeleeHate(k, r, rec) {
+  try {
+    const msg = {
+      at: rec.at, skill: rec.skill, hand: rec.hand, result: rec.result, damage: rec.damage,
+      anim: isFinite(Number(r.anim)) && r.anim != null ? Number(r.anim) : null,
+      target: typeof r.target === 'string' ? r.target.slice(0, 64) : null,
+    };
+    for (const b of _liveBuilders) {
+      if (b && b.hate && String(b.character || '').toLowerCase() === k) b._hateOwnMelee(msg);
+    }
+  } catch { /* the hate model never breaks the ring */ }
+}
+function _pipeMeleeOf(ring, fromMs, toMs, logEvents) {
+  if (!Array.isArray(ring) || !ring.length) return undefined;
+  const swings = ring.filter(r => r && r.at >= fromMs && r.at <= toMs);
+  if (!swings.length) return undefined;
+  const byHand = {};
+  const bySkill = {};
+  const gapsBy = {};
+  const lastBy = {};
+  for (const r of swings) {
+    const hand = _PIPE_HANDS.has(r.hand) ? r.hand : 'unknown';
+    const h = byHand[hand] || (byHand[hand] = { n: 0 });
+    h.n++;
+    const res = _PIPE_RESULTS.has(r.result) ? r.result : 'hit';
+    if (res !== 'invulnerable') h[res] = (h[res] || 0) + 1;
+    if (r.damage > 0) h.dmg = (h.dmg || 0) + r.damage;
+    if (r.skill != null) bySkill[r.skill] = (bySkill[r.skill] || 0) + 1;
+    const ts = r.t != null ? r.t : r.at;
+    if (lastBy[hand] != null) {
+      const g = ts - lastBy[hand];
+      if (g > 0 && g <= _WEAVE_MAX_GAP_MS) (gapsBy[hand] || (gapsBy[hand] = [])).push(g);
+    }
+    lastBy[hand] = ts;
+  }
+  for (const hand of Object.keys(byHand)) {
+    const g = gapsBy[hand];
+    if (g && g.length) {
+      g.sort((a, b) => a - b);
+      byHand[hand].med_gap_ms = Math.round(g.length % 2 ? g[(g.length - 1) / 2] : (g[g.length / 2 - 1] + g[g.length / 2]) / 2);
+    }
+  }
+  const out = { swings: swings.length, by_hand: byHand };
+  if (Object.keys(bySkill).length) out.by_skill = bySkill;
+  out.first_at = Math.min(...swings.map(r => r.at));
+  out.last_at = Math.max(...swings.map(r => r.at));
+  let logMiss = 0, logSwings = 0;
+  for (const ev of Array.isArray(logEvents) ? logEvents : []) {
+    if (!ev || ev.attacker != null) continue;
+    if (ev.type !== 'damage' && ev.type !== 'avoid') continue;
+    if (ev.ds || ev.nonMelee || ev.spellName) continue;
+    const verb = String(ev.type === 'damage' ? ev.ability : ev.verb || '').toLowerCase();
+    if (!_WEAVE_AUTO.has(verb)) continue;
+    logSwings++;
+    if (ev.type === 'avoid') logMiss++;
+  }
+  if (logMiss) out.log_misses = logMiss;
+  if (logSwings) out.log_swings = logSwings;
+  return out;
+}
+// The fight's window by arrival time, from the log events' timestamps (a second of slack each side).
+function _pipeMeleeForFight(character, events) {
+  try {
+    const ring = _pipeMeleeRing.get(String(character || '').toLowerCase());
+    if (!ring || !ring.length || !Array.isArray(events) || !events.length) return undefined;
+    let lo = Infinity, hi = -Infinity;
+    for (const ev of events) {
+      const t = ev && Date.parse(ev.ts);
+      if (t) { if (t < lo) lo = t; if (t > hi) hi = t; }
+    }
+    if (!isFinite(lo) || !isFinite(hi)) return undefined;
+    return _pipeMeleeOf(ring, lo - 1000, hi + 1000, events);
+  } catch { return undefined; }
+}
+// ── end pipe melee ──
+
 // The uploader's class: Zeal's char info, then /who, then the raid roster. null when none knows.
 function _ownClassOf(character) {
   const cl = String(character || '').toLowerCase();
@@ -11214,6 +11440,491 @@ function _ownClassOf(character) {
 // Harm Touch pairing window: the landing line and the damage line print in the same server tick, and
 // the log stamps whole seconds, so allow a second either side of the line (see _noteAbilityLand).
 const HT_PAIR_MS = 1500;
+
+// ── Per-mob hate model (docs/DESIGN-hate-model.md, slice 1) ─────────────────────────────────────
+// One hate list per mob, built from the server's own rules (the design doc's table is the source of
+// truth for every number). It sits NEXT TO EncounterBuilder.threatBy: nothing here changes the old
+// meter, nothing is uploaded, no overlay reads it yet. One model lives on each EncounterBuilder, which is
+// one per watched log, so each model is one OBSERVER's view (only that observer's own zoning is visible,
+// and only lines that observer's log shows). It is NOT reset when a fight flushes: a mob's list belongs
+// to the mob, which can outlive the builder's idle-timeout fight.
+const HATE_ENTRY_TIMEOUT_MS = 10 * 60 * 1000;   // an entry with no hate added for 10 minutes is dropped
+const HATE_FLAT_DETRIMENTAL = 120;               // the old flat value, when neither the catalog nor a mob HP is known
+// Swing hate = the MEAN of a player's recent normal hits x k (tunable: hate_swing_k). Measured 2026-12-13 against a test
+// server's own hate lists: a 30 s warrior fight had hate 1919 for 2647 damage (0.725 per damage); at a ~0.87 hit rate that is
+// ~0.63 per swing x the mean hit. The old "largest hit ever seen x 0.5" read 2.0-3.2x the server.
+const HATE_SWING_K_DEFAULT  = 0.63;
+const HATE_SWING_WINDOW     = 20;                // recent normal hits kept per player
+const HATE_SWING_MIN_N      = 3;                 // fewer hits than this: the first hit seen stands in for the mean
+const HATE_SWING_OUTLIER    = 2.5;               // a hit over this x the window mean is a crit/double hit: not a typical hit
+const HATE_CRIT_PAIR_MS     = 1500;              // a crit line and its damage line are one hit
+const HATE_BASELINE         = 20;                // the server gives every character near a mob an entry of 20 when it engages
+// The Spell Casting Subtlety AA (20% less spell hate) is held by most level-61+ pure casters (measured on a wizard and an
+// enchanter, 2026-12-13: model x 0.8 + the 20 baseline). Tunable: hate_caster_mult. Class unknown: 1.0.
+const HATE_CASTER_MULT_DEFAULT = 0.8;
+const HATE_CASTER_MULT_LEVEL   = 61;
+const HATE_CASTER_MULT_CLASSES = new Set(['wizard', 'magician', 'necromancer', 'enchanter']);
+const HATE_MAX_LISTS        = 120;               // prune idle lists past this many mobs
+const HATE_TAUNT_DEDUPE_MS  = 2000;              // the mob's say line and the taunter's own line are one taunt
+// The observer's own swings can come from Zeal's melee pipe message (type 11) instead of the log. Once one has arrived for a
+// player, the pipe carries that player's swings and the log's own swing and special-attack lines add nothing (they are the
+// same swings), across pauses between fights too: a quiet gap is no evidence. The log takes back over only after it has shown
+// that player's own swings for this long with no pipe message since the first of them (the player turned /pipemelee off, or
+// Zeal stopped sending). Mimic forwards pipe records every ~2 s, so a live pipe never lets that run reach this long.
+const HATE_PIPE_LOST_MS     = 15 * 1000;
+const HATE_PIPE_WEAPON_SKILLS = new Set([0, 1, 2, 3, 28, 36]);   // 1H/2H blunt and slash, hand to hand, piercing
+const HATE_PIPE_BACKSTAB    = 8;
+// Class skills whose hate is the skill's base damage, not the swing rule (bash, kick and the monk/rogue/berserker line).
+const HATE_SPECIAL_ABILITIES = new Set([
+  'bash', 'kick', 'round kick', 'flying kick', 'dragon punch', 'eagle strike', 'tiger claw', 'backstab', 'frenzy', 'tail rake',
+]);
+class HateModel {
+  // opts (all optional, for tests): spellHate(name) -> catalog hate or null; mobMaxHp(mob) -> number or null;
+  // mobLevel(mob) -> number or null; swingK() -> number.
+  constructor(opts = {}) {
+    this.lists    = new Map();   // mobKey -> { key, mob, entries: Map(player -> entry), nextOrder }
+    this.recentHits = new Map(); // player -> { hits: [recent normal melee hits], first, critAt } (the swing-hate estimate)
+    this.notes    = [];          // [{ kind, mob, ms, est }] the last wipes the model could not pin to a mob for sure
+    this._lastKey = null;        // the mob most recently damaged (Memory Blur names no mob)
+    this._tauntAt = new Map();   // mobKey|player -> ms of the last counted taunt success
+    this.spellHate = opts.spellHate || _hateSpellHate;
+    this.mobMaxHp  = opts.mobMaxHp  || _hateMobMaxHp;
+    this.mobLevel  = opts.mobLevel  || _hateMobLevel;
+    this.playerLevel = opts.playerLevel || _hatePlayerLevel;
+    this.swingK    = opts.swingK    || (() => tuneNum('hate_swing_k', HATE_SWING_K_DEFAULT));
+    // The multiplier on a caster's SPELL hate (Spell Casting Subtlety): casterMult(player) -> number, default by class + level.
+    this.casterMult = opts.casterMult || ((player) => this._defaultCasterMult(player));
+    this.playerClass = opts.playerClass || _hatePlayerClass;
+    this.now       = opts.now       || Date.now;   // wall clock for the pipe-activity window (injectable for tests)
+    this._pipeAt   = new Map();  // player -> wall ms of the last melee pipe message for that player's own swings
+    this._logAt    = new Map();  // player -> wall ms of the last own swing line the log showed for that player
+    this._logFirst = new Map();  // player -> wall ms of the first own swing line since that player's last pipe message
+  }
+  // The log showed one of this player's own swings (counted or not). Feeds the "pipe went quiet" check.
+  noteOwnLogSwing(player) {
+    if (!player) return;
+    const n = this.now();
+    if (!this._logFirst.has(player)) this._logFirst.set(player, n);
+    this._logAt.set(player, n);
+  }
+  // True once a melee pipe message for this player arrived, until the log has shown their swings for HATE_PIPE_LOST_MS
+  // with no pipe message since the first of those swings.
+  pipeActive(player) {
+    if (!this._pipeAt.has(player)) return false;
+    const f = this._logFirst.get(player), l = this._logAt.get(player);
+    return !(f != null && l != null && l - f > HATE_PIPE_LOST_MS);
+  }
+  // 'pipe' while any observer's swings are fed by the pipe, else 'log'.
+  ownMeleeSource() {
+    for (const player of this._pipeAt.keys()) if (this.pipeActive(player)) return 'pipe';
+    return 'log';
+  }
+  // One of the observer's own swings from Zeal's melee pipe message: msg = { skill, hand, anim, result, damage }.
+  // A weapon swing adds the per-swing estimate on every swing (halved for the off hand); a special attack adds its damage
+  // (0 on a miss). A kick animation, a backstab and any non-weapon skill are specials. `mob` may be null: the pipe is
+  // still alive, so the log's own-swing lines stand down. Never throws on a malformed message.
+  onOwnMelee(player, mob, msg, ms) {
+    if (!player) return;
+    this._pipeAt.set(player, this.now());
+    this._logFirst.delete(player);   // the pipe is alive: the log's run of own swings starts over
+    if (!mob || !msg || typeof msg !== 'object') return;
+    ms = HateModel._t(ms);
+    const skill = Number.isFinite(Number(msg.skill)) && msg.skill != null ? Number(msg.skill) : null;
+    const anim = Number.isFinite(Number(msg.anim)) && msg.anim != null ? Number(msg.anim) : null;
+    const secondary = msg.hand === 'secondary';
+    const dmg = Number(msg.damage) > 0 ? Number(msg.damage) : 0;
+    const hit = msg.result === 'hit' || msg.result == null;
+    const kick = anim === 1 || anim === 11;
+    const weapon = !kick && skill !== HATE_PIPE_BACKSTAB
+      && ((secondary && anim === 6) || skill == null || HATE_PIPE_WEAPON_SKILLS.has(skill));
+    if (weapon) this.onSwing(player, mob, { hit: hit && dmg > 0, amount: dmg, scale: secondary ? 0.5 : 1 }, ms);
+    else if (hit && dmg > 0) this.onSpecial(player, mob, dmg, ms);
+  }
+  _defaultCasterMult(player) {
+    try {
+      const cls = String(this.playerClass(player) || '').toLowerCase();
+      if (!HATE_CASTER_MULT_CLASSES.has(cls)) return 1;
+      const lvl = Number(this.playerLevel(player));
+      if (lvl > 0 && lvl < HATE_CASTER_MULT_LEVEL) return 1;
+      const m = tuneNum('hate_caster_mult', HATE_CASTER_MULT_DEFAULT);
+      return m > 0 && m <= 1 ? m : HATE_CASTER_MULT_DEFAULT;
+    } catch { return 1; }
+  }
+  // A "Scores a critical hit" line: that hit is not a typical hit. Drops the damage line just before it, or skips the one
+  // just after (the log order is not proven).
+  noteCrit(player, ms) {
+    if (!player) return;
+    ms = HateModel._t(ms);
+    const w = this._window(player);
+    w.critAt = ms;
+    const last = w.hits.length ? w.hitMs[w.hits.length - 1] : null;
+    if (last != null && ms - last >= 0 && ms - last <= HATE_CRIT_PAIR_MS) { w.hits.pop(); w.hitMs.pop(); }
+  }
+  _window(player) {
+    let w = this.recentHits.get(player);
+    if (!w) {
+      if (this.recentHits.size >= 300) this.recentHits.delete(this.recentHits.keys().next().value);   // bounded: noteCrit sees NPC names too
+      w = { hits: [], hitMs: [], first: 0, critAt: -Infinity, rejected: 0 };
+      this.recentHits.set(player, w);
+    }
+    return w;
+  }
+  // The per-swing amount (before k): the mean of the recent normal hits, or the first hit seen until there are enough.
+  _typicalHit(player) {
+    const w = this.recentHits.get(player);
+    if (!w) return 0;
+    if (w.hits.length >= HATE_SWING_MIN_N) return w.hits.reduce((a, b) => a + b, 0) / w.hits.length;
+    return w.first || 0;
+  }
+  _noteHit(player, amount, ms) {
+    const w = this._window(player);
+    if (ms - w.critAt >= 0 && ms - w.critAt <= HATE_CRIT_PAIR_MS) return;   // this hit is the crit's
+    if (!w.first) w.first = amount;
+    if (w.hits.length >= HATE_SWING_MIN_N) {
+      const mean = w.hits.reduce((a, b) => a + b, 0) / w.hits.length;
+      if (amount > mean * HATE_SWING_OUTLIER) {
+        // a crit or double hit that no crit line flagged; but 3 in a row is a new normal (weapon swap, a discipline)
+        if (++w.rejected < 3) return;
+        w.hits.length = 0; w.hitMs.length = 0;
+      }
+    }
+    w.rejected = 0;
+    w.hits.push(amount); w.hitMs.push(ms);
+    if (w.hits.length > HATE_SWING_WINDOW) { w.hits.shift(); w.hitMs.shift(); }
+  }
+  static _t(ms) { return Number.isFinite(ms) ? ms : Date.now(); }
+  static _key(mob) { return _normMobName(mob); }
+  _expire(list, ms) {
+    for (const [k, e] of list.entries) if (ms - e.lastHateMs > HATE_ENTRY_TIMEOUT_MS) list.entries.delete(k);
+    return list.entries.size > 0;
+  }
+  _prune(ms) {
+    for (const [k, l] of this.lists) if (!this._expire(l, ms)) this.lists.delete(k);
+  }
+  _list(mob, ms, create) {
+    const key = HateModel._key(mob);
+    if (!key) return null;
+    let list = this.lists.get(key);
+    if (list && !this._expire(list, ms)) { this.lists.delete(key); list = null; }
+    if (!list && create) {
+      if (this.lists.size >= HATE_MAX_LISTS) this._prune(ms);
+      list = { key, mob: String(mob).trim().replace(/^#/, '').replace(/_/g, ' '), entries: new Map(), nextOrder: 0 };
+      this.lists.set(key, list);
+    }
+    return list;
+  }
+  _ensure(list, player, ms, petOwner) {
+    let e = list.entries.get(player);
+    if (!e) {
+      // A new entry starts at the server's 20 baseline, marked 'baseline' until real hate lands on it (_add).
+      e = { name: player, hate: HATE_BASELINE, damage: 0, lastHateMs: ms, firstMs: ms, addOrder: list.nextOrder++, pet_owner: null, est: new Set(['baseline']) };
+      list.entries.set(player, e);
+    }
+    if (petOwner && petOwner !== player) {
+      e.pet_owner = petOwner;
+      if (!list.entries.has(petOwner)) this._ensure(list, petOwner, ms, null);   // adding a pet adds its owner, at 0
+    }
+    return e;
+  }
+  // Every add floors the entry at 1 (hate_list.cpp); only a positive add counts as "hate seen" for the timeout.
+  _add(e, amount, ms) {
+    if (amount !== 0) e.est.delete('baseline');
+    e.hate += amount;
+    if (e.hate < 1) e.hate = 1;
+    if (amount > 0) e.lastHateMs = ms;
+  }
+  // A melee swing, hit or miss: the weapon's base damage + bonus is added per swing and the damage dealt adds none.
+  // Other players' weapons are not visible, so the per-swing amount is estimated from their largest observed hit.
+  onSwing(player, mob, opts, ms) {
+    ms = HateModel._t(ms); opts = opts || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player) return;
+    const e = this._ensure(list, player, ms, opts.petOwner);
+    if (opts.hit && opts.amount > 0) {
+      e.damage += opts.amount;
+      this._noteHit(player, opts.amount, ms);
+      this._lastKey = list.key;
+    }
+    e.est.add('swing');
+    const mh = this._typicalHit(player);
+    const scale = opts.scale > 0 ? opts.scale : 1;   // the pipe's off-hand swings add half
+    if (mh > 0) this._add(e, Math.max(1, Math.round(mh * this.swingK() * scale)), ms);   // a miss before any observed hit adds 0
+  }
+  // Bash, kick and the other class skills: the skill's base damage (the observed hit stands in for it).
+  onSpecial(player, mob, amount, ms, opts) {
+    ms = HateModel._t(ms); opts = opts || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player || !(amount > 0)) return;
+    const e = this._ensure(list, player, ms, opts.petOwner);
+    e.damage += amount;
+    e.est.add('special');
+    this._add(e, Math.max(1, amount), ms);
+    this._lastKey = list.key;
+  }
+  // A damage spell or DoT tick: the damage value (the sum of the spell's damage base values on the server).
+  onSpellDamage(player, mob, amount, ms, opts) {
+    ms = HateModel._t(ms); opts = opts || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player || !(amount > 0)) return;
+    const e = this._ensure(list, player, ms, opts.petOwner);
+    e.damage += amount;
+    this._add(e, amount, ms);
+    this._lastKey = list.key;
+  }
+  // A non-damage detrimental spell (stun, mez, slow, snare, root, fear, charm, an AC debuff...). A resisted one still adds.
+  // The spell's own hate wins; else min(mob max HP / 15, 1200) with a floor of 25; else the old flat value, marked est.
+  // Returns the amount added (the caller keeps it to hand back on a fizzle).
+  onDetrimental(player, mob, spellName, ms, opts) {
+    ms = HateModel._t(ms); opts = opts || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player) return 0;
+    const e = this._ensure(list, player, ms, opts.petOwner);
+    const own = Number(this.spellHate(spellName));
+    let amt, est = false;
+    if (own > 0) amt = own;
+    else {
+      const hp = Number(this.mobMaxHp(mob));
+      if (hp > 0) amt = Math.max(25, Math.min(1200, Math.floor(hp / 15)));
+      else { amt = HATE_FLAT_DETRIMENTAL; est = true; }
+    }
+    if (est) e.est.add('detrimental');
+    this._add(e, amt, ms);
+    return amt;
+  }
+  // A cast with the server's spell hate (the catalog's `hx`, _hateSpellAmount): the whole amount lands at the cast, nuke
+  // damage included, and a resisted or partly resisted cast adds the same (measured 2026-12-11). A negative amount (Jolt)
+  // takes hate off. Returns the amount added (handed back on a fizzle).
+  onSpellCast(player, mob, hx, ms, ctx) {
+    ms = HateModel._t(ms); ctx = ctx || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player || !hx) return 0;
+    const e = this._ensure(list, player, ms, ctx.petOwner);
+    const r = _hateSpellAmount(hx, { mobMaxHp: this.mobMaxHp(mob), mobLevel: this.mobLevel(mob), bard: !!ctx.bard, pet: !!ctx.petOwner });
+    if (r.est) e.est.add('spell');
+    // Spell Casting Subtlety: a negative amount (Jolt) is not scaled, only hate the cast adds.
+    let amt = r.hate;
+    if (amt > 0) { const cm = Number(this.casterMult(player)); if (cm > 0 && cm < 1) amt = Math.round(amt * cm); }
+    this._add(e, amt, ms);
+    if (Number(hx.d) > 0) this._lastKey = list.key;
+    return amt;
+  }
+  // Hand back a cast that fizzled or was interrupted inside its cast time.
+  retract(player, mob, amount, ms) {
+    ms = HateModel._t(ms);
+    const list = this._list(mob, ms, false);
+    const e = list && list.entries.get(player);
+    if (e && amount > 0) { e.hate -= amount; if (e.hate < 1) e.hate = 1; }
+  }
+  // A heal seen by this observer. Each NPC with the healed player on its list has a 50% chance to notice and then adds
+  // 1 + 2*healed/3 (capped 800 when the mob is level 50 or under, else 1500); the log cannot say which did, so the
+  // expected value (half) goes onto every list that holds the healed player. The cap is the server's per-notice cap.
+  // The cap goes by the HEALED player's level, not the mob's (aggro.cpp CheckHealAggroAmount: tlevel = the heal's target).
+  onHeal(healer, target, amount, ms, targetLevel) {
+    ms = HateModel._t(ms);
+    if (!healer || !target || !(amount > 0)) return 0;
+    const lvl = Number(targetLevel != null ? targetLevel : this.playerLevel(target));
+    const cap = lvl > 0 && lvl <= 50 ? 800 : 1500;
+    let touched = 0;
+    for (const list of [...this.lists.values()]) {
+      if (!this._expire(list, ms)) { this.lists.delete(list.key); continue; }
+      if (!list.entries.has(target)) continue;
+      const e = this._ensure(list, healer, ms, null);
+      e.est.add('heal');
+      this._add(e, 0.5 * Math.min(cap, 1 + Math.floor(2 * amount / 3)), ms);
+      touched++;
+    }
+    return touched;
+  }
+  // Any taunt attempt adds the taunter at 20 when absent: a new entry already starts at that 20 (_ensure), so adding it again
+  // here would double it.
+  onTauntAttempt(player, mob, ms, opts) {
+    ms = HateModel._t(ms); opts = opts || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player) return;
+    this._ensure(list, player, ms, opts.petOwner);
+  }
+  // A success sets hate to the top raw hate + 10, or +10 when the taunter is already on top. Seen by everyone as the mob's
+  // "I'll teach you to interfere with me <name>." line; the taunter's own line for the same taunt is counted once.
+  onTauntSuccess(player, mob, ms, opts) {
+    ms = HateModel._t(ms); opts = opts || {};
+    const list = this._list(mob, ms, true);
+    if (!list || !player) return false;
+    const dk = list.key + '|' + player;
+    const prev = this._tauntAt.get(dk);
+    if (prev != null && ms - prev >= 0 && ms - prev < HATE_TAUNT_DEDUPE_MS) return false;
+    this._tauntAt.set(dk, ms);
+    if (this._tauntAt.size > 500) this._tauntAt.clear();
+    // Ensure the taunter on THIS list. Going through onTauntAttempt re-read the list by name, and a list that was just
+    // created empty counts as expired there, so it was replaced and the entry landed on the replacement: `e` was
+    // undefined and the line threw (a taunt success on a mob with no list yet; Tribunal, 2026-12-13).
+    const e = this._ensure(list, player, ms, opts.petOwner);
+    let topOther = 0;
+    for (const o of list.entries.values()) if (o !== e && o.hate > topOther) topOther = o.hate;
+    this._add(e, e.hate >= topOther ? 10 : topOther + 10 - e.hate, ms);
+    return true;
+  }
+  // One melee swing (hit or miss) a mob made at a player. Tracks the mob's current melee target on its list (never creates
+  // a list). A switch A -> B is confirmed once B has been swung at in 2 distinct log seconds with no swing at A since the
+  // first of them (a rampage puts single stray swings elsewhere). With opts.hateDrop (the mob's script drops its target's
+  // hate to opts.pct percent) a confirmed switch cuts A's hate, unless the model already has B at or above A (a taunt).
+  // The state lives on the list, so every path that deletes a list clears it.
+  onMobSwing(mob, player, ms, opts) {
+    if (!player) return;
+    ms = HateModel._t(ms);
+    const list = this._list(mob, ms, false);
+    if (!list) return;
+    const sec = Math.floor(ms / 1000);
+    const s = list.swing;
+    if (!s) { list.swing = { cur: player, cand: null, last: 0 }; return; }
+    if (player === s.cur) { s.cand = null; return; }
+    if (player !== s.cand) { s.cand = player; s.last = sec; return; }
+    if (sec === s.last) return;   // the same log second as the last swing at B: still one second
+    const prev = s.cur;
+    s.cur = player; s.cand = null;
+    if (!opts || !opts.hateDrop || tuneNum('flag_hate_drop_infer', 1) === 0) return;
+    const ea = list.entries.get(prev);
+    if (!ea) return;
+    const eb = this._ensure(list, player, ms, null);
+    if (!(ea.hate > eb.hate)) return;
+    const pct = opts.pct > 0 && opts.pct <= 100 ? opts.pct : 1;
+    ea.hate = Math.max(1, Math.floor(ea.hate * pct / 100));
+    ea.est.add('hate_drop');
+    this.notes.push({ kind: 'hate_drop', mob: list.mob, player: prev, ms, est: true });
+    if (this.notes.length > 20) this.notes.shift();
+  }
+  // Rogue Evade: subtract min(level*10, 500). When the rogue was the mob's top and the list has more than 2 haters, the
+  // hate becomes the midpoint of #2 and #3 if that is lower. The evade line names no mob, so `mob` null means every list
+  // that holds the rogue.
+  onEvade(player, mob, level, ms) {
+    ms = HateModel._t(ms);
+    if (!player) return;
+    const lists = mob ? [this._list(mob, ms, false)] : [...this.lists.values()].filter(l => this._expire(l, ms));
+    const cut = Math.min(Math.max(0, Number(level) || 0) * 10, 500);
+    for (const list of lists) {
+      const e = list && list.entries.get(player);
+      if (!e) continue;
+      const ranked = [...list.entries.values()].sort((a, b) => b.hate - a.hate || a.addOrder - b.addOrder);
+      const wasTop = ranked[0] === e;
+      this._add(e, -cut, ms);
+      if (wasTop && ranked.length > 2) {
+        const mid = (ranked[1].hate + ranked[2].hate) / 2;
+        if (mid < e.hate) e.hate = Math.max(1, mid);
+      }
+    }
+  }
+  // Memory Blur wipes the mob's whole list.
+  onMemoryBlur(mob, ms, opts) {
+    ms = HateModel._t(ms);
+    const key = HateModel._key(mob);
+    if (!key) return;
+    this.lists.delete(key);
+    this.notes.push({ kind: 'memory_blur', mob: String(mob), ms, est: !!(opts && opts.est) });
+    if (this.notes.length > 20) this.notes.shift();
+  }
+  // The mob the observer's Memory Blur most likely hit when the line does not say: the mob most recently damaged.
+  lastDamagedMob() {
+    const l = this._lastKey && this.lists.get(this._lastKey);
+    return l ? l.mob : null;
+  }
+  hasMob(mob) { return this.lists.has(HateModel._key(mob)); }
+  onPlayerDeath(player, ms) {
+    ms = HateModel._t(ms);
+    this.recentHits.delete(player);
+    for (const [k, list] of this.lists) {
+      list.entries.delete(player);
+      if (!this._expire(list, ms)) this.lists.delete(k);
+    }
+  }
+  // The mob's list ends, and so does its players' recent-hit window: the next mob is a new sample (a different weapon, a different fight).
+  onMobDeath(mob) {
+    const key = HateModel._key(mob);
+    const list = this.lists.get(key);
+    if (list) for (const name of list.entries.keys()) this.recentHits.delete(name);
+    this.lists.delete(key);
+  }
+  // The observer zoned: every list in the zone is gone from their view (their pet is despawned with them).
+  onSelfZone(selfName, petNames) {
+    this.lists.clear();
+    this.recentHits.clear();
+    this._lastKey = null;
+    this.notes.push({ kind: 'zone', mob: null, ms: Date.now(), est: false, self: selfName || null, pets: Array.isArray(petNames) ? petNames.length : 0 });
+    if (this.notes.length > 20) this.notes.shift();
+  }
+  // [{ mob, top, entries: [{ name, hate, damage, pet_owner, est }] by hate desc, rampage: [names by first-added order] }]
+  snapshot(nowMs) {
+    const ms = HateModel._t(nowMs);
+    this._prune(ms);
+    const out = [];
+    const src = this.ownMeleeSource();
+    for (const list of this.lists.values()) {
+      const all = [...list.entries.values()];
+      const byHate = all.slice().sort((a, b) => b.hate - a.hate || a.addOrder - b.addOrder);
+      let last = 0;
+      for (const e of all) if (e.lastHateMs > last) last = e.lastHateMs;
+      out.push({
+        mob: list.mob,
+        last_ms: last,
+        own_melee_source: src,
+        top: byHate.length ? byHate[0].name : null,
+        entries: byHate.map(e => ({ name: e.name, hate: Math.round(e.hate * 10) / 10, damage: e.damage, pet_owner: e.pet_owner, est: [...e.est] })),
+        rampage: all.slice().sort((a, b) => a.addOrder - b.addOrder).map(e => e.name),
+      });
+    }
+    return out;
+  }
+}
+// Default resolvers, read from the agent's own caches at call time (the mob-info cache and the spell catalog are
+// filled after boot, and may be empty).
+function _hateSpellHate(name) {
+  try {
+    const e = _spellByNameLower.get(String(name || '').toLowerCase());
+    return e && Number(e.hate) > 0 ? Number(e.hate) : null;
+  } catch { return null; }
+}
+function _hateMobMaxHp(mob) {
+  try { const m = _npcMobInfoFor(mob); return m && Number(m.hp) > 0 ? Number(m.hp) : null; } catch { return null; }
+}
+function _hateMobLevel(mob) {
+  try { const m = _npcMobInfoFor(mob); return m && Number(m.level) > 0 ? Number(m.level) : null; } catch { return null; }
+}
+// A player's level from /who, else the era cap (a raider is almost always at it).
+function _hatePlayerLevel(name) {
+  try {
+    const w = whoData.get(String(name || '').toLowerCase());
+    return w && Number(w.level) > 0 ? Number(w.level) : _assumedCasterLevel();
+  } catch { return null; }
+}
+function _hateCoverKey(mob) {
+  return String(mob || '').trim().replace(/^#/, '').replace(/_/g, ' ').replace(/\d+$/, '').trim().toLowerCase();
+}
+// A player's class from Zeal / /who / the raid roster, or null when unknown (then no caster multiplier applies).
+function _hatePlayerClass(name) {
+  try { return _ownClassOf(name); } catch { return null; }
+}
+// The hate one cast adds to one mob, from the spell catalog's `hx` (the bot computes it from the server's rule for a
+// level-cap caster: utils/spellHate.js spellHateDescriptor). A copy of utils/spellHate.js spellHateAmount; the agent ships
+// as one file, and test/spell-hate-agent.test.js holds the two to the same answers. ctx: { mobMaxHp, mobLevel, bard, pet,
+// proc }. Returns { hate, est }: est when the mob's max HP was unknown (the 1200 cap is assumed) or the damage is random.
+function _hateSpellAmount(hx, ctx = {}) {
+  if (!hx || typeof hx !== 'object') return { hate: 0, est: false };
+  let est = !!hx.r;
+  let std = 0;
+  if (hx.s) {
+    const hp = Number(ctx.mobMaxHp);
+    if (hp > 0) std = Math.min(1200, Math.trunc(Math.max(hp, 375) / 15));
+    else { std = 1200; est = true; }
+  }
+  let non = (Number(hx.n) || 0) + std;
+  const dmg = Number(hx.d) || 0;
+  if (ctx.pet && non > 100) non = 100;
+  if (ctx.proc && non > 400) non = 400;
+  if (ctx.bard) {
+    if (dmg > 0) non = 0;
+    else if (non > 40 && !(Number(ctx.mobLevel) > 0 && Number(ctx.mobLevel) < 20)) non = 40;
+  }
+  non += Number(hx.i) || 0;
+  return { hate: non + dmg, est };
+}
 
 class EncounterBuilder {
   constructor({ character, onFlush, silent = false }) {
@@ -11242,6 +11953,12 @@ class EncounterBuilder {
     // often the opener, before the fight is open.
     this._htPending        = null;    // { tgt: lowercase name, tsMs } — a landing line waiting for its damage
     this._lastSelfNonMelee = null;    // { ev, tsMs } — the uploader's last own spell hit, for damage-before-landing order
+    // The per-mob hate model (HateModel above): this observer's view, kept across fights like petLeaders.
+    this.hate = new HateModel();
+    this._hateCastPending = null;     // { spell, mob, amount, atMs, windowMs } — own detrimental cast counted, to hand back on a fizzle
+    // Own nukes counted at their cast, each waiting for its one damage line (which then adds nothing): [{ mob, atMs, untilMs }].
+    // One EncounterBuilder per watched character, so every slot here (and _hateSelfTarget) is already that character's own.
+    this._hateNukeCover   = [];
     this.reset();
   }
   reset() {
@@ -11606,9 +12323,14 @@ class EncounterBuilder {
   //     damage dealt stays on the damage meter.
   _threatLine(line) {
     if (!line || !this.character) return;
+    // A GM's #hatelist on a test server: the server's own list for the GM's target (_hateTruthLine).
+    if (line.indexOf('- name: ') !== -1 && !this.silent && _hateTruthOn() && _hateTruthLine(line, this._hateSelfTarget(), this.character)) return;
     if (line.indexOf('LOADING, PLEASE WAIT') !== -1) {
       if (!/\]\s+LOADING, PLEASE WAIT/.test(line)) return;
       this._castHatePending = null;
+      this._hateCastPending = null;
+      this._hateNukeCover = [];
+      if (!this.silent) this.hate.onSelfZone(this.character, Object.keys(this.petLeaders));
       const me = this.character;
       for (const [name, t] of this.threatBy) {
         const nl = name.toLowerCase();
@@ -11624,6 +12346,15 @@ class EncounterBuilder {
       }
       return;
     }
+    // The hate model's own detrimental cast, handed back on a fizzle or an interrupt inside its cast time.
+    const hp = this._hateCastPending;
+    if (hp && (line.indexOf('interrupted') !== -1 || line.indexOf('fizzles') !== -1 || line.indexOf('miss the gem') !== -1)
+        && _CAST_FAIL_RX.test(line)) {
+      this._hateCastPending = null;
+      const hts = parseEqTimestamp(line);
+      const hMs = hts ? hts.getTime() : Date.now();
+      if (hMs - hp.atMs <= hp.windowMs) this.hate.retract(this.character, hp.mob, hp.amount, hMs);
+    }
     const p = this._castHatePending;
     if (!p) return;
     if (line.indexOf('interrupted') === -1 && line.indexOf('fizzles') === -1
@@ -11637,6 +12368,134 @@ class EncounterBuilder {
     if (!t) return;
     t.spell -= p.hate;
     if (t.procDetail && t.procDetail[p.spell] > 0) t.procDetail[p.spell]--;
+  }
+
+  // ── Feeds for the per-mob hate model (HateModel) ──────────────────────────────────────────────────
+  // Each is called from the same place in add() that already handles the event for threatBy, and none of them
+  // touches threatBy. A silent (backfill) builder never feeds the model.
+  _hatePetOwner(name) {
+    const l = String(name || '').toLowerCase();
+    let o = this.petLeaders[l] || this._activeCharms?.get(l)?.owner
+      || (_charmTickTracker.get(l)?.is_active ? _charmTickTracker.get(l).owner : null) || null;
+    if (o === '__SELF__') o = this.character;
+    return o;
+  }
+  // A defender that looks like a mob: multi-word, lowercase-led, already damaged this fight, or in the catalog.
+  _hateMobish(def) {
+    if (!def || /^you$/i.test(def) || isConfirmedPlayer(def)) return false;
+    if (this.character && def.toLowerCase() === this.character.toLowerCase()) return false;
+    return /\s/.test(def) || /^[a-z]/.test(def) || this.targets.has(def) || _isCatalogNpcName(def);
+  }
+  // The observer's own current target (Zeal), when fresh: the mob their own spell line is about.
+  _hateSelfTarget() {
+    try {
+      const st = _meZealFor(String(this.character || '').toLowerCase());
+      if (!st || !st.target_name || (Date.now() - (st.updatedAt || 0)) > 2 * 60_000) return null;
+      return String(st.target_name).replace(/^#/, '').replace(/_/g, ' ');
+    } catch { return null; }
+  }
+  _hateDamage(event, attacker) {
+    if (this.silent || event.ds) return;
+    const def = event.defender;
+    if (!this._hateMobish(def)) return;
+    const a = String(event.ability || '').toLowerCase();
+    const selfLine = event.attacker === null || /^you$/i.test(event.attacker || '');
+    // Unsourced hits ("X was hit by non-melee", a bare DoT tick) name no caster, so they are nobody's hate.
+    if (selfLine && (event.spellName || a === 'dot' || a === 'non-melee')) return;
+    if (!a || a === 'dot' || a === 'non-melee' || PROC_HATE[a] !== undefined) return;
+    const ms = Date.parse(event.ts);
+    const petOwner = attacker === this.character ? null : this._hatePetOwner(attacker);
+    // While Zeal's melee pipe message feeds the observer's own swings, the log's own swing and special lines are the same swings.
+    const isSpell = !HATE_SPECIAL_ABILITIES.has(a) && (event.nonMelee || a === 'harm touch' || !(MELEE_ABILITIES.has(a) || a === 'hit'));
+    if (attacker === this.character && !isSpell) this.hate.noteOwnLogSwing(attacker);
+    const ownPipe = attacker === this.character && this.hate.pipeActive(attacker);
+    // The observer's own nuke was counted at its cast with the server's spell hate; its damage line adds nothing.
+    // Back-to-back nukes each keep their own cover (the oldest matching one is used up), and the mob names compare without
+    // a trailing spawn number ("a_skeleton00" from Zeal's target vs "a skeleton" in the log).
+    if (attacker === this.character && event.nonMelee && this._hateNukeCover.length) {
+      const dk = _hateCoverKey(def);
+      const i = this._hateNukeCover.findIndex(c => c.mob === dk && ms >= c.atMs - 1000 && ms <= c.untilMs);
+      if (i !== -1) { this._hateNukeCover.splice(i, 1); return; }
+    }
+    if (HATE_SPECIAL_ABILITIES.has(a)) {
+      if (!ownPipe) this.hate.onSpecial(attacker, def, event.amount, ms, { petOwner });
+    } else if (isSpell) {
+      this.hate.onSpellDamage(attacker, def, event.amount, ms, { petOwner });
+    } else if (!ownPipe) {
+      this.hate.onSwing(attacker, def, { hit: true, amount: event.amount, petOwner }, ms);
+    }
+  }
+  // One of the observer's own swings from the melee pipe message (see _pipeMeleeHate). The target is the message's own name,
+  // else the observer's current target; a target that does not look like a mob still keeps the log's own lines standing down.
+  _hateOwnMelee(msg) {
+    if (this.silent || !this.character) return;
+    const raw = msg.target ? String(msg.target) : this._hateSelfTarget();
+    const t = raw ? raw.replace(/^#/, '').replace(/_/g, ' ') : null;
+    this.hate.onOwnMelee(this.character, t && this._hateMobish(t) ? t : null, msg, msg.at);
+  }
+  // "X tries to hit Y, but ..." — a miss, dodge, parry, riposte or block is still a swing, and the swing adds its hate.
+  _hateAvoid(event) {
+    if (this.silent || !event.defender) return;
+    const atkRaw = event.attacker;
+    const attacker = (atkRaw === null || /^you$/i.test(atkRaw || '')) ? this.character : atkRaw;
+    if (!attacker || !this._hateMobish(event.defender)) return;
+    if (attacker === this.character) {
+      this.hate.noteOwnLogSwing(attacker);
+      if (this.hate.pipeActive(attacker)) return;   // the melee pipe message carries this swing
+    }
+    const petOwner = attacker === this.character ? null : this._hatePetOwner(attacker);
+    if (attacker !== this.character && !petOwner) {
+      if (/\s/.test(attacker) || !/^[A-Z]/.test(attacker) || this.targets.has(attacker) || _isCatalogNpcName(attacker)) return;
+    }
+    this.hate.onSwing(attacker, event.defender, { hit: false, amount: 0, petOwner }, Date.parse(event.ts));
+  }
+  // A mob's melee swing at a player: a damage line ("<mob> hits YOU for N points of damage.") or an avoid line
+  // ("<mob> tries to hit <player>, but misses!"). Feeds HateModel.onMobSwing (hate-drop inference).
+  _hateMobSwing(event) {
+    if (this.silent) return;
+    const atk = event.attacker, def = event.defender;
+    if (!atk || !def || /^you$/i.test(atk) || !this.hate.hasMob(atk)) return;
+    const player = /^you$/i.test(def) ? this.character : def;
+    if (!player || (player !== this.character && (this._hateMobish(def) || this._hatePetOwner(def)))) return;
+    const pct = this._hateDropPct(atk);
+    this.hate.onMobSwing(atk, player, Date.parse(event.ts), pct ? { hateDrop: true, pct } : null);
+  }
+  // The mob's script hate-drop percent (0 = none), from the scripted-mechanics dataset; cached per mob name until the
+  // dataset or the observer's zone changes.
+  _hateDropPct(mob) {
+    const c = this._hateDropCache || (this._hateDropCache = new Map());
+    const k = HateModel._key(mob);
+    const r = c.get(k);
+    let zone = null;
+    try { const st = _meZealFor(String(this.character || '').toLowerCase()); if (st && st.zone != null && Number.isFinite(Number(st.zone))) zone = Number(st.zone); } catch { zone = null; }
+    if (r && r.src === _questScripted && r.zone === zone) return r.pct;
+    let pct = 0;
+    try {
+      const cached = _mobInfoByName.get(_mobInfoCacheKey(mob, zone));
+      const rows = scriptMechanicsFor(mob, zone, cached && cached.mob ? cached.mob.id : null);
+      const row = Array.isArray(rows) ? rows.find(x => x && x.type === 'hate_drop' && !x.removes) : null;
+      if (row) pct = Number(row.pct) > 0 ? Number(row.pct) : 1;
+    } catch { pct = 0; }
+    if (c.size >= 200) c.clear();
+    c.set(k, { src: _questScripted, zone, pct });
+    return pct;
+  }
+  _hateTauntSay(event) {
+    if (this.silent || !event.mob || !event.target) return;
+    const who = /^you$/i.test(event.target) ? this.character : event.target;
+    // The line is a mob SAYING it, and an emote can fake the shape ("/em x says, '…'" reads as a two-word speaker). So
+    // the speaker has to be a mob this fight already has a list for, or a name in the NPC catalog (Tribunal, 2026-12-13).
+    if (!this.hate.hasMob(event.mob) && !_isCatalogNpcName(event.mob)) return;
+    if (who) this.hate.onTauntSuccess(who, event.mob, Date.parse(event.ts), { petOwner: this._hatePetOwner(who) });
+  }
+  // The Memory Blur line names no mob: the observer's current target when its list is known, else the mob most recently damaged.
+  _hateMemoryBlur(event) {
+    if (this.silent) return;
+    const ms = Date.parse(event.ts);
+    const tgt = this._hateSelfTarget();
+    if (tgt && this.hate.hasMob(tgt)) { this.hate.onMemoryBlur(tgt, ms, { est: true }); return; }
+    const last = this.hate.lastDamagedMob();
+    if (last) this.hate.onMemoryBlur(last, ms, { est: true });
   }
 
   _publishLiveThreat() {
@@ -12178,6 +13037,11 @@ class EncounterBuilder {
       const evTsMs = Date.parse(event.ts) || Date.now();
       if (evTsMs - this._dsPending.tsMs > DS_PAIR_WINDOW_MS) this._settleDsPending(null);
     }
+
+    // Hate-model-only lines (never added to this.events, so they are never uploaded): a mob's
+    // "I'll teach you to interfere with me <name>." is a successful taunt, and the Memory Blur line wipes a list.
+    if (event.type === 'taunt_hit') { this._hateTauntSay(event); return; }
+    if (event.type === 'memory_blur') { this._hateMemoryBlur(event); return; }
 
     // Dire Charm cast → flag the next charm-land within ~10s as a DC
     // session, not a regular Charm cycle. Stored on the builder so it's
@@ -12908,6 +13772,7 @@ class EncounterBuilder {
           this.threatBy.set(attacker, { swing: 0, proc: 0, spell: 0, heal: 0, dmg: 0, healRaw: 0, procDetail: {} });
         }
         const t = this.threatBy.get(attacker);
+        this._hateDamage(event, attacker);
         // RAW damage to current-encounter mobs (un-weighted) — feeds the
         // per-fight damage overlay. Threat (swing/proc/spell) stays weighted
         // for the Tanks threat meter; this is the honest damage number.
@@ -12960,6 +13825,7 @@ class EncounterBuilder {
     // looking at the player's prior 1 second of activity (heuristic).
     if (event.type === 'critical' && event.attacker && event.amount > 0) {
       const attacker = /^you$/i.test(event.attacker) ? (this.character || 'You') : event.attacker;
+      if (!this.silent && event.kind === 'melee') this.hate.noteCrit(attacker, Date.parse(event.ts));   // not a typical hit for the swing estimate
       // Skip crits against other players (PvP / charm) same as damage events
       const critOnPlayer = event.defender && !/^you$/i.test(event.defender) && isConfirmedPlayer(event.defender);
       // Our OWN spell crit is logged twice, once in each voice (the guild lead, 2026-10-08, "double-messages for
@@ -12996,6 +13862,8 @@ class EncounterBuilder {
       }
     }
 
+    if (event.type === 'damage' && event.attacker && event.defender && !event.isRampage && !event.nonMelee && !event.ds
+        && (event.ability === 'hit' || MELEE_ABILITIES.has(String(event.ability || '').toLowerCase()))) this._hateMobSwing(event);
     // Tank-meter inbound damage. Sum incoming damage per player so the
     // overlay's "Tank" tab can show who's eating the boss's melee — same
     // perPlayer scoreboard, swapped data source (.took instead of .dmg).
@@ -13042,6 +13910,11 @@ class EncounterBuilder {
         this.threatBy.set(attacker, { swing: 0, proc: 0, spell: 0, heal: 0, procDetail: {} });
       }
       const t = this.threatBy.get(attacker);
+      if (event.type === 'taunt' && !this.silent && event.target) {
+        const tms = Date.parse(event.ts);
+        if (event.success) this.hate.onTauntSuccess(attacker, event.target, tms);
+        else this.hate.onTauntAttempt(attacker, event.target, tms);
+      }
       const label = event.type === 'taunt' ? 'Taunt' : 'Stun';
       t.procDetail[label] = (t.procDetail[label] || 0) + 1;
       if (event.type === 'taunt' && event.success) {
@@ -13071,6 +13944,14 @@ class EncounterBuilder {
       // the server applies that same amount on a resist, so nothing more here.
       const hate = CAST_HATE[sl] !== undefined ? 0
         : RESIST_HATE[sl] != null ? RESIST_HATE[sl] : RESIST_HATE_DEFAULT;
+      // Hate model: a resisted spell still adds its hate, unless the cast itself already counted it (_hateCastPending).
+      if (!this.silent && CAST_HATE[sl] === undefined) {
+        const hcp = this._hateCastPending;
+        const rms = Date.parse(event.ts);
+        const counted = hcp && String(hcp.spell).toLowerCase() === sl && rms - hcp.atMs <= hcp.windowMs;
+        const rMob = event.defender || this._hateSelfTarget();
+        if (!counted && rMob && this._hateMobish(rMob)) this.hate.onDetrimental(attacker, rMob, event.ability, rms);
+      }
       if (!this.threatBy.has(attacker)) {
         this.threatBy.set(attacker, { swing: 0, proc: 0, spell: 0, heal: 0, dmg: 0, healRaw: 0, procDetail: {} });
       }
@@ -13087,6 +13968,12 @@ class EncounterBuilder {
     // threat buckets (swing/proc/spell/heal) are touched by evade;
     // dmg/healRaw/took are damage-meter numbers and must survive untouched
     // (evading doesn't un-deal your damage).
+    // Hate model: a successful Evade (self-only line, no mob named) cuts the rogue's hate on every list that holds them.
+    // Feign Death is not modelled yet: success is silent, so the entries stay (TODO once fixtures show what the client logs).
+    if (event.type === 'evade' && event.success && this.character && !this.silent) {
+      const lvl = Number((whoData.get(String(this.character).toLowerCase()) || {}).level) || _assumedCasterLevel();
+      this.hate.onEvade(this.character, null, lvl, Date.parse(event.ts));
+    }
     if (event.type === 'feign_death' || event.type === 'evade') {
       // FD bystander form carries the faller's name; self forms resolve to
       // the uploader. Single-capitalized-word gate keeps NPC corpses and
@@ -13129,6 +14016,8 @@ class EncounterBuilder {
       }
     }
     if (event.type === 'avoid' && event.defender) {
+      this._hateAvoid(event);
+      this._hateMobSwing(event);
       const def = /^you$/i.test(event.defender) ? (this.character || 'You') : event.defender;
       const k = event.kind || 'miss';
       const col = k === 'miss' ? 'misses'
@@ -13232,6 +14121,34 @@ class EncounterBuilder {
           this._castHatePending = { spell, hate: ch, atMs: Date.parse(event.ts) || Date.now(),
                                     windowMs: _spellCastSecs(spell) * 1000 + 1500 };
         }
+        // Hate model: an own non-damage detrimental (a crowd-control, slow or snare spell, or one that adds hate)
+        // adds its hate at the cast, on the observer's own target. _threatLine hands it back on a fizzle.
+        // With the catalog's server spell hate (`hx`, bot 4.1.40+) every own detrimental cast on a mob counts at the
+        // server's value, nukes included: the nuke's own damage line is then skipped once (_hateNukeCover), since the
+        // server adds no hate for the damage dealt. A DoT's ticks still add their damage (the server's tick rule).
+        const hce = this.character && !this.silent ? _spellByNameLower.get(sl) : null;
+        const hxMob = hce && hce.hx ? this._hateSelfTarget() : null;
+        if (hxMob && this._hateMobish(hxMob)) {
+          const hMs = Date.parse(event.ts) || Date.now();
+          const bard = _ownClassOf(this.character) === 'Bard';
+          const hAmt = this.hate.onSpellCast(this.character, hxMob, hce.hx, hMs, { bard });
+          const win = _spellCastSecs(spell) * 1000 + 1500;
+          this._hateCastPending = { spell, mob: hxMob, amount: Math.max(0, hAmt), atMs: hMs, windowMs: win };
+          if (Number(hce.hx.d) > 0) {
+            this._hateNukeCover = this._hateNukeCover.filter(c => c.untilMs >= hMs).slice(-3);
+            this._hateNukeCover.push({ mob: _hateCoverKey(hxMob), atMs: hMs, untilMs: hMs + win + 3000 });
+          }
+        } else if (ch === undefined && this.character && !this.silent) {
+          const ce = _spellByNameLower.get(sl);
+          if (ce && ce.good === 0 && ((Array.isArray(ce.cc) && ce.cc.length) || Number(ce.hate) > 0)) {
+            const hMob = this._hateSelfTarget();
+            if (hMob && this._hateMobish(hMob)) {
+              const hMs = Date.parse(event.ts) || Date.now();
+              const hAmt = this.hate.onDetrimental(this.character, hMob, spell, hMs);
+              this._hateCastPending = { spell, mob: hMob, amount: hAmt, atMs: hMs, windowMs: _spellCastSecs(spell) * 1000 + 1500 };
+            }
+          }
+        }
       }
       // Bard melody tracker — singing-only (the parseEvent split tags bard
       // songs with event.singing=true). Move-to-front a song-name cycle per
@@ -13315,6 +14232,10 @@ class EncounterBuilder {
         const ht = this.threatBy.get(healer);
         ht.heal += Math.min(event.amount * (2 / 3), 1500);   // threat-weighted (Tanks meter)
         ht.healRaw = (ht.healRaw || 0) + event.amount;   // raw healing (per-fight overlay)
+        if (!this.silent) {
+          const hTarget = /^you$/i.test(event.defender || '') ? this.character : event.defender;
+          if (hTarget) this.hate.onHeal(healer, hTarget, event.amount, Date.parse(event.ts));
+        }
       }
       // ── Boss self-heal (Lady Vox, Naggy, Vyrkma etc. Complete Heal themselves) ──
       // If the same name appears on both sides of a heal AND it's a name we've
@@ -13382,6 +14303,11 @@ class EncounterBuilder {
       const deathTsPre = Date.parse(event.ts) || Date.now();
       const selfDupe = isPlayer && defName === this.character && this.deaths.some(d =>
         d && d.name === defName && Math.abs(deathTsPre - (Date.parse(d.ts) || 0)) <= SELF_DEATH_DEDUP_MS);
+      // Hate model: a dead player leaves every list; a dead mob's list is wiped. (A feign is not a death line any more.)
+      if (!this.silent && defName) {
+        if (isPlayer) this.hate.onPlayerDeath(defName, Date.parse(event.ts));
+        else this.hate.onMobDeath(defName);
+      }
       if (isPlayer && !selfDupe) {
         const deathTs      = Date.parse(event.ts) || Date.now();
         const lastRip      = this.recentRiposteDmg.get(defName);
@@ -13903,6 +14829,14 @@ class EncounterBuilder {
     // Monk weave: from the uploader's own swings (see _weaveOf). Beside by_skill, not inside it.
     const _weave = _uploader ? _weaveOf(this.events) : undefined;
     if (_weave && _rollupByChar[_uploader]) _rollupByChar[_uploader].weave = _weave;
+    // Pipe melee (Zeal type 11): hand + millisecond timing of the uploader's own swings; absent without /pipemelee.
+    const _pipeMelee = _uploader ? _pipeMeleeForFight(_uploader, this.events) : undefined;
+    // Only onto a bucket that exists: a stub of zeros would be written over the fight's real rollup row. It also rides inside
+    // the weave object (weave.pipe), because the bot already stores `weave` whole; a column of its own needs a bot change.
+    if (_pipeMelee && _rollupByChar[_uploader]) {
+      _rollupByChar[_uploader].pipe_melee = _pipeMelee;
+      if (_weave) _weave.pipe = _pipeMelee;
+    }
     const _rollup = Object.keys(_rollupByChar).length
       ? { by_char: _rollupByChar }
       : undefined;
@@ -19889,6 +20823,8 @@ function _serializeCommandCenterState() {
     engaged,
     // Who stands inside that boss's (or your target's) Area Rampage (_ccAeRange). null without one; a throw hides the card only.
     ae_range:      (() => { try { return _ccAeRange(activeChar, engaged, Date.now()); } catch { return null; } })(),
+    // Who stands too close for the fight's targeted AE (_spreadFor). null unless a spread ring is configured for the fight.
+    spread:        _spreadFor(activeChar, Date.now()),
     target:        tank.target,
     mt:            tank.mt,
     rampage:       tank.rampage,
@@ -19925,7 +20861,8 @@ function _serializeCommandCenterState() {
       // 4. Macro roster (existing behavior — keeps its healer-class filter).
       for (const r of healerManaRosterSnapshot()) put(r.name, r.class, r.pct, r.stale_secs || 0, false);
       // 3. CH-chain slots carry the caller's mana from the call-out itself.
-      const chain = chChainSnapshot();
+      // Both chains (numbers and letters), whatever channel they were read from: a mana % on a call is the caller's.
+      for (const chain of [chChainSnapshot(), chChainLettersSnapshot()]) {
       if (chain && chain.slots) {
         for (const num of Object.keys(chain.slots)) {
           const s = chain.slots[num];
@@ -19943,6 +20880,7 @@ function _serializeCommandCenterState() {
           const scls = ((whoData.get(sl) || {}).class) || _raidClassByName.get(sl) || null;
           put(s.name, scls, s.mana, s.lastAtMs ? (nowMs - s.lastAtMs) / 1000 : 0, false);
         }
+      }
       }
       // 2. Mimic priests raid-wide (exact, via the /di-status piggyback). That list is guild-wide, so
       // with two raids at once it keeps to the priests in this Mimic's own raid window (§124).
@@ -20263,6 +21201,7 @@ const _EQ_SETUP_KEYS = [
   ['zeal.ini',     'Zeal',     'ExportOnCamp', 'TRUE'],
   ['zeal.ini',     'Zeal',     'PipeDelay',    '100'],
   ['zeal.ini',     'Zeal',     'PipeVerbose',  'TRUE'],
+  ['zeal.ini',     'Zeal',     'PipeMelee',    'TRUE'],   // the melee pipe message; a Zeal build without it ignores the key
   ['eqclient.ini', 'Defaults', 'Log',          'TRUE'],
   // ── /tag setup (the guild lead, 2026-09-03: "we're going to add some pieces for setup
   // for tagging... we want tooltip and tag enabled"). Values taken from the guild lead's
@@ -20502,6 +21441,196 @@ function _freshEncounterThreat(t) {
   return t;
 }
 
+// The per-mob hate model's lists (HateModel.snapshot) for the watched character the dashboard follows: the one Zeal last
+// heard from, else the first live builder with a list. [] when nothing is on a list. Served on /api/state as `hate` and
+// at GET /api/hate (slice 1: no upload, no overlay).
+function _hateSnapshotLive() {
+  const now = Date.now();
+  let want = null, wantTs = 0;
+  for (const ch of Object.keys(_zealState || {})) {
+    const ts = (_zealState[ch] && _zealState[ch].updatedAt) || 0;
+    if (ts > wantTs && (now - ts) < 60_000) { wantTs = ts; want = String(ch).toLowerCase(); }
+  }
+  let first = null;
+  for (const b of _liveBuilders) {
+    if (!b || !b.hate) continue;
+    const snap = b.hate.snapshot(now);
+    if (want && String(b.character || '').toLowerCase() === want) return snap;
+    if (!first && snap.length) first = snap;
+  }
+  return first || [];
+}
+// The builders whose lists this agent sends to the bot: one per watched character that is not a guest (the newest
+// builder for each, since a reopened log makes a new one). [] when only a guest's log is open.
+function _hateUploaderBuilders() {
+  const want = new Set();
+  for (const w of stats.watchedLogs || []) {
+    if (w && w.character && !_isGuestChar(w.character)) want.add(String(w.character).toLowerCase());
+  }
+  const byChar = new Map();
+  for (const b of _liveBuilders) {
+    const k = b && b.hate ? String(b.character || '').toLowerCase() : '';
+    if (k && want.has(k)) byChar.set(k, b);
+  }
+  return [...byChar.values()];
+}
+// A model snapshot trimmed to what the bot keeps (utils/hateMerge.js): the 12 most recently active mobs, 40 entries each.
+function _hateUploadLists(snap) {
+  return (Array.isArray(snap) ? snap : []).slice().sort((a, b) => (b.last_ms || 0) - (a.last_ms || 0)).slice(0, 12)
+    .map(l => ({ mob: l.mob, entries: (l.entries || []).slice(0, 40)
+      .map(e => ({ name: e.name, hate: e.hate, est: e.est || [], pet_owner: e.pet_owner || null })) }));
+}
+const HATE_MERGED_FRESH_MS = 10_000;
+// Fleet-wide way back for the per-mob threat view: tuning `flag_threat_fight_view` = 1 -> true (0, absent, non-numeric -> false).
+function _hateViewOff() { return tuneNum('flag_threat_fight_view', 0) === 1; }
+// The threat meter's per-mob view (`hateView` on /api/state). Each mob's list is the bot's raid-wide merge when one is
+// fresh, with this agent's own lists laid over it: the watched character's own row (and their pet's) always comes
+// from here, since it is live and the merge is a few seconds old; anyone else takes the higher of the two. Mobs: the
+// character's current target first, then the most recently active. { at, source, me, target, mobs } or null.
+function _hateViewLive(activeCharacter) {
+  const now = Date.now();
+  // Every character this agent watches is an observer, and each one's own row (and its pets') is that character's own
+  // count: so a player boxing several characters gets them merged here even with no bot. The newest builder per
+  // character wins (a reopened log makes a new one).
+  const builders = new Map();
+  for (const x of _liveBuilders) if (x && x.hate && x.character) builders.set(String(x.character).toLowerCase(), x);
+  const me = activeCharacter || (builders.size ? [...builders.values()][0].character : null);
+  const meKey = me ? String(me).toLowerCase() : '';
+  const hm = stats.hateMerged;
+  const merged = hm && !hm.shed && now - hm.at < HATE_MERGED_FRESH_MS ? hm.mobs : null;
+  const byKey = new Map();
+  (merged || []).forEach((m, i) => {
+    const key = _normMobName(m.key || m.mob);
+    if (!key) return;
+    const entries = new Map();
+    for (const e of m.entries || []) entries.set(String(e.name).toLowerCase(), { name: e.name, hate: Number(e.hate) || 0,
+      src: e.src === 'self' ? 'self' : 'seen', est: !!e.est, pet_owner: e.pet_owner || null });
+    byKey.set(key, { mob: m.mob, key, entries, rank: i, last: hm.at });
+  });
+  for (const [ck, bx] of builders) {
+    for (const l of bx.hate.snapshot(now)) {
+      const key = _normMobName(l.mob);
+      if (!key) continue;
+      let m = byKey.get(key);
+      if (!m) { m = { mob: l.mob, key, entries: new Map(), rank: 1000, last: 0 }; byKey.set(key, m); }
+      if ((l.last_ms || 0) > m.last) m.last = l.last_ms || 0;
+      for (const e of l.entries || []) {
+        const k = String(e.name).toLowerCase();
+        const own = k === ck || String(e.pet_owner || '').toLowerCase() === ck;   // this observer's own character or pet
+        const was = m.entries.get(k);
+        // An observer's own count always wins; otherwise the higher estimate, but never over another observer's own count.
+        if (own || !was || (was.src !== 'self' && e.hate > was.hate)) {
+          m.entries.set(k, { name: e.name, hate: e.hate, src: own ? 'self' : 'local', est: !own && Array.isArray(e.est) && e.est.length > 0,
+            pet_owner: e.pet_owner || null });
+        }
+      }
+    }
+  }
+  // The server's own list, where a GM's #hatelist printed it (a test server: players cannot run it), for grading.
+  for (const [key, t] of _hateTruth) {
+    if (now - t.at > HATE_TRUTH_FRESH_MS) continue;
+    let m = byKey.get(key);
+    if (!m) { m = { mob: t.mob, key, entries: new Map(), rank: 2000, last: t.at }; byKey.set(key, m); }
+    m.server_at = t.at;
+    for (const s of t.entries) {
+      const k = _hateTruthName(s.name);
+      let e = m.entries.get(k);
+      if (!e) { e = { name: s.name, hate: 0, src: 'server', est: false, pet_owner: null }; m.entries.set(k, e); }
+      e.server_hate = s.hate; e.server_bonus = s.bonus; if (s.feigned) e.server_feigned = true;
+    }
+  }
+  let target = null;
+  try { target = me ? _zealTargetForChar(meKey) : null; } catch { target = null; }
+  const tKey = target ? _normMobName(target) : '';
+  const mobs = [...byKey.values()].sort((a, b2) => (b2.key === tKey) - (a.key === tKey) || b2.last - a.last || a.rank - b2.rank)
+    .slice(0, 12).map(m => {
+      const entries = [...m.entries.values()].sort((a, b2) => b2.hate - a.hate || a.name.localeCompare(b2.name))
+        .map(e => ({ ...e, hate: Math.round(e.hate * 10) / 10 }));
+      const out = { mob: m.mob, key: m.key, top: entries.length ? entries[0].name : null, age_ms: m.last ? Math.max(0, now - m.last) : null, entries };
+      if (m.server_at) out.server_age_ms = Math.max(0, now - m.server_at);
+      return out;
+    });
+  return { at: now, source: merged ? 'merged' : 'local', me, target: target ? String(target).replace(/^#/, '').replace(/_/g, ' ') : null, mobs };
+}
+
+// ── The server's own hate list, read from a GM's #hatelist (test servers only) ─────────────────────────────
+// EQMacEmu's #hatelist (zone/hate_list.cpp HateList::PrintToClient) prints one line per entry, highest hate first:
+//   "- name: Aldenmar (Warrior), timer: 3, damage: 1200 (1300), hate: 4500 (2250)"
+// where the damage's "(n)" adds the entity's pets and the hate's "(n)" is the melee-range bonus the server adds when it
+// picks whom to attack (or "(feigned)"). Only a GM can run it, so this never fires on the live server. The lines name no
+// mob: the block belongs to the GM's current target. Each block replaces that mob's list, and each finished block is
+// written with the model's view of the same mob to logsync.hate-truth.jsonl next to the agent, for grading the model.
+const HATE_TRUTH_FRESH_MS = 120 * 1000;
+const HATE_TRUTH_FILE = path.join(__dirname, 'logsync.hate-truth.jsonl');
+const HATE_TRUTH_MAX_BYTES = 20 * 1024 * 1024;
+// Anchored to the timestamp: the server prints the line with nothing before "- name:", while anything a player can type
+// (an emote is "[ts] <Name> <text>") starts with their name, so it cannot be dressed up as one (the Lashing trial on
+// 3.3.0, 2026-12-13). And only read at all when WOLFPACK_HATE_TRUTH=1, which Mimic Tripwire sets and Mimic never does.
+const HATE_TRUTH_RX = /^\[[^\]]+\]\s+- name: ([A-Za-z_ `'0-9]{1,64}) \(([A-Za-z ]{1,24})\), timer: (-?\d+), damage: (-?\d+)(?: \((-?\d+)\))?, hate: (-?\d+)(?: \((feigned|-?\d+)\))?\s*$/;
+function _hateTruthOn() { return process.env.WOLFPACK_HATE_TRUTH === '1'; }
+const _hateTruth = new Map();   // mob key -> { mob, at, entries: [{ name, cls, damage, hate, bonus, feigned }] }
+let _hateTruthBlock = null;     // { key, mob, lastMs, entries, by }
+// "Aldenmar" stays "aldenmar"; an NPC or pet name loses the server's underscores and trailing digits ("a_wolf00" -> "a wolf").
+function _hateTruthName(n) { return String(n || '').replace(/_/g, ' ').replace(/\d+$/, '').trim().toLowerCase(); }
+function _hateTruthLine(line, mob, observer) {
+  const m = HATE_TRUTH_RX.exec(line);
+  if (!m || !mob) return false;
+  const ts = parseEqTimestamp(line);
+  const ms = ts ? ts.getTime() : Date.now();
+  const key = _normMobName(mob);
+  const b = _hateTruthBlock;
+  if (!b || b.key !== key || b.by !== observer || ms - b.lastMs > 2000) {
+    _hateTruthFinish();
+    _hateTruthBlock = { key, mob: String(mob).replace(/^#/, '').replace(/_/g, ' '), lastMs: ms, entries: [], by: observer };
+  }
+  const blk = _hateTruthBlock;
+  blk.lastMs = ms;
+  const bonusRaw = m[7];
+  blk.entries.push({ name: m[1].trim(), cls: m[2].trim(), damage: Number(m[4]), hate: Number(m[6]),
+    bonus: bonusRaw && bonusRaw !== 'feigned' ? Number(bonusRaw) : 0, feigned: bonusRaw === 'feigned' });
+  _hateTruth.set(key, { mob: blk.mob, at: Date.now(), entries: blk.entries });
+  clearTimeout(_hateTruthFinish._t);
+  _hateTruthFinish._t = setTimeout(_hateTruthFinish, 1500);
+  if (_hateTruthFinish._t.unref) _hateTruthFinish._t.unref();
+  return true;
+}
+// The server's own list straight from a test server (scripts/tripwire/tripwire_hate.lua, read by Mimic Tripwire): one
+// record per engaged NPC per second, { t, npc_id, npc, entries: [{ name, hate, damage, bonus, feigned, pet_owner }] }.
+// The meter keys lists by name, so of two same-named NPCs engaged at once it keeps the one with the most hate on it.
+// Off unless WOLFPACK_HATE_TRUTH=1, like the #hatelist reader. Returns true when the record was taken.
+function _hateTruthFromServer(rec) {
+  if (!_hateTruthOn() || !rec || typeof rec.npc !== 'string' || !Array.isArray(rec.entries)) return false;
+  const key = _normMobName(rec.npc);
+  if (!key) return false;
+  const entries = [];
+  for (const e of rec.entries.slice(0, 80)) {
+    if (!e || typeof e.name !== 'string' || !Number.isFinite(Number(e.hate))) continue;
+    entries.push({ name: e.name.slice(0, 64), cls: '', damage: Number(e.damage) || 0, hate: Number(e.hate),
+      bonus: Math.max(0, Number(e.bonus) || 0), feigned: e.feigned === true, pet_owner: typeof e.pet_owner === 'string' ? e.pet_owner.slice(0, 64) : '' });
+  }
+  const top = entries.reduce((m, e) => Math.max(m, e.hate), 0);
+  const now = Date.now();
+  const was = _hateTruth.get(key);
+  if (was && was.npc_id != null && was.npc_id !== rec.npc_id && now - was.at < 2500 && (was.top || 0) > top) return false;
+  _hateTruth.set(key, { mob: rec.npc.slice(0, 64), at: now, entries, npc_id: rec.npc_id, top, source: 'server' });
+  return true;
+}
+// Writes the finished block with the model's own view of the same mob, then forgets the block.
+function _hateTruthFinish() {
+  const b = _hateTruthBlock;
+  _hateTruthBlock = null;
+  if (!b || !b.entries.length) return;
+  try {
+    let size = 0;
+    try { size = fs.statSync(HATE_TRUTH_FILE).size; } catch { size = 0; }
+    if (size > HATE_TRUTH_MAX_BYTES) return;
+    const view = _hateViewLive(b.by);
+    const vm = (view.mobs || []).find(x => x.key === b.key);
+    const model = vm ? vm.entries.filter(e => e.src !== 'server').map(e => ({ name: e.name, hate: e.hate, src: e.src, est: e.est })) : [];
+    fs.appendFileSync(HATE_TRUTH_FILE, JSON.stringify({ at: new Date(b.lastMs).toISOString(), mob: b.mob, gm: b.by,
+      agent: AGENT_VERSION, server: b.entries, model, merged: view.source === 'merged' }) + '\n');
+  } catch { /* grading is a test aid; never let it break the agent */ }
+}
 function _serializeForDashboard() {
   const healersOut = {};
   for (const [name, s] of Object.entries(stats.sessionHealers || {})) {
@@ -20706,6 +21835,9 @@ function _serializeForDashboard() {
     // Officer-only: the guest Mimic links (label, expiry, fight count) for the Command Center's Guests card, read
     // lazily from the bot (fetchGuestLinks). null for a non-officer, or when the bot has no list to give.
     guests:             (_mimicIdentity && _mimicIdentity.is_officer) ? _guestLinksSnapshot() : null,
+    // Visitors card: visitors waiting for an officer, and the global raid-view switch (null = the bot did not say).
+    guestsAsking:       (_mimicIdentity && _mimicIdentity.is_officer) ? _guestAskingSnapshot() : null,
+    guestsRaidViewOn:   (_mimicIdentity && _mimicIdentity.is_officer) ? _guestRaidViewOnSnapshot() : null,
     // Zeal's "Export data on /camp" toggle, read straight from zeal.ini in
     // each known EQ folder (60s cache). true = every found zeal.ini has
     // ExportOnCamp=TRUE; false = at least one has it off; null = no zeal.ini
@@ -20718,6 +21850,10 @@ function _serializeForDashboard() {
     // Prefer the focused character's encounter when the agent is watching
     // multiple logs (one player, several characters). Falls back to the last-write-wins global
     // when no per-character entry exists, preserving single-character UX.
+    // The raw per-mob lists are NOT carried here: no overlay reads them (the meter reads hateView) and they added about
+    // 77 KB to every poll of every overlay in a 72-raider fight (Tribunal, 2026-12-13). GET /api/hate still serves them.
+    hateView: _hateViewLive(_activeCharacter),
+    hateViewOff: _hateViewOff(),   // tuning flag_threat_fight_view = 1: the overlay shows the fight-wide view only
     currentEncounterThreat: (() => {
       const map = stats.currentEncounterThreatByChar || {};
       const active = _activeCharacter;
@@ -20738,6 +21874,8 @@ function _serializeForDashboard() {
     // The second, LETTERS chain ("CCC -CH- <tank>"), same shape plus a `label` per slot; null when none is running.
     // Its own field so the numbers snapshot (and the tank / DI readers of it) stay exactly as they were.
     chChainLetters: chChainLettersSnapshot(),
+    // Which of the two chains the watched character calls on ('numbers' | 'letters' | null): the overlay's Auto pick.
+    chChainOwn: chChainOwnKind(),
     // What each watched client actually has LOADED, from `/zeal version`.
     // Empty until someone runs it — we never inject commands into the game.
     clientVersions: clientVersionsSnapshot(),
@@ -21648,6 +22786,9 @@ function _serializeForDashboard() {
     knownPets:          [...knownPetOwners.entries()].map(([pet, owners]) => ({ pet, owners: [...owners] })),
     uploadQueue:        uploadQueueSnapshot(),
     updateBlocked:      _updateBlockedReason(),
+    // Mimic's textured-zone export reads these two and waits while either is true (apps/mimic/modelLibrary.js zoneExportBlocked).
+    fightLive:          !!_liveFightActive(),
+    raidHold:           !!_raidHold,
     staleBackfills:     _staleBackfillsSummary(),
   };
 }
@@ -22820,8 +23961,9 @@ function renderFeedback(s) {
     + '<div id="wpFbShots" style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"></div>'
     + '<div id="wpFbAttachRow" style="margin-top:8px;display:none;align-items:center;gap:8px;flex-wrap:wrap">'
     +   '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px">'
-    +     '<input type="checkbox" id="wpFbAttach"> Attach a slice of my EverQuest log</label>'
+    +     '<input type="checkbox" id="wpFbAttach"> <span id="wpFbAttachLbl">Attach a slice of my EverQuest log</span></label>'
     +   '<span id="wpFbMins" style="display:none;gap:4px">'
+    +     (_wpFbFight ? '<button type="button" class="wp-fb-fight" id="wpFbFightBtn">This fight</button>' : '')
     +     '<button type="button" class="wp-fb-min" data-min="15">15 min</button>'
     +     '<button type="button" class="wp-fb-min" data-min="30">30 min</button>'
     +     '<button type="button" class="wp-fb-min" data-min="60">60 min</button>'
@@ -22846,6 +23988,31 @@ function renderFeedback(s) {
 // selected minutes must survive a preview refresh.
 var _wpFbKind = 'bug';
 var _wpFbMin  = 30;
+// FB-143: the fight a report is about, from /?feedback=1&fight=<id>&web=<id>&from=<iso>&to=<iso> (the local
+// "My parses" page opens it). Ids and ISO times only; anything else is ignored. With a fight, the log slice
+// defaults to that fight's window; 15/30/60 stay as alternatives. The box is still unticked until the reporter ticks it.
+function _wpFbFightFromSearch(search) {
+  var q = {};
+  String(search || '').replace(/^\\?/, '').split('&').forEach(function (kv) {
+    var i = kv.indexOf('=');
+    if (i > 0) { try { q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); } catch (e) { void e; } }
+  });
+  if (!/^[0-9a-z]{1,12}-[0-9a-f]{6}$/.test(q.fight || '')) return null;
+  var from = Date.parse(q.from || ''), to = Date.parse(q.to || '');
+  if (!(from > 0) || !(to >= from)) return null;
+  return {
+    id: q.fight,
+    web_id: /^[0-9a-f-]{8,64}$/i.test(q.web || '') ? q.web : null,
+    from: new Date(from).toISOString(), to: new Date(to).toISOString(),
+  };
+}
+function _wpFbHm(iso) {
+  var d = new Date(iso);
+  return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+}
+var _wpFbFight = null;
+try { _wpFbFight = _wpFbFightFromSearch(location.search); } catch (e) { void e; }
+var _wpFbUseFight = !!_wpFbFight;
 // The words typed so far, so a rebuilt card gets them back (FB-47: "This send
 // feedback section refreshes and we lose what we were ready to submit").
 var _wpFbDraft = '';
@@ -22968,6 +24135,10 @@ function _wpFbRenderPreview(slice) {
       + esc(slice.reason || 'could not read the log') + '</div>';
     return;
   }
+  if (slice.window_unavailable) {
+    el.innerHTML = '<div style="color:var(--orange);font-size:11px">This fight is older than the part of the log Mimic can read back, so no log is attached. The fight itself is still reported.</div>';
+    return;
+  }
   var head = '<div class="dim" style="font-size:11px;margin-bottom:4px">'
     + slice.lines + ' lines'
     + (slice.removed ? ' · <b style="color:var(--green)">' + slice.removed + ' private lines removed</b>' : '')
@@ -22990,7 +24161,7 @@ async function _wpFbPreviewNow() {
   try {
     var r = await fetch('/api/feedback-preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ minutes: _wpFbMin }),
+      body: JSON.stringify(Object.assign({ minutes: _wpFbMin }, _wpFbFightBody())),
     });
     _wpFbRenderPreview(await r.json());
   } catch (e) { _wpFbRenderPreview({ ok: false, reason: 'could not read the log' }); }
@@ -23048,8 +24219,9 @@ function _wpFbWire() {
       if (picked) await _wpFbAddShots([picked.dataUrl]); else _wpFbRenderShots();
       return;
     }
+    if (t.id === 'wpFbFightBtn') { _wpFbUseFight = true; _wpFbSetMin(_wpFbMin); _wpFbPreviewNow(); return; }
     var min = t.closest('.wp-fb-min');
-    if (min) { _wpFbSetMin(parseInt(min.getAttribute('data-min'), 10) || 30); _wpFbPreviewNow(); return; }
+    if (min) { _wpFbUseFight = false; _wpFbSetMin(parseInt(min.getAttribute('data-min'), 10) || 30); _wpFbPreviewNow(); return; }
     if (t.id === 'wpFbSend') { _wpFbSend(); return; }
     if (t.id === 'wpFbWeb') { _wpFbWeb(); return; }
   });
@@ -23063,11 +24235,20 @@ function _wpFbWire() {
 }
 function _wpFbSetMin(m) {
   _wpFbMin = m;
+  var fightOn = !!(_wpFbFight && _wpFbUseFight);
   var btns = document.querySelectorAll('.wp-fb-min');
   for (var i = 0; i < btns.length; i++) {
-    btns[i].style.opacity = (parseInt(btns[i].getAttribute('data-min'), 10) === m) ? '1' : '0.55';
+    btns[i].style.opacity = (!fightOn && parseInt(btns[i].getAttribute('data-min'), 10) === m) ? '1' : '0.55';
   }
+  var fb = document.getElementById('wpFbFightBtn');
+  if (fb) fb.style.opacity = fightOn ? '1' : '0.55';
+  var lbl = document.getElementById('wpFbAttachLbl');
+  if (lbl) lbl.textContent = fightOn
+    ? 'Attach this fight (' + _wpFbHm(_wpFbFight.from) + '–' + _wpFbHm(_wpFbFight.to) + ')'
+    : 'Attach a slice of my EverQuest log';
 }
+// What the fight context adds to a preview or send call; null when the page was not opened from a fight.
+function _wpFbFightBody() { return _wpFbFight ? { fight: _wpFbFight, use_fight: !!_wpFbUseFight } : {}; }
 // Signed-out path: the link to the anonymous form on eqmimic.quest. The words ride in the URL FRAGMENT
 // (after #), which a browser never sends to a server, so the text cannot land in anyone's request log.
 // Capped at 1800 characters to keep the link a sane length. Returns { url, trimmed }.
@@ -23115,11 +24296,11 @@ async function _wpFbSend() {
   try {
     var r = await fetch('/api/feedback-send', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      body: JSON.stringify(Object.assign({
         category: _wpFbKind, message: text,
         attach_log: !!(cb && cb.checked), minutes: _wpFbMin,
         screenshots: _wpFbShots.slice(0, WP_FB_MAX_SHOTS),
-      }),
+      }, _wpFbFightBody())),
     });
     var j = await r.json();
     if (j && j.ok) {
@@ -24761,7 +25942,7 @@ function renderSetupChecks(s) {
      + '<button class="wp-welcome" style="display:none;background:#21262d;color:var(--fg);border:1px solid var(--border);border-radius:5px;padding:5px 12px;cursor:pointer;font-size:12px" title="Setup, one step at a time">✨ Setup walkthrough</button>'
      // 🧭 The tour of the overlays, any time (the guild lead, 2026-10-21). Mimic-only; the tray's Help › item is the same call.
      + '<button class="wp-tour" style="display:none;background:#21262d;color:var(--fg);border:1px solid var(--border);border-radius:5px;padding:5px 12px;cursor:pointer;font-size:12px" title="Look through the overlays again and switch on the ones you want. Nothing you already chose changes.">🧭 Take the tour again</button>'
-     + '<span class="dim" style="font-size:11px">Writes <b>Log=TRUE</b> (eqclient.ini) + <b>ExportOnCamp</b> / <b>PipeDelay</b> / <b>PipeVerbose</b> (zeal.ini). <b>EQ must be CLOSED</b> — it overwrites eqclient.ini on exit. Live in-game: <code>/log on</code> starts logging this session; the Zeal settings apply when EQ restarts.</span>'
+     + '<span class="dim" style="font-size:11px">Writes <b>Log=TRUE</b> (eqclient.ini) + <b>ExportOnCamp</b> / <b>PipeDelay</b> / <b>PipeVerbose</b> / <b>PipeMelee</b> (zeal.ini; a Zeal without melee messages ignores it). <b>EQ must be CLOSED</b> — it overwrites eqclient.ini on exit. Live in-game: <code>/log on</code> starts logging this session; the Zeal settings apply when EQ restarts.</span>'
      + '</div>'
      + '<div class="wp-fixer-note dim" style="display:none;font-size:11px;margin-top:6px"></div>';
   morphInto(el, actionsRow + h);
@@ -38099,6 +39280,8 @@ const COMMAND_HTML = `<!doctype html>
      gold behind it, bold, and a YOU chip on the head so it shows folded too. Red stays red: a non-tank is still a non-tank. */
   .aer .row.me{background:rgba(240,196,25,.28);border-radius:3px;padding:0 3px;outline:1px solid rgba(240,196,25,.85)}
   .aer .row.me .nm{font-weight:700}
+  .spr .row .nm{white-space:normal;overflow-wrap:anywhere}
+  .spr .row.me{background:rgba(248,81,73,.85);outline-color:rgba(240,196,25,.95)}.aer.spr .row.me .nm,.aer.spr .row.me .d{color:white;opacity:1}
   .mana-bar{width:56px;height:8px;background:#222;border-radius:2px;overflow:hidden;flex-shrink:0;
     border:1px solid rgba(255,255,255,0.06)}
   .mana-bar .fill{height:100%;background:linear-gradient(to right,#5b8def,#3f6fd6)}
@@ -38147,9 +39330,32 @@ const COMMAND_HTML = `<!doctype html>
   .guest-row .gwhen.soon{color:#f0a52d}
   .guest-row .gwhen.out{color:#f87171}
   .guest-row .gn,.mgb-spell,.mgb-basis{flex-shrink:0;font-size:9px;color:#8b949e;font-variant-numeric:tabular-nums}
-  .guest-row .guestExt{cursor:pointer;flex-shrink:0;color:#e6edf3;font-size:9px;border:1px solid rgba(110,118,129,0.5);
-    border-radius:3px;padding:0 4px;opacity:0.85;user-select:none}
-  .guest-row .guestExt:hover{opacity:1;color:#f0c419;border-color:#f0c419}
+  /* Visitors: asking rows, running dots, real buttons (the hover handshake arms button tags on its own). */
+  .guests-card .head{display:flex;align-items:center;gap:6px}
+  .guests-card .gsum{margin-left:auto;font-size:10px;color:#9aa4ad;text-transform:none;letter-spacing:0}
+  .guest-row.vrow{flex-wrap:wrap;gap:4px 6px}
+  .guest-row .vwho{flex:1;min-width:112px;display:flex;flex-direction:column;overflow:hidden}
+  .guest-row .gsub{font-size:9px;color:#9aa4ad;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .vdot{flex-shrink:0;width:8px;height:8px;border-radius:50%;background:#6e7681}
+  .vdot.run{background:#3fb950}
+  .vdot.ask{background:#e3a008}
+  .vctl{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;margin-left:auto}
+  .vseg{display:inline-flex;flex-shrink:0;border:1px solid rgba(110,118,129,0.5);border-radius:3px;overflow:hidden}
+  .vopt{cursor:pointer;font:inherit;font-size:9px;color:#9aa4ad;background:transparent;border:0;padding:1px 5px}
+  .vopt.on{background:#30363d;color:#e6edf3}
+  .vbtn{cursor:pointer;flex-shrink:0;font:inherit;font-size:9px;line-height:1.4;color:#e6edf3;background:transparent;
+    border:1px solid rgba(110,118,129,0.5);border-radius:3px;padding:0 5px}
+  .vbtn.ext{color:#f0c419;border-color:rgba(240,196,25,0.5)}
+  .vbtn.allow{background:#238636;border-color:#2ea043;color:#fff}
+  .vbtn.danger{color:#f87171;border-color:rgba(248,113,113,0.6)}
+  .vbtn.armed{background:rgb(248 113 113);border-color:rgb(248 113 113);color:rgb(13 17 23);font-weight:700}
+  .vbtn:hover{filter:brightness(1.25)}
+  .vbtn:disabled{opacity:0.45;cursor:default}
+  .verr{font-size:9px;color:#f87171;padding:0 0 2px 14px}
+  .vpause{display:flex;align-items:center;gap:6px;margin-top:5px;padding:4px 6px;border:1px solid rgba(248,113,113,0.4);
+    border-radius:4px;background:rgba(248,113,113,0.07)}
+  .vpause .vnote{flex:1;min-width:0;font-size:9px;color:#c9d1d9}
+  .vpause .vnote b{color:#f87171}
   .guest-row .gflash,.mgb-clock.ready{flex-shrink:0;font-size:9px;color:#56d364}
   .guest-row .gflash.bad{color:#f87171}
   /* MGB board: holders by class, a ready/down clock per row (painted each second, never in the HTML). */
@@ -38858,6 +40064,28 @@ const COMMAND_HTML = `<!doctype html>
     }
     return h + '</div></div>';
   }
+  // Spread out (the guild lead, 2026-12-11: "serve those names to the command center"). a = s.spread from the agent (_spreadFor):
+  // only present while the fight has a configured radius. Each cluster is raiders within that radius of one another, so a
+  // targeted AE on any of them hits the rest; yours is first and highlighted, same look as the AE rampage list. me = your name.
+  function spreadHtml(a, me){
+    var cl = (a.clusters || []).slice(), n = (a.too_close || []).length, lcMe = String(me || '').toLowerCase();
+    var has = function(c){ for (var i = 0; i < c.names.length; i++) if (String(c.names[i]).toLowerCase() === lcMe) return true; return false; };
+    cl.sort(function(x, y){ return (has(y) ? 1 : 0) - (has(x) ? 1 : 0); });
+    var mine = !!a.you_too_close;
+    var title = 'Spread out · ' + (a.spell || 'Spread') + ' (' + (Math.round(Number(a.radius) * 10) / 10) + ')';
+    var h = '<div class="card aer spr" title="Measured flat ground from the struck player; the server also counts height."><div class="head">' + secToggle('spread', title, n)
+          + (mine ? '<span class="aer-n da-chip up">YOU</span>' : '')
+          + (n ? '<span class="aer-n da-chip down">' + n + ' too close</span>' : '<span class="aer-n da-chip up">All spread</span>') + '</div>';
+    if (_isCollapsed('spread')) return h + '</div>';
+    h += '<div class="list">';
+    if (!cl.length) h += '<div class="row"><span class="nm">Nobody within ' + (Math.round(Number(a.radius) * 10) / 10) + ' of anyone</span></div>';
+    for (var j = 0; j < cl.length; j++) {
+      var c = cl[j], mc = has(c), nm = [];
+      for (var k = 0; k < c.names.length; k++) nm.push(String(c.names[k]).toLowerCase() === lcMe ? '<b>' + esc(c.names[k]) + '</b>' : esc(c.names[k]));
+      h += '<div class="row hot' + (mc ? ' me' : '') + '"><span class="nm">' + nm.join(' · ') + '</span><span class="d">' + (Math.round(Number(c.min_dist) * 10) / 10) + '</span></div>';
+    }
+    return h + '</div></div>';
+  }
   function paintEngClocks(){
     var els = contentEl.querySelectorAll('[data-eng-end]'), now = Date.now();
     for (var i = 0; i < els.length; i++) {
@@ -38960,9 +40188,41 @@ const COMMAND_HTML = `<!doctype html>
     var h = Math.floor(m / 60), r = m % 60;
     return h + 'h' + (r < 10 ? '0' : '') + r + 'm';
   }
-  function guestsHtml(list){
+  // Visitors (2026-12-13): the same card now also lists visitors ASKING for a pass (s.guestsAsking, each { discord_id,
+  // name, requested_at }) with Allow / Deny and an Upload-only / + Raid view picker, shows a running dot per pass, a
+  // Revoke button, and one "Pause all visitors" switch (s.guestsRaidViewOn: true = raid view is on, false = paused,
+  // null = the bot did not say, so the switch is hidden). Every name is outside text and goes through esc().
+  var _visView = {};   // discord id -> 'raid' | 'upload' (the picker; absent = upload only)
+  var _visPend = {};   // action key -> true while its request is in flight
+  var _visErr  = {};   // action key -> { until }: a failed press, shown as one line for a few seconds
+  function guestClock(ms){
+    var d = new Date(ms), h = d.getHours(), m = d.getMinutes();
+    var ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12; if (h === 0) h = 12;
+    return h + (m ? ':' + (m < 10 ? '0' : '') + m : '') + ' ' + ap;
+  }
+  // Deny, Revoke and Hide/Show raid view take two presses: the first arms the button for 3 seconds (its label asks),
+  // the second performs it. The armed key and deadline live here so the card's re-render keeps drawing it armed.
+  var _visArm = null;   // { key, until }
+  var VIS_ARM_MS = 3000;
+  function visArmed(armKey, now){
+    if (_visArm && _visArm.until <= now) _visArm = null;
+    return !!(armKey && _visArm && _visArm.key === armKey);
+  }
+  function visBtn(cls, act, attrs, label, key, armKey, armLabel, now){
+    var armed = armKey ? visArmed(armKey, now) : false;
+    return '<button type="button" class="vbtn ' + cls + (armed ? ' armed' : '') + '" data-vact="' + act + '" ' + attrs
+         + (_visPend[key] ? ' disabled' : '') + '>' + esc(armed ? armLabel : label) + '</button>';
+  }
+  function visErrLine(key, now){
+    var er = _visErr[key];
+    if (er && er.until <= now) { delete _visErr[key]; er = null; }
+    return er ? '<div class="verr">' + "Didn't go through. Check the list and try again." + '</div>' : '';
+  }
+  function guestsHtml(list, asking, rvOn){
     var now = Date.now();
     var rows = [];
+    list = Array.isArray(list) ? list : [];
     for (var gi = 0; gi < list.length; gi++) {
       var g = list[gi];
       if (!g || g.revoked || !g.id) continue;
@@ -38970,31 +40230,120 @@ const COMMAND_HTML = `<!doctype html>
       if (!isFinite(exp) || exp < now - GUEST_REVIVE_MS) continue;
       rows.push({ g: g, exp: exp });
     }
-    if (!rows.length) return '';
+    var ask = [];
+    asking = Array.isArray(asking) ? asking : [];
+    for (var ai = 0; ai < asking.length; ai++) {
+      var a = asking[ai];
+      if (a && a.discord_id) ask.push(a);
+    }
+    if (!rows.length && !ask.length) return '';
+    var running = 0;
+    for (var qi = 0; qi < rows.length; qi++) if (rows[qi].g.running === true) running++;
     var col = _isCollapsed('guests');
-    var h = '<div class="card guests-card"><div class="head">' + secToggle('guests', '🎟 Guests', rows.length) + '</div>';
+    var h = '<div class="card guests-card"><div class="head">' + secToggle('guests', '🎟 Visitors', rows.length + ask.length)
+          + '<span class="gsum">' + running + ' running · ' + ask.length + ' asking</span></div>';
     if (!col) {
       h += '<div class="list">';
+      for (var si = 0; si < ask.length; si++) {
+        var as = ask[si], aid = String(as.discord_id);
+        var am = Math.floor((now - Date.parse(as.requested_at)) / 60000);
+        var asub = isFinite(am) ? (am < 1 ? 'asking · just now' : 'asking · ' + am + ' min ago') : 'asking';
+        var raid = _visView[aid] === 'raid';
+        var kd = 'd:' + aid;
+        h += '<div class="row guest-row vrow"><span class="vdot ask"></span>'
+           +   '<span class="vwho"><span class="nm" title="' + esc(as.name || 'Visitor') + '">' + esc(as.name || 'Visitor') + '</span><span class="gsub">' + esc(asub) + '</span></span>'
+           +   '<span class="vctl"><span class="vseg">'
+           +     '<button type="button" class="vopt' + (raid ? '' : ' on') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="upload" title="Their fights reach the guild. They see nothing of ours.">Upload only</button>'
+           +     '<button type="button" class="vopt' + (raid ? ' on' : '') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="raid" title="They also get our callouts and timers.">+ Raid view</button>'
+           +   '</span>'
+           +   visBtn('allow', 'allow', 'data-vid="' + esc(aid) + '"', 'Allow', kd)
+           +   visBtn('danger', 'deny', 'data-vid="' + esc(aid) + '"', 'Deny', kd, 'deny:' + aid, 'Deny?', now)
+           +   '</span></div>' + visErrLine(kd, now);
+      }
       for (var ri = 0; ri < rows.length; ri++) {
         var gg = rows[ri].g, left = rows[ri].exp - now;
-        var when = left > 0 ? 'expires in ' + guestSpan(left) : 'expired ' + guestSpan(-left) + ' ago';
+        var isRun = gg.running === true;
+        var seen = Date.parse(gg.last_used_at);
+        var when;
+        if (left <= 0) when = 'expired ' + guestSpan(-left) + ' ago';
+        else if (isRun) when = 'running · until ' + guestClock(rows[ri].exp);
+        else when = 'not running · ' + (isFinite(seen) ? 'seen ' + guestSpan(Math.max(0, now - seen)) + ' ago' : 'not used yet');
         var cls = left <= 0 ? 'out' : (left < 600000 ? 'soon' : '');
         var n = Number(gg.fights) || 0;
+        var viewOn = gg.raid_view === true || (gg.raid_view == null && rvOn === true);
+        var vtxt = (viewOn && rvOn !== false) ? 'Raid view' : 'Upload only';
         var fl = _guestFlash[gg.id];
         if (fl && fl.until <= now) { delete _guestFlash[gg.id]; fl = null; }
+        var kr = 'r:' + gg.id;
         var ctl;
         if (_guestPend[gg.id]) ctl = '<span class="gflash">…</span>';
         else if (fl) ctl = '<span class="gflash' + (fl.bad ? ' bad' : '') + '">' + esc(fl.txt) + '</span>';
-        else ctl = '<span class="guestExt" data-wp-interact data-guest-id="' + esc(gg.id) + '" data-guest-h="1" title="Keep this guest link open one more hour">+1h</span>'
-                 + '<span class="guestExt" data-wp-interact data-guest-id="' + esc(gg.id) + '" data-guest-h="3" title="Keep this guest link open three more hours">+3h</span>';
-        h += '<div class="row guest-row"><span class="nm" title="' + esc((gg.label || 'Guest') + (gg.approved_by ? ' - approved by ' + gg.approved_by : '')) + '">' + esc(gg.label || 'Guest') + '</span>'
-           +   '<span class="gwhen ' + cls + '">' + esc(when) + '</span>'
-           +   '<span class="gn">' + n + (n === 1 ? ' fight' : ' fights') + '</span>'
-           +   ctl + '</div>';
+        else ctl = '<button type="button" class="vbtn ext guestExt" data-vact="extend" data-guest-id="' + esc(gg.id) + '" data-guest-h="1" title="Keep this pass open one more hour">+1h</button>'
+                 + '<button type="button" class="vbtn ext guestExt" data-vact="extend" data-guest-id="' + esc(gg.id) + '" data-guest-h="3" title="Keep this pass open three more hours">+3h</button>';
+        h += '<div class="row guest-row vrow"><span class="vdot' + (isRun ? ' run' : '') + '"></span>'
+           +   '<span class="vwho"><span class="nm" title="' + esc((gg.label || 'Guest') + (gg.approved_by ? ' - approved by ' + gg.approved_by : '')) + '">' + esc(gg.label || 'Guest') + '</span>'
+           +   '<span class="gsub gwhen ' + cls + '">' + esc(when) + '</span>'
+           +   '<span class="gsub gn">' + esc(vtxt) + ' · ' + n + (n === 1 ? ' fight' : ' fights') + '</span></span>'
+           +   ctl
+           +   visBtn('danger', 'revoke', 'data-guest-id="' + esc(gg.id) + '"', 'Revoke', kr, 'revoke:' + gg.id, 'Revoke?', now)
+           +   '</div>' + visErrLine(kr, now);
       }
       h += '</div>';
+      if (rvOn === true || rvOn === false) {
+        var paused = rvOn === false, kp = 'p:all';
+        h += '<div class="vpause"><span class="vnote">' + (paused ? 'Raid view is hidden from every visitor. Uploads keep working.' : '<b>PvP or private pull?</b> Hides our callouts and timers from every visitor. Uploads keep working.') + '</span>'
+           +   visBtn('danger', 'pause', 'data-vpaused="' + (paused ? '0' : '1') + '"', paused ? 'Show raid view' : 'Hide raid view (all)', kp, 'pause', paused ? 'Show raid view?' : 'Hide raid view?', now)
+           +   '</div>' + visErrLine(kp, now);
+      }
     }
     return h + '</div>';
+  }
+  // POST a Visitors action to the local agent, which forwards it to the bot. The button stays disabled while it is in
+  // flight; a failure leaves one short line under the row.
+  function visitorPost(kind, key, body){
+    if (_visPend[key]) return;
+    _visPend[key] = true;
+    delete _visErr[key];
+    if (_lastState) render(_lastState);
+    var finish = function(ok){
+      delete _visPend[key];
+      if (!ok) _visErr[key] = { until: Date.now() + 5000 };
+      tick();
+    };
+    try {
+      fetch('http://127.0.0.1:' + PORT + '/api/guest-' + kind, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      }).then(function(r){
+        return r.json().then(function(j){ return !!(r.ok && j && j.ok); }, function(){ return false; });
+      }).then(finish, function(){ finish(false); });
+    } catch (e) { finish(false); }
+  }
+  function visitorPress(btn){
+    var act = btn.getAttribute('data-vact');
+    var vid = btn.getAttribute('data-vid');
+    var armKey = act === 'deny' ? 'deny:' + vid : act === 'revoke' ? 'revoke:' + btn.getAttribute('data-guest-id') : act === 'pause' ? 'pause' : null;
+    if (armKey) {
+      var t = Date.now();
+      if (!visArmed(armKey, t)) {   // first press: arm it for 3 seconds, then draw it back
+        _visArm = { key: armKey, until: t + VIS_ARM_MS };
+        if (_lastState) render(_lastState);
+        setTimeout(function(){ if (_lastState) render(_lastState); }, VIS_ARM_MS + 50);
+        return;
+      }
+      _visArm = null;
+    }
+    if (act === 'view') {
+      if (vid) { _visView[vid] = btn.getAttribute('data-vval') === 'raid' ? 'raid' : 'upload'; if (_lastState) render(_lastState); }
+    } else if (act === 'allow' || act === 'deny') {
+      if (vid) visitorPost('decide', 'd:' + vid, { discord_id: vid, decision: act, raid_view: act === 'allow' && _visView[vid] === 'raid' });
+    } else if (act === 'revoke') {
+      var rid = btn.getAttribute('data-guest-id');
+      if (rid) visitorPost('revoke', 'r:' + rid, { id: rid });
+    } else if (act === 'pause') {
+      visitorPost('pause', 'p:all', { paused: btn.getAttribute('data-vpaused') === '1' });
+    } else if (act === 'extend') {
+      guestExtend(btn.getAttribute('data-guest-id'), Number(btn.getAttribute('data-guest-h')));
+    }
   }
   function guestExtend(id, hours){
     if (!id || _guestPend[id] || (hours !== 1 && hours !== 3)) return;
@@ -39193,6 +40542,7 @@ const COMMAND_HTML = `<!doctype html>
     // The raid's engaged boss, above everything: your own target's card below stays as it was.
     if (s.engaged && s.engaged.name) { try { html += engagedHtml(s.engaged); } catch (e) { void e; } }
     if (s.ae_range && s.ae_range.name) { try { html += aeRangeHtml(s.ae_range); } catch (e) { void e; } }
+    if (s.spread && s.spread.boss) { try { html += spreadHtml(s.spread, s.character); } catch (e) { void e; } }
 
     // Target HP + boss enrage warning (same data the Tank overlay shows).
     if (s.target && s.target.name) {
@@ -39471,7 +40821,7 @@ const COMMAND_HTML = `<!doctype html>
     }
 
     // 🎟 Guests (officers only): s.guests is null for everyone else, and an empty list draws nothing.
-    if (s.guests && s.guests.length) html += guestsHtml(s.guests);
+    if ((s.guests && s.guests.length) || (s.guestsAsking && s.guestsAsking.length)) html += guestsHtml(s.guests, s.guestsAsking, s.guestsRaidViewOn);
 
     // Curse/Cure alerts — reuses the buff queue's real observed-debuff
     // tracking (not chat parsing) so it stays accurate even when nobody's
@@ -39624,10 +40974,10 @@ const COMMAND_HTML = `<!doctype html>
     // Guests card: +1h / +3h act on the press too (the card repaints as the clock moves).
     contentEl.addEventListener('mousedown', function(e){
       if (e.button !== 0) return;
-      var ext = e.target && e.target.closest ? e.target.closest('.guestExt') : null;
+      var ext = e.target && e.target.closest ? e.target.closest('[data-vact]') : null;
       if (!ext) return;
       e.preventDefault(); e.stopPropagation();
-      guestExtend(ext.getAttribute('data-guest-id'), Number(ext.getAttribute('data-guest-h')));
+      visitorPress(ext);
     });
     contentEl.addEventListener('click', function(e){
       var hmore = e.target && e.target.closest ? e.target.closest('.hail-more') : null;
@@ -39841,6 +41191,11 @@ function startWebDashboard(port) {
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(_stateJsonCache.body);
+      }
+      // The per-mob hate model, slice 1 (docs/DESIGN-hate-model.md): the same lists /api/state carries as `hate`.
+      if (req.method === 'GET' && req.url && req.url.split('?')[0] === '/api/hate') {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify(_hateSnapshotLive()));
       }
       // The DPS meter's History: the fights, newest first, read only while that tab is open.
       if (req.url && (req.url === '/api/fight-history' || req.url.indexOf('/api/fight-history?') === 0)) {
@@ -40220,6 +41575,33 @@ function startWebDashboard(port) {
         res.writeHead(gr.status, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(gr.body));
       }
+      // Visitors card: decide (allow / deny an asking visitor), revoke one pass, pause every visitor's raid view.
+      // Same officer gate and body cap as extend; the bot re-checks and owns the effects.
+      if ((req.url === '/api/guest-decide' || req.url === '/api/guest-revoke' || req.url === '/api/guest-pause') && req.method === 'POST') {
+        if (!(_mimicIdentity && _mimicIdentity.is_officer)) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end('{"error":"officers only"}'); }
+        let vp;
+        try { vp = JSON.parse(await _readBody(req, 2 * 1024) || '{}') || {}; }
+        catch { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end('{"error":"bad json"}'); }
+        let vkind, vbody = null;
+        if (req.url === '/api/guest-decide') {
+          vkind = 'decide';
+          const did = String(vp.discord_id || '');
+          if (/^[0-9]{5,25}$/.test(did) && (vp.decision === 'allow' || vp.decision === 'deny')) {
+            vbody = { discord_id: did, decision: vp.decision, raid_view: vp.raid_view === true };
+          }
+        } else if (req.url === '/api/guest-revoke') {
+          vkind = 'revoke';
+          const rid = String(vp.id || '');
+          if (/^[0-9a-f-]{36}$/i.test(rid)) vbody = { id: rid };
+        } else {
+          vkind = 'pause';
+          if (typeof vp.paused === 'boolean') vbody = { paused: vp.paused };
+        }
+        if (!vbody) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end('{"error":"bad request"}'); }
+        const vr = await forwardGuestAction(vkind, vbody);
+        res.writeHead(vr.status, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify(vr.body));
+      }
       // Command Center tap on a name in the hail board — marks (or unmarks) it hailed for the whole raid.
       if (req.url === '/api/hail-mark' && req.method === 'POST') return _handleHailMark(req, res);
       // Spawn map overlay (map.html): positions + zone spawn points + timers in one poll, and its click-to-mark.
@@ -40235,6 +41617,8 @@ function startWebDashboard(port) {
       if (req.url === '/api/map-mark' && req.method === 'POST') return _handleMapMark(req, res);
       if (req.url === '/api/map-kill' && req.method === 'POST') return _handleMapKill(req, res);
       if (req.url === '/api/blind-test' && req.method === 'POST') return _handleBlindTest(req, res);
+      // The Map's per-boss spread-ring settings for a character (see "Spread rings").
+      if (req.url === '/api/spread-config' && req.method === 'POST') return _handleSpreadConfig(req, res);
       // The radar's wireframe: the server's zone mesh around you (see "Zone meshes").
       if (req.url && req.url.split('?')[0] === '/api/map-mesh' && req.method === 'GET') {
         let ans;
@@ -40357,6 +41741,8 @@ function startWebDashboard(port) {
       // Extended Target overlay (extarget.html) — proxy the bot's
       // /api/agent/extended-target with a short cache. Scopes to the active EQ
       // window's character so the bot can pin the requester's raid by zone.
+      // /api/mobs is the same answer under the name the Map can move to later (the canonical targeted-mobs list).
+      if (req.url && req.url.indexOf('/api/mobs') === 0) req.url = '/api/extended-target' + req.url.slice('/api/mobs'.length);
       if (req.url && req.url.indexOf('/api/extended-target') === 0) {
         let selfCharacter = '';
         try {
@@ -40377,7 +41763,9 @@ function startWebDashboard(port) {
           // A targeted player's timers ride their row (the overlay asks with timers=1).
           try { if (/[?&]timers=1(?:&|$)/.test(req.url)) selfPayload = _attachExtRowTimers(selfPayload, Date.now(), fetchCharacterLiveState); }
           catch { /* the chips are extra: never break the list */ }
-          selfPayload = { ...selfPayload, targets: _attachRingToExtRows(selfPayload.targets, selfCharacter, Date.now()) };
+          try { selfPayload = _extSelfWithCountdown(selfPayload, selfCharacter, _zealStateOfChar(selfCharacter), req.url, Date.now()); }
+          catch { /* the countdown is extra: never break the list */ }
+          selfPayload = { ...selfPayload, targets: _attachTickToExtRows(_attachRingToExtRows(selfPayload.targets, selfCharacter, Date.now()), selfCharacter, Date.now()) };
           return res.end(JSON.stringify(selfPayload));
         }
         fetchExtendedTarget(selfCharacter);
@@ -40408,6 +41796,8 @@ function startWebDashboard(port) {
             if (locName && locHp != null) {
               outPayload = { ...outPayload, targets: _overrideExtLocalHp(outPayload.targets, locName, locHp,
                 (Number.isFinite(selfSt.target_id) && selfSt.target_id > 0) ? selfSt.target_id : null) };
+              // A swap: my new target has no row until the bot hears of it. Show it now.
+              outPayload = { ...outPayload, targets: _injectLocalTargetRow(outPayload.targets, selfCharacter, selfSt, locHp, Date.now()) };
             }
           }
         } catch { /* leave the aggregate HP as-is on any error */ }
@@ -40448,6 +41838,13 @@ function startWebDashboard(port) {
         // so only the rows that will be shown are looked up.
         try { if (/[?&]timers=1(?:&|$)/.test(req.url)) outPayload = _attachExtRowTimers(outPayload, Date.now(), fetchCharacterLiveState); }
         catch { /* the chips are extra: never break the proxy */ }
+        // The canonical list: lost mobs (nobody targets them) join below the targeted rows, with their countdown.
+        try {
+          outPayload = _extWithMobList(outPayload, selfCharacter, selfSt, /[?&]scope=group(?:&|$)/.test(req.url) ? 'group' : 'raid',
+            req.url, Date.now(), _optinState.extSameZoneOnly);
+        } catch { /* the list is extra: never break the proxy */ }
+        // The countdown bar's anchors, on the rows that will be shown.
+        if (Array.isArray(outPayload.targets)) outPayload = { ...outPayload, targets: _attachTickToExtRows(outPayload.targets, selfCharacter, Date.now()) };
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(outPayload));
       }
@@ -40498,7 +41895,8 @@ function startWebDashboard(port) {
       if (req.url === '/api/feedback-preview' && req.method === 'POST') {
         const body = await _readBody(req, 4 * 1024);
         let p = null; try { p = JSON.parse(body); } catch { p = null; }
-        const slice = buildFeedbackLogSlice((p && p.minutes) || 30, Date.now());
+        const pf = p && p.use_fight ? _feedbackFightClean(p.fight) : null;
+        const slice = buildFeedbackLogSlice((p && p.minutes) || 30, Date.now(), pf ? { fromMs: Date.parse(pf.from), toMs: Date.parse(pf.to) } : null);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         // Cap what the PREVIEW ships back to the local page — the full slice can
         // be half a megabyte and the dashboard only shows the head of it. The
@@ -40521,11 +41919,15 @@ function startWebDashboard(port) {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ ok: false, reason: 'not connected to your guild — sign in from Settings first' }));
         }
-        let slice = null;
+        let slice = null, windowUnavailable = false;
+        const fightClean = p ? _feedbackFightClean(p.fight) : null;
         if (p && p.attach_log) {
-          const built = buildFeedbackLogSlice(p.minutes || 30, Date.now());
-          if (built.ok && !_isGuestChar(built.character)) slice = built;   // a guest's log excerpt never goes up
+          const useFight = !!(p.use_fight && fightClean);
+          const built = buildFeedbackLogSlice(p.minutes || 30, Date.now(), useFight ? { fromMs: Date.parse(fightClean.from), toMs: Date.parse(fightClean.to) } : null);
+          if (built.ok && built.window_unavailable) windowUnavailable = true;   // say so; never send a different window
+          else if (built.ok && !_isGuestChar(built.character)) slice = built;   // a guest's log excerpt never goes up
         }
+        const fightMeta = fightClean ? await _feedbackFightMeta(fightClean) : null;
         // Screenshots the reporter chose on the card. Passed through as image
         // data URLs; the bot checks every byte (utils/feedbackShots.js).
         const screenshots = (p && Array.isArray(p.screenshots) ? p.screenshots : [])
@@ -40549,8 +41951,13 @@ function startWebDashboard(port) {
               bytes: slice.bytes, truncated: slice.truncated,
               from: slice.from, to: slice.to, character: slice.character,
               ...(targetInfo ? { target_info: targetInfo } : {}),
+              ...(fightMeta || {}),
+              ...(slice.window ? { window: slice.window } : {}),
+              ...(slice.omitted ? { omitted: slice.omitted } : {}),
             },
-          } : (targetInfo ? { log_meta: { target_info: targetInfo } } : {})),
+          } : ((targetInfo || fightMeta || windowUnavailable)
+            ? { log_meta: { ...(targetInfo ? { target_info: targetInfo } : {}), ...(fightMeta || {}), ...(windowUnavailable ? { window_unavailable: true } : {}) } }
+            : {})),
           ...(screenshots.length ? { screenshots } : {}),
         };
         const url = opts.botUrl.replace(/\/encounter(\?.*)?$/, '/feedback');
@@ -40567,6 +41974,7 @@ function startWebDashboard(port) {
             ok,
             reason: ok ? null : ((j && j.error) || ('bot said ' + r.status)),
             attached_lines: slice ? slice.lines : 0,
+            window_unavailable: windowUnavailable,
             attached_shots: (j && Number.isFinite(j.screenshots)) ? j.screenshots : 0,
           }));
         } catch (err) {
@@ -41219,9 +42627,17 @@ function startWebDashboard(port) {
             // Type 5 = Zeal raid roster. Decode + upload (debounced) so the
             // group-based /buffs grid knows the live raid composition.
             if (type === '5') _maybeUploadRaidRoster(e.sample);
+            // Types 5 (raid) and 6 (group) carry each member's look when that raider runs /pipeverbose: kept on
+            // this PC for the local replay's figures (see _looksNoteAppearance). Never queued or uploaded. Zeal sends
+            // the list about ten times a second and a look rarely changes, so each type is read at most every 2 s.
+            if ((type === '5' || type === '6') && Date.now() - (_zeal.looksAt[type] || 0) >= 2000) {
+              _zeal.looksAt[type] = Date.now();
+              _looksNoteZealSample(e.sample);
+            }
           }
         }
         if (events.length) _zeal.lastEventAt = Date.now();
+        try { if (Array.isArray(payload?.melee) && payload.melee.length) _pipeMeleeIngest(payload.melee); } catch { /* never break the status POST */ }
         _zeal.updatedAt = Date.now();
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ ok: true, total: _zeal.total }));
@@ -41348,6 +42764,8 @@ function startWebDashboard(port) {
           noteSpawnIdSeen(st.target_id);
           noteSpawnIdSeen(st.pet_id);
           try { _noteSelfTarget(character, st, Date.now()); } catch (e) { void e; }   // Extended Target "Self" list
+          try { _mobListNoteSelf(character, st, Date.now()); } catch (e) { void e; }   // the canonical targeted-mobs list
+          try { _liveTargetHpQuickFlush(character, _zealState[character], Date.now()); } catch (e) { void e; }   // a due target HP goes out now, not on the next 5 s loop
           try { _noteOwnPetForLoot(character, st, Date.now()); } catch (e) { void e; }   // own-pet loot flag: remember the pet's id while it lives
           // #105 — mob self-heal: the Zeal target gauge HP% rising for the same
           // target across frames → a mob_heal timeline tick on the live fight.
@@ -46500,6 +47918,33 @@ function _chatCleanText(raw) {
   t = t.trim();
   return t.length > CHAT_TEXT_MAX ? t.slice(0, CHAT_TEXT_MAX - 1) + '…' : t;
 }
+// The item links in a line, kept as [id, name] pairs for the overlay (the text itself stays names-only). Ids are positive
+// whole numbers, names are non-empty with control characters removed, de-duplicated by id, at most CHAT_ITEMS_MAX.
+// Also the one gate for a pair read back from the saved chat cache.
+const CHAT_ITEMS_MAX = 8;
+function _chatCleanItems(arr) {
+  if (!Array.isArray(arr)) return null;
+  const out = [], seen = new Set();
+  for (const p of arr) {
+    if (!Array.isArray(p)) continue;
+    const id = Math.floor(Number(p[0]));
+    const name = String(p[1] == null ? '' : p[1]).replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 80);
+    if (!(id > 0) || id > 9999999 || !name || seen.has(id)) continue;
+    seen.add(id);
+    out.push([id, name]);
+    if (out.length >= CHAT_ITEMS_MAX) break;
+  }
+  return out.length ? out : null;
+}
+function _chatItemLinks(raw) {
+  const s = String(raw == null ? '' : raw);
+  if (s.indexOf('\x12') === -1) return null;
+  const found = [];
+  const rx = new RegExp(EQ_ITEM_LINK_RX.source, 'g');
+  let m;
+  while ((m = rx.exec(s))) found.push([Number(m[1]), m[2]]);
+  return _chatCleanItems(found);
+}
 function _chatIsNpcSpeaker(name) {
   return /\s/.test(name) || NPC_SPEECH_ONE_WORD.has(String(name).toLowerCase());
 }
@@ -46510,6 +47955,16 @@ function _chatIsPetOrMerchantText(text) {
 
 // One log line → { ch, who, text, t, self, npc, to } or null. Pure: no state, no I/O.
 function classifyChatLine(line, selfName) {
+  const evt = _classifyChatLineCore(line, selfName);
+  // Item links ride along as items: [[id, name], ...] for the names that survived into the shown text.
+  if (evt && typeof line === 'string' && line.indexOf('\x12') !== -1) {
+    const items = _chatItemLinks(line);
+    const shown = items && items.filter(p => evt.text.indexOf(p[1]) !== -1);
+    if (shown && shown.length) evt.items = shown;
+  }
+  return evt;
+}
+function _classifyChatLineCore(line, selfName) {
   if (typeof line !== 'string' || line.charCodeAt(0) !== 91 /* [ */) return null;
   // Zeal /tag broadcasts are machine traffic on guild/raid/group/channel transports, not conversation.
   if (line.indexOf('ZEALTAG | ') !== -1 || line.indexOf('ZT | ') !== -1) return null;
@@ -47339,7 +48794,7 @@ function noteLocalChatLine(line, character, now, opts) {
   const prev = _chatRing.length ? _chatRing[_chatRing.length - 1] : null;
   const swap = chatSwapBetween(prev, { on: character, t: evt.t });
   if (swap) _chatRing.push({ seq: ++_chatSeq, k: 'swap|' + _chatSeq, swap: true, t: swap.t, from: swap.from, to: swap.to, text: swap.text });
-  _chatRing.push({ seq: ++_chatSeq, k: key, t: evt.t, ch: evt.ch, who: evt.who, to: evt.to || null, text: evt.text, self: !!evt.self, npc: !!evt.npc, on: character || '', cn: evt.cn || null, cnum: evt.cnum || null });
+  _chatRing.push({ seq: ++_chatSeq, k: key, t: evt.t, ch: evt.ch, who: evt.who, to: evt.to || null, text: evt.text, self: !!evt.self, npc: !!evt.npc, on: character || '', cn: evt.cn || null, cnum: evt.cnum || null, items: evt.items || null });
   const over = _chatRing.length - CHAT_RING_MAX;
   if (over > 0) _chatRing.splice(0, over);
   _chatCacheMarkDirty();
@@ -47382,6 +48837,7 @@ function serializeLocalChat(q, now) {
     if (l.miss) o.miss = true;
     if (l.roll) o.roll = l.roll;
     if (l.via) o.via = l.via;
+    if (l.items) o.items = l.items;
     lines.push(o);
   }
   lines.reverse();
@@ -47459,6 +48915,8 @@ function _chatCacheLine(l, now, maxAgeMs) {
   if (l.miss) e.miss = true;
   if (l.ch === 'random') { const roll = _chatRollClean(l.roll); if (roll) e.roll = roll; }
   if (l.via === 'guild') e.via = 'guild';
+  const items = _chatCleanItems(l.items);
+  if (items) e.items = items;
   return e;
 }
 // Put saved lines back at startup (the rings are empty then). Returns how many landed. The sequence counter resumes
@@ -47630,6 +49088,7 @@ async function buildChatHistory(q, now, opts) {
       if (evt.cn) o.cn = evt.cn;
       if (evt.cnum) o.cnum = evt.cnum;
       if (evt.roll) o.roll = evt.roll;
+      if (evt.items) o.items = evt.items;
       mine.push(o);
       return mine.length >= CHAT_HISTORY_MAX;
     }, readOpts);
@@ -48744,6 +50203,43 @@ function startChatRelay() {
     // degraded feature: startChatRelay() runs unguarded in watch mode, so the
     // agent died on startup for every beta build 3.5.5 → 3.5.14.)
   }, THREAT_SNAP_TICK_MS);
+
+  // ── Raid-wide per-mob hate lists (bot 4.1.40+) ──────────────────────────────
+  // During a fight, every HATE_SYNC_MS: send this uploader's own per-mob hate lists straight to the bot (not through
+  // the upload queue, whose 15 s drain would make them stale; memory only on the bot) and read back the merged lists,
+  // which _hateViewLive serves to the threat meter. Fight-gated like the snapshot above, so it costs nothing between
+  // pulls; an old bot (404) just leaves the meter on this agent's own lists. Shed with threat_snapshot.
+  const HATE_SYNC_MS = 3_000;
+  let _hateSyncAt = 0, _hateSyncBusy = false;
+  setInterval(() => {
+    if (!_uploadOpts || !_uploadOpts.botUrl || !_uploadOpts.token || _hateSyncBusy) return;
+    if (_controlStandDown().down) return;
+    const et = stats.currentEncounterThreat;
+    if (!et || !et.perPlayer || et.flushedAt || !Object.keys(et.perPlayer).length) return;
+    const now = Date.now();
+    if (now - _hateSyncAt < HATE_SYNC_MS) return;
+    _hateSyncAt = now;
+    // Every character this agent watches sends its own lists (a player boxing several characters is several observers).
+    const sends = _hateUploaderBuilders().map(b => ({ uploader: b.character, hate: _hateUploadLists(b.hate.snapshot(now)) }))
+      .filter(x => x.hate.length);
+    if (!sends.length && !stats.hateMerged) return;
+    _hateSyncBusy = true;
+    (async () => {
+      try {
+        const base = _uploadOpts.botUrl.replace(/\/encounter(\?.*)?$/, '');
+        const headers = { Authorization: `Bearer ${_uploadOpts.token}`, 'Content-Type': 'application/json' };
+        for (const body of sends) {
+          const p = await fetch(`${base}/hate-lists`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(5000) });
+          if (p.status === 404) return;   // an older bot: the meter stays on this agent's own lists
+        }
+        const r = await fetch(`${base}/hate-merged`, { headers: { Authorization: headers.Authorization }, signal: AbortSignal.timeout(5000) });
+        if (!r.ok) return;
+        const j = await r.json();
+        if (j && Array.isArray(j.mobs)) stats.hateMerged = { at: Date.now(), uploaders: j.uploaders || 0, mobs: j.mobs.slice(0, 24), shed: !!j.shed };
+      } catch { /* the meter falls back to local lists */ }
+      finally { _hateSyncBusy = false; }
+    })();
+  }, 1_000);
 }
 
 // ── Fight history: the guild's numbers, AFTER they have settled ─────────────
@@ -55812,14 +57308,89 @@ function _feedbackSourceLog() {
 
 // Slice the last `minutes` of that log. Returns a preview-able object; the
 // caller decides whether to send it.
-function buildFeedbackLogSlice(minutes, nowMs) {
+//
+// FB-143: `win` = { fromMs, toMs } cuts the slice to one fight instead (60 s of padding each side) and replaces the
+// minutes cutoff; the same _feedbackLineAllowed filter applies. A window over the caps keeps its beginning AND its
+// end and drops the middle (the report is about the whole fight, not only its last minute). When the 24 MB tail read
+// does not reach back to the window's start, the slice says `window_unavailable` rather than sending a different window.
+const FEEDBACK_WINDOW_PAD_MS = 60_000;
+const FEEDBACK_WINDOW_MAX_MS = 3 * 3600_000;
+function _feedbackWindow(win) {
+  if (!win || !Number.isFinite(win.fromMs) || !Number.isFinite(win.toMs) || win.toMs < win.fromMs) return null;
+  const toMs = Math.min(win.toMs, win.fromMs + FEEDBACK_WINDOW_MAX_MS);
+  return { lo: win.fromMs - FEEDBACK_WINDOW_PAD_MS, hi: toMs + FEEDBACK_WINDOW_PAD_MS };
+}
+// Beginning + end of `cand` within the line and byte caps, a one-line marker between them. Pure.
+function _feedbackHeadTail(cand, maxLines, maxBytes) {
+  const MARK = 80;                                  // room for the marker line
+  let bytes = 0;
+  for (const l of cand) bytes += l.length + 1;
+  if (cand.length <= maxLines && bytes <= maxBytes) return { head: cand.length, tail: 0, bytes };
+  const lineBudget = maxLines - 1, byteBudget = maxBytes - MARK;
+  let head = 0, hb = 0;
+  while (head < cand.length && head < Math.floor(lineBudget / 2) && hb + cand[head].length + 1 <= Math.floor(byteBudget / 2)) { hb += cand[head].length + 1; head++; }
+  let tail = 0, tb = 0;
+  while (head + tail < cand.length && head + tail < lineBudget && hb + tb + cand[cand.length - 1 - tail].length + 1 <= byteBudget) { tb += cand[cand.length - 1 - tail].length + 1; tail++; }
+  return { head, tail, bytes: hb + tb + MARK };
+}
+// FB-143: the fight a report is about. Ids and ISO times only; anything else is dropped, so the body cannot smuggle text in.
+const FEEDBACK_FIGHT_ID_RX = /^[0-9a-z]{1,12}-[0-9a-f]{6}$/;
+const FEEDBACK_WEB_ID_RX = /^[0-9a-f-]{8,64}$/i;
+function _feedbackFightClean(f) {
+  if (!f || typeof f !== 'object' || typeof f.id !== 'string' || !FEEDBACK_FIGHT_ID_RX.test(f.id)) return null;
+  const from = typeof f.from === 'string' ? Date.parse(f.from) : NaN;
+  const to = typeof f.to === 'string' ? Date.parse(f.to) : NaN;
+  if (!(from > 0) || !(to >= from)) return null;
+  const web = typeof f.web_id === 'string' && FEEDBACK_WEB_ID_RX.test(f.web_id) ? f.web_id : null;
+  return { id: f.id, web_id: web, from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+}
+// The fight's page on the guild's own site (_guildForUi), or null when the site is unknown: no guild's address is built in.
+function _feedbackParseUrl(webId, site) {
+  if (typeof webId !== 'string' || !FEEDBACK_WEB_ID_RX.test(webId)) return null;
+  let base = site;
+  if (base === undefined) { try { const g = _guildForUi(); base = g ? g.site : ''; } catch { base = ''; } }
+  base = /^https:\/\/[^\s"'<>/]+$/i.test(String(base || '').replace(/\/+$/, '')) ? String(base).replace(/\/+$/, '') : '';
+  return base ? base + '/parses/' + webId : null;
+}
+// Totals only: counts and the reporter's own numbers. No other raider's name, no character names at all.
+function _feedbackDiffSummary(diff) {
+  if (!diff || !diff.raid) return null;
+  const n = (v) => (Number.isFinite(v) ? v : null);
+  return {
+    start_offset_sec: n(diff.start_offset_sec),
+    guild_damage: n(diff.raid.guild_damage), seen_damage: n(diff.raid.seen_damage), seen_pct: n(diff.raid.seen_pct),
+    guild_players: diff.hub ? n(diff.hub.players) : null,
+    only_others: diff.players_only_others ? n(diff.players_only_others.count) : null,
+    only_here: diff.players_only_here ? n(diff.players_only_here.count) : null,
+    duration_here: diff.duration ? n(diff.duration.here) : null, duration_guild: diff.duration ? n(diff.duration.guild) : null,
+    mine: (diff.mine || []).slice(0, 8).map(m => ({ here: n(m.here), guild: n(m.guild), delta: n(m.delta), delta_pct: n(m.delta_pct), guild_place: n(m.guild_place) })),
+  };
+}
+// The log_meta a fight report carries: the fight, the wolfpack.quest link when known, and the name-free diff summary.
+// The agent's own record decides the web id (the client's is only a fallback), so a stale form cannot point elsewhere.
+async function _feedbackFightMeta(fight) {
+  const clean = _feedbackFightClean(fight);
+  if (!clean) return null;
+  let webId = clean.web_id, summary = null;
+  try {
+    const ans = await _localParsesAnswer('/api/local/parses/' + clean.id);
+    if (ans && ans.status === 200 && ans.body) {
+      if (ans.body.guild && typeof ans.body.guild.id === 'string' && FEEDBACK_WEB_ID_RX.test(ans.body.guild.id)) webId = ans.body.guild.id;
+      summary = _feedbackDiffSummary(ans.body.diff);
+    }
+  } catch { void 0; }
+  return { fight: { id: clean.id, web_id: webId, from: clean.from, to: clean.to }, url: _feedbackParseUrl(webId), diff: summary };
+}
+function buildFeedbackLogSlice(minutes, nowMs, win) {
   const mins = Math.max(1, Math.min(180, parseInt(minutes, 10) || 30));
+  const fw = _feedbackWindow(win);
   const src = _feedbackSourceLog();
   if (!src) return { ok: false, reason: 'no EQ log is being watched' };
-  let buf;
+  let buf, tailCut = false;
   try {
     const size = fs.statSync(src.logPath).size;
     const start = Math.max(0, size - FEEDBACK_TAIL_BYTES);
+    tailCut = start > 0;
     const fd = fs.openSync(src.logPath, 'r');
     try {
       const len = size - start;
@@ -55835,11 +57406,21 @@ function buildFeedbackLogSlice(minutes, nowMs) {
   if (all.length && !/^\[/.test(all[0])) all.shift();
 
   const cutoff = (Number.isFinite(nowMs) ? nowMs : Date.now()) - mins * 60_000;
+  // A fight window needs the read to reach back to its start; otherwise say so rather than send a different window.
+  if (fw) {
+    let firstTs = null;
+    for (let i = 0; i < all.length && firstTs == null; i++) { const t = all[i] ? parseEqTimestamp(all[i]) : null; if (t) firstTs = t.getTime(); }
+    if (firstTs == null || (tailCut && firstTs > fw.lo) || firstTs > fw.hi) {
+      return { ok: true, character: src.character || null, minutes: mins, lines: 0, removed: 0, bytes: 0, truncated: false,
+        from: null, to: null, text: '', window_unavailable: true,
+        window: { from: new Date(fw.lo).toISOString(), to: new Date(fw.hi).toISOString() } };
+    }
+  }
   // Collect the whole window, then trim from the FRONT: a busy window that
   // overflows the caps must keep the NEWEST lines, because the report is about
   // what just happened (FB-51: the excerpt ended 44 minutes before it was sent).
   const cand = [], candTs = [];
-  let removed = 0;
+  let removed = 0, inWin = false;
   for (let i = 0; i < all.length; i++) {
     const line = all[i];
     if (!line) continue;
@@ -55847,9 +57428,34 @@ function buildFeedbackLogSlice(minutes, nowMs) {
     const tsMs = ts ? ts.getTime() : null;
     // Lines older than the window are outside the slice entirely — not
     // "removed" in the redaction sense, so they are not counted as such.
-    if (tsMs != null && tsMs < cutoff) continue;
+    if (fw) {
+      if (tsMs != null) inWin = tsMs >= fw.lo && tsMs <= fw.hi;
+      if (!inWin) continue;
+    } else if (tsMs != null && tsMs < cutoff) continue;
     if (!_feedbackLineAllowed(line)) { removed++; continue; }
     cand.push(line); candTs.push(tsMs);
+  }
+  if (fw) {
+    // A fight keeps its beginning AND its end; the middle goes, with a marker, when the caps are hit.
+    const ht = _feedbackHeadTail(cand, FEEDBACK_MAX_LINES, FEEDBACK_MAX_BYTES);
+    const omitted = cand.length - ht.head - ht.tail;
+    const keepIdx = [];
+    for (let i = 0; i < ht.head; i++) keepIdx.push(i);
+    for (let i = cand.length - ht.tail; i < cand.length; i++) keepIdx.push(i);
+    const outLines = [];
+    for (let k = 0; k < keepIdx.length; k++) {
+      if (omitted > 0 && k === ht.head) outLines.push('[... ' + omitted + ' lines omitted from the middle of this fight ...]');
+      outLines.push(cand[keepIdx[k]]);
+    }
+    let fTs = null, lTs = null;
+    for (const i of keepIdx) if (candTs[i] != null) { if (fTs == null) fTs = candTs[i]; lTs = candTs[i]; }
+    return {
+      ok: true, character: src.character || null, minutes: mins, lines: keepIdx.length, removed, bytes: ht.bytes,
+      truncated: omitted > 0, omitted, window_unavailable: false,
+      from: fTs ? new Date(fTs).toISOString() : null, to: lTs ? new Date(lTs).toISOString() : null,
+      window: { from: new Date(fw.lo).toISOString(), to: new Date(fw.hi).toISOString() },
+      text: outLines.join('\n'),
+    };
   }
   let from = cand.length, bytes = 0;
   while (from > 0 && cand.length - from < FEEDBACK_MAX_LINES && bytes + cand[from - 1].length + 1 <= FEEDBACK_MAX_BYTES) {
@@ -56623,6 +58229,7 @@ const _zeal = {
   total:         0,
   byType:        {},          // type → count
   lastSamples:   {},          // type → { at, obj }
+  looksAt:       {},          // type → when the raid/group looks were last read (2 s apart)
   lastEventAt:   0,
   updatedAt:     0,
 };
@@ -58041,6 +59648,42 @@ function _meshPack(T, opts) {
   }
   return { buf, stats: { raw: nTri, kept: keep.length, packed: n } };
 }
+// The zone's water map (EQEmu/maps water/<zone>.wtr, the liquid regions as a BSP tree), kept beside the mesh as <zone>.wtr, or
+// <zone>.nowtr when EQEmu has none. The RAW bytes are served and the page decodes them (web/lib/waterMap.ts), so the agent carries
+// no copy of that decoder. 'ready' | 'loading' | 'none' | 'off', like _mapMeshEnsure.
+const MAP_WATER_BASE = 'https://raw.githubusercontent.com/EQEmu/maps/master/water/';
+const MAP_WATER_MAX_BYTES = 8 * 1024 * 1024;
+const _mapWater = new Map();           // short -> { inflight, retryAt }
+function _mapWaterEnsure(short, now) {
+  const dir = _mapPaths.mesh;
+  if (!dir || !short || !/^[a-z0-9_]{1,32}$/i.test(short)) return 'off';
+  const st = _mapWater.get(short);
+  try { if (fs.statSync(path.join(dir, short + '.wtr')).isFile()) return 'ready'; } catch { /* not yet */ }
+  if (st && st.inflight) return 'loading';
+  if (st && now < st.retryAt) return st.none ? 'none' : 'loading';
+  try {
+    const none = fs.statSync(path.join(dir, short + '.nowtr'));
+    if (now - none.mtimeMs < MAP_MESH_NONE_MS) { _mapWater.set(short, { inflight: false, none: true, retryAt: none.mtimeMs + MAP_MESH_NONE_MS }); return 'none'; }
+  } catch { /* no marker */ }
+  const rec = { inflight: true, retryAt: 0 };
+  _mapWater.set(short, rec);
+  (async () => {
+    try {
+      const got = await _mapMeshNet.get(MAP_WATER_BASE + short + '.wtr');
+      fs.mkdirSync(dir, { recursive: true });
+      if (got.status === 404) { fs.writeFileSync(path.join(dir, short + '.nowtr'), ''); rec.none = true; rec.retryAt = Date.now() + MAP_MESH_NONE_MS; return; }
+      if (got.status !== 200 || !got.buf) { rec.retryAt = Date.now() + MAP_MESH_RETRY_MS; return; }
+      if (got.buf.length > MAP_WATER_MAX_BYTES || got.buf.length < 18 || got.buf.toString('latin1', 0, 10) !== 'EQEMUWATER') throw new Error('not a water map');
+      const f = path.join(dir, short + '.wtr');
+      fs.writeFileSync(f + '.tmp', got.buf); fs.renameSync(f + '.tmp', f);
+      rec.retryAt = Infinity;
+    } catch (e) {
+      rec.retryAt = Date.now() + MAP_MESH_RETRY_MS;
+      console.log('[map] water map for ' + short + ': ' + (e && e.message));
+    } finally { rec.inflight = false; }
+  })();
+  return 'loading';
+}
 // ── end Zone meshes ──
 
 // ── Zone data: disk first, the bot second ───────────────────────────────────────────────────────
@@ -59429,6 +61072,7 @@ function _mapDeathIsDup(name, spawnId, src, now) {
 // else where its target window last placed it, else where YOU stood (loc_source says which).
 // Returns { kind: 'assigned'|'unassigned'|'none'|'dup'|'nodata', ... }.
 function _mapNoteDeath(zone, ev, now) {
+  try { _mobListForget(zone, ev.spawn_id, ev.name, now); } catch (e) { void e; }   // a dead mob leaves the targeted-mobs list
   if (ev.spawn_id != null && _mapHpMem.zone === zone) _mapHpMem.m.delete(Number(ev.spawn_id));   // dead: no health to remember
   if (ev.spawn_id != null && _mapPosMem.zone === zone) _mapPosMem.m.delete(Number(ev.spawn_id));   // …and no ring to carry
   if (ev.spawn_id != null) {   // named: one of the "killed?" deaths is explained, and this spawn is no longer a candidate for the rest
@@ -60217,6 +61861,182 @@ function _ccAeRange(character, engaged, now) {
   out.raiders.sort((a, b) => ((b.me ? 1 : 0) - (a.me ? 1 : 0)) || (a.tank - b.tank) || (a.dist - b.dist) || a.name.localeCompare(b.name));
   return out;
 }
+// ── Spread rings (the guild lead, 2026-12-11: "a ring around players ... configurable per fight for these targeted AOE nukes
+// like Storm Comet so we can tell people specifically to spread out, and ... serve those names to the command center") ──
+// A targeted AE lands on one player and hits everyone within its radius of THAT player, so two raiders closer than the radius
+// share a hit. Our spell mirror carries no AE radius, so the radius is CONFIGURED, per boss (the target's name, lowercase),
+// never derived and never defaulted: with none configured nothing here runs. Two sources, the player's own wins:
+//   guild: tuning key spread_rings = { "<boss lowercase>": { spell, radius } } (an object, or the same as a JSON string)
+//   local: the Map's "Spread rings" section, POSTed to /api/spread-config, held in memory per character
+// Units: radius and distances are the Map's server-frame game units (_mapDist2, flat x/y; the same as every Map ring).
+// The Map and the Command Center both read _spreadFor, so they agree on the fight and on who is too close.
+const SPREAD_STICKY_MS = 10 * 60 * 1000;   // the fight stays active this long after you last targeted its boss
+const SPREAD_POS_MAX_AGE_MS = 10000;       // a raider's position older than this is not trusted
+const SPREAD_MIN_R = 1, SPREAD_MAX_R = 500, SPREAD_SPELL_MAX = 40, SPREAD_MAX_BOSSES = 50;
+// AE radius by spell name, for a config that names one of these spells and gives no radius (a radius in the config still wins).
+// From Quarm's spells_new aoerange (server database dump 2026-10-25), all targettype 8. The server measures it from the struck
+// player in 3D; the Map is flat (x/y only).
+const SPREAD_SPELL_RADIUS = { 'storm comet': 30, 'meteor storm': 80, 'comet of flames': 30 };
+function _spreadSpellRadius(spell) {
+  const k = typeof spell === 'string' ? spell.trim().toLowerCase() : '';
+  return k && Object.prototype.hasOwnProperty.call(SPREAD_SPELL_RADIUS, k) ? SPREAD_SPELL_RADIUS[k] : null;
+}
+const _spreadLocal = new Map();   // character (lowercase) -> { <boss key>: { on: true|false|null, radius: n|null, spell } }
+const _spreadSeen = new Map();    // character (lowercase) -> { boss, at } the last configured boss you targeted
+function _spreadKey(name) { return String(name == null ? '' : name).toLowerCase().replace(/^#/, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim(); }
+function _spreadRadius(v) {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) && n >= SPREAD_MIN_R && n <= SPREAD_MAX_R ? n : null;
+}
+function _spreadSpell(v) { return typeof v === 'string' ? v.trim().slice(0, SPREAD_SPELL_MAX) : ''; }
+// The guild table from the tuning map: junk (a bad radius, a long name, a non-object) is dropped entry by entry.
+function _spreadGuildTable(tuning) {
+  const out = Object.create(null);
+  let v = tuning && typeof tuning === 'object' ? tuning.spread_rings : null;
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return out; } }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  let n = 0;
+  for (const k of Object.keys(v)) {
+    const key = _spreadKey(k), e = v[k];
+    if (!key || key.length > 80 || !e || typeof e !== 'object') continue;
+    const spell = _spreadSpell(e.spell), radius = _spreadRadius(e.radius) != null ? _spreadRadius(e.radius) : _spreadSpellRadius(spell);
+    if (radius == null) continue;
+    out[key] = { spell, radius };
+    if (++n >= SPREAD_MAX_BOSSES) break;
+  }
+  return out;
+}
+// The Map's table for one character, cleaned the same way.
+function _spreadLocalClean(table) {
+  const out = Object.create(null);
+  if (!table || typeof table !== 'object' || Array.isArray(table)) return out;
+  let n = 0;
+  for (const k of Object.keys(table)) {
+    const key = _spreadKey(k), e = table[k];
+    if (!key || key.length > 80 || !e || typeof e !== 'object') continue;
+    out[key] = { on: e.on === true ? true : e.on === false ? false : null, radius: _spreadRadius(e.radius), spell: _spreadSpell(e.spell) };
+    if (++n >= SPREAD_MAX_BOSSES) break;
+  }
+  return out;
+}
+// What applies to one boss: { spell, radius, source } or null. Local wins; a local radius left blank uses the guild's; a local
+// OFF switches the guild's off for that player; no radius from either means off.
+function _spreadResolve(boss, local, guild) {
+  const key = _spreadKey(boss);
+  const l = local && local[key], g = guild && guild[key];
+  if (l && l.on === false) return null;
+  if (l && l.on === true) {
+    const spell = l.spell || (g && g.spell) || '';
+    const radius = l.radius != null ? l.radius : (g ? g.radius : _spreadSpellRadius(spell));
+    if (radius == null) return null;
+    return { spell, radius, source: l.radius != null || !g ? 'local' : 'guild' };
+  }
+  return g ? { spell: g.spell || '', radius: g.radius, source: 'guild' } : null;
+}
+// Which fight is active: your target's name when it has a config, else the last configured boss you targeted within
+// SPREAD_STICKY_MS. cfgOf(bossKey) -> config|null. Returns { boss, seen } (seen is the record to keep).
+function _spreadPickBoss(targetName, seen, cfgOf, now) {
+  const tk = _spreadKey(targetName);
+  if (tk && cfgOf(tk)) return { boss: tk, seen: { boss: tk, at: now } };
+  if (seen && seen.boss && now - seen.at <= SPREAD_STICKY_MS && cfgOf(seen.boss)) return { boss: seen.boss, seen };
+  return { boss: null, seen: seen || null };
+}
+// Pairs closer than `radius` (inclusive: exactly the radius still shares the hit) joined into clusters of everyone chained
+// together. positions: [{ name, x, y }]; junk rows (no name, no finite x/y) and repeated names are skipped.
+// -> { clusters: [{ names, min_dist }], too_close: [names], tracked }, biggest cluster first.
+function _spreadClusters(positions, radius) {
+  const out = { clusters: [], too_close: [], tracked: 0 };
+  const r = Number(radius);
+  if (!Array.isArray(positions) || !(r > 0)) return out;
+  const pts = [], seen = new Set();
+  for (const p of positions) {
+    if (!p || typeof p.name !== 'string' || !p.name) continue;
+    const x = Number(p.x), y = Number(p.y);
+    if (p.x == null || p.y == null || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const k = p.name.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k); pts.push({ name: p.name, x, y });
+  }
+  out.tracked = pts.length;
+  const parent = pts.map((_, i) => i), best = pts.map(() => Infinity);
+  const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+    const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+    if (d > r) continue;
+    best[i] = Math.min(best[i], d); best[j] = Math.min(best[j], d);
+    parent[find(i)] = find(j);
+  }
+  const groups = new Map();
+  for (let i = 0; i < pts.length; i++) {
+    if (best[i] === Infinity) continue;
+    const root = find(i);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(i);
+  }
+  for (const idx of groups.values()) {
+    const names = idx.map(i => pts[i].name).sort((a, b) => a.localeCompare(b));
+    out.clusters.push({ names, min_dist: Math.round(Math.min(...idx.map(i => best[i])) * 10) / 10 });
+  }
+  out.clusters.sort((a, b) => (b.names.length - a.names.length) || (a.min_dist - b.min_dist) || a.names[0].localeCompare(b.names[0]));
+  out.too_close = out.clusters.reduce((all, c) => all.concat(c.names), []);
+  return out;
+}
+// The raiders the Map draws (you, your group, the raid roster's Zeal positions), with the ones we cannot trust left out:
+// older than SPREAD_POS_MAX_AGE_MS, no real position, or at 0 health.
+function _spreadPositions(character, st, now) {
+  const out = [];
+  const fresh = Number.isFinite(st.updatedAt) ? now - st.updatedAt <= SPREAD_POS_MAX_AGE_MS : false;
+  if (fresh) {
+    const me = _mapPos(st.loc, null);
+    if (me) out.push({ name: String(character), x: me.x, y: me.y });
+    for (const m of (Array.isArray(st.group_members) ? st.group_members : [])) {
+      const p = m && m.name ? _mapPos(m.loc, null) : null;
+      if (p) out.push({ name: String(m.name), x: p.x, y: p.y });
+    }
+  }
+  const rp = (typeof _lastRaidPipe !== 'undefined' && _lastRaidPipe && now - _lastRaidPipe.at <= SPREAD_POS_MAX_AGE_MS) ? _lastRaidPipe : null;
+  for (const m of (rp ? rp.members : [])) {
+    if (!m || !m.name || !Number.isFinite(m.loc_x) || !Number.isFinite(m.loc_y)) continue;
+    if (m.loc_x === 0 && m.loc_y === 0 && !m.loc_z) continue;
+    if (m.hp_pct != null && Number(m.hp_pct) === 0) continue;
+    const p = _mapPos({ x: m.loc_x, y: m.loc_y, z: m.loc_z }, null);
+    if (p) out.push({ name: String(m.name), x: p.x, y: p.y });
+  }
+  return out;
+}
+// The block both overlays read, or null when no fight has a configuration (the usual case): never throws into the caller's poll.
+function _spreadFor(character, now) {
+  try {
+    if (!character) return null;
+    const ck = Object.keys(_zealState || {}).find(c => c.toLowerCase() === String(character).toLowerCase());
+    const st = ck ? _zealState[ck] : null;
+    if (!st) return null;
+    const lc = ck.toLowerCase(), local = _spreadLocal.get(lc) || null, guild = _spreadGuildTable(_overlayTuning);
+    const cfgOf = (b) => _spreadResolve(b, local, guild);
+    if (!local && !Object.keys(guild).length) return null;
+    const tgtNpc = st.target_name && (st.target_type == null || Number(st.target_type) === 1) && !MAP_CORPSE_RE.test(String(st.target_name));
+    const pick = _spreadPickBoss(tgtNpc ? st.target_name : null, _spreadSeen.get(lc), cfgOf, now);
+    if (pick.seen) _spreadSeen.set(lc, pick.seen); else _spreadSeen.delete(lc);
+    if (!pick.boss) return null;
+    const cfg = cfgOf(pick.boss);
+    const res = _spreadClusters(_spreadPositions(ck, st, now), cfg.radius);
+    return { boss: pick.boss, spell: cfg.spell, radius: cfg.radius, source: cfg.source, tracked: res.tracked,
+      clusters: res.clusters, too_close: res.too_close, you_too_close: res.too_close.some(n => n.toLowerCase() === lc) };
+  } catch { return null; }
+}
+// POST /api/spread-config { character, spread: { "<boss>": { on, radius, spell } } } - the Map's whole table for a character,
+// replacing what was held (the Map sends it on every change and when /api/map-state says it holds a different count).
+async function _handleSpreadConfig(req, res) {
+  const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+  if (!_localOriginOk(req)) return send(403, { error: 'forbidden origin' });
+  let b = null;
+  try { b = JSON.parse((await _readBody(req, 16384)) || '{}'); } catch (e) { return send(/too large/.test(String(e && e.message)) ? 413 : 400, { error: 'bad body' }); }
+  const ch = b && typeof b.character === 'string' ? b.character.trim().toLowerCase().slice(0, 64) : '';
+  if (!ch) return send(400, { error: 'character required' });
+  const t = _spreadLocalClean(b.spread);
+  if (Object.keys(t).length) _spreadLocal.set(ch, t); else { _spreadLocal.delete(ch); _spreadSeen.delete(ch); }
+  send(200, { ok: true, known: Object.keys(t).length });
+}
 // Your pet on the Map (the guild lead, 2026-11-06: "Pet needs to show up on the mimic map and doesn't unless you target them").
 // Position, best first: Zeal's pet_loc (a Zeal that sends the pet's own position: live); else your target when it IS the pet
 // (target_loc: live, and remembered); else the remembered spot, kept 60 s for the same pet in the same zone (live: false).
@@ -60326,6 +62146,14 @@ function _mapStatePayload(have, now, haveLocal, haveRoute) {
     }
   }
   try { out.pet = _mapPetFor(character, st, zone, self, now); } catch { out.pet = null; }
+  // Spread rings (see "Spread rings"): only while a fight has a configured radius; spread_known is how many boss settings this
+  // agent holds for you, so the Map can send its table again after an agent restart.
+  try {
+    const sp = _spreadFor(character, now);
+    if (sp) out.spread = sp;
+    const lt = _spreadLocal.get(String(character).toLowerCase());
+    out.spread_known = lt ? Object.keys(lt).length : 0;
+  } catch { /* a decoration: never a failed poll */ }
   // The raid's focus mob (_mapFocusTarget), placed only where we truly know it: your own target when it is that mob.
   out.focus = _mapFocusTarget(character);
   if (out.focus && out.target && out.target.x != null && !out.target.raid && (out.target.type == null || out.target.type === 1)
@@ -61437,7 +63265,9 @@ function fetchRaidBuffQueue(bufferClass, bufferCharacter) {
 // and the card is simply absent. A bot that predates the route (404) or a refusal (403) backs off for 5 minutes.
 const GUEST_LINKS_TTL_MS     = 30 * 1000;
 const GUEST_LINKS_BACKOFF_MS = 5 * 60 * 1000;
-let _guestLinks = { at: 0, guests: null, retryAt: 0, inflight: false, logged: false };
+// `asking` (visitors waiting for an officer) and `raidViewOn` (the global raid-view switch) ride the same answer; a bot
+// that predates them answers without, which reads as an empty list and null.
+let _guestLinks = { at: 0, guests: null, asking: [], raidViewOn: null, retryAt: 0, inflight: false, logged: false };
 function _guestLinksUrl(suffix) {
   const opts = _uploadOpts;
   if (!opts || !opts.botUrl || !opts.token) return null;
@@ -61454,10 +63284,14 @@ function fetchGuestLinks() {
   if (!url) return;
   _guestLinks.inflight = true;
   // A refusal (403/404) drops the list; a blip (timeout, 5xx) keeps the last good one so the card does not flicker off.
-  const done = (guests, retryMs, why) => {
+  const done = (guests, retryMs, why, extra) => {
     _guestLinks.inflight = false;
     _guestLinks.at = Date.now();
-    if (guests || retryMs) _guestLinks.guests = guests;
+    if (guests || retryMs) {
+      _guestLinks.guests = guests;
+      _guestLinks.asking = (extra && extra.asking) || [];
+      _guestLinks.raidViewOn = extra ? extra.raidViewOn : null;
+    }
     _guestLinks.retryAt = retryMs ? Date.now() + retryMs : 0;
     if (!guests && why) _guestLinksQuiet(why);
   };
@@ -61476,7 +63310,10 @@ function fetchGuestLinks() {
         if (res.statusCode !== 200) return done(null, 0, 'bot answered ' + res.statusCode);
         try {
           const j = JSON.parse(body);
-          done(Array.isArray(j.guests) ? j.guests : null, 0, 'unreadable answer');
+          done(Array.isArray(j.guests) ? j.guests : null, 0, 'unreadable answer', {
+            asking: Array.isArray(j.asking) ? j.asking.filter(a => a && typeof a === 'object') : [],
+            raidViewOn: typeof j.raid_view_on === 'boolean' ? j.raid_view_on : null,
+          });
         } catch { done(null, 0, 'unreadable answer'); }
       });
     });
@@ -61489,6 +63326,13 @@ function fetchGuestLinks() {
 function _guestLinksSnapshot() {
   fetchGuestLinks();
   return Array.isArray(_guestLinks.guests) ? _guestLinks.guests : null;
+}
+// The asking visitors and the global raid-view switch, for the Visitors card: [] / null until the bot has answered.
+function _guestAskingSnapshot() {
+  return Array.isArray(_guestLinks.guests) && Array.isArray(_guestLinks.asking) ? _guestLinks.asking : [];
+}
+function _guestRaidViewOnSnapshot() {
+  return Array.isArray(_guestLinks.guests) && typeof _guestLinks.raidViewOn === 'boolean' ? _guestLinks.raidViewOn : null;
 }
 // POST /api/guest-extend { id, hours: 1 | 3 } -> the bot's reply, passed through. On success the cached row takes the
 // new expiry at once and the list is refetched on the next poll, so the card never flips back to the old time.
@@ -61521,6 +63365,46 @@ function extendGuestLink(id, hours) {
       req.on('error',   () => resolve({ status: 502, body: { ok: false, error: 'bot unreachable' } }));
       req.on('timeout', () => { req.destroy(); resolve({ status: 504, body: { ok: false, error: 'bot timed out' } }); });
       req.end(payload);
+    } catch { resolve({ status: 502, body: { ok: false, error: 'bad bot url' } }); }
+  });
+}
+// The Visitors card's three other actions (decide / revoke / pause), forwarded the same way as extend. `kind` picks the
+// bot route and the optimistic edit made to the cached list after a 200, so the card never flips back for a poll.
+function forwardGuestAction(kind, payload) {
+  return new Promise((resolve) => {
+    const url = _guestLinksUrl('/guest-links/' + kind);
+    if (!url) return resolve({ status: 503, body: { ok: false, error: 'not connected to the bot' } });
+    const data = JSON.stringify(payload);
+    try {
+      const u = new URL(url);
+      const mod = u.protocol === 'https:' ? https : http;
+      const req = mod.request({
+        method: 'POST', hostname: u.hostname, port: u.port, path: u.pathname + u.search,
+        headers: {
+          'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data),
+          'Authorization': 'Bearer ' + _uploadOpts.token, 'User-Agent': `wolfpack-logsync/${AGENT_VERSION}`,
+        }, timeout: 10000,
+      }, (res) => {
+        let body = '';
+        res.on('data', c => { if (body.length < 64 * 1024) body += c; });
+        res.on('end', () => {
+          let j = null; try { j = JSON.parse(body); } catch { j = null; }
+          if (res.statusCode === 200 && j && j.ok) {
+            if (kind === 'decide' && Array.isArray(_guestLinks.asking)) {
+              _guestLinks.asking = _guestLinks.asking.filter(a => !(a && a.discord_id === payload.discord_id));
+            } else if (kind === 'revoke' && Array.isArray(_guestLinks.guests)) {
+              _guestLinks.guests = _guestLinks.guests.map(g => (g && g.id === payload.id ? { ...g, revoked: true } : g));
+            } else if (kind === 'pause') {
+              _guestLinks.raidViewOn = typeof j.raid_view_on === 'boolean' ? j.raid_view_on : !payload.paused;
+            }
+            _guestLinks.at = 0;   // refetch on the next poll
+          }
+          resolve({ status: res.statusCode || 502, body: j || { ok: false, error: 'unreadable answer' } });
+        });
+      });
+      req.on('error',   () => resolve({ status: 502, body: { ok: false, error: 'bot unreachable' } }));
+      req.on('timeout', () => { req.destroy(); resolve({ status: 504, body: { ok: false, error: 'bot timed out' } }); });
+      req.end(data);
     } catch { resolve({ status: 502, body: { ok: false, error: 'bad bot url' } }); }
   });
 }
@@ -61697,7 +63581,7 @@ function fetchPopObjectives(encId) {
 // the requesting character so the bot can scope to that raider's zone (raid).
 const _extTargetCache = new Map();     // characterLower → { at, payload }
 const _extTargetInflight = new Set();
-const EXT_TARGET_TTL_MS = parseInt(process.env.WP_EXT_TARGET_TTL_MS, 10) || 3000;
+const EXT_TARGET_TTL_MS = parseInt(process.env.WP_EXT_TARGET_TTL_MS, 10) || 2000;
 function fetchExtendedTarget(character) {
   const opts = _uploadOpts;
   if (!opts || !opts.botUrl || !opts.token) return;
@@ -61807,6 +63691,248 @@ function selfTargetPayload(character, keepSecRaw, nowMs) {
     if (age <= keep) targets.push({ name: e.name, kind: 'npc', spawn_id: e.spawn_id, hp_pct: e.hp_pct, seen_secs: age });
   }
   return { scope: 'self', keep_secs: keep, targets };
+}
+
+// ── Canonical targeted-mobs list (the guild lead, 2026-12-11) ───────────────────────────────────────────────────────
+// "The countdown should only start when nobody is targetting that mob … keep my tab targetted mobs for a certain timeframe
+// or within a certain distance if they were stationary." and: "a canonical list of these mobs as they're being targetted by
+// raid, group, or a solo person should be available locally, and married up or filled in with the rest of the raid's
+// information if the zone matches." ONE in-memory list per character and scope (raid | group), keyed like the Map's
+// rmKey (spawn id, else normalized name), fed by (1) my own Zeal target every frame, always, and (2) the bot's Extended
+// Target rows, married in only while the bot is scoped to my zone. The rules are the Map's REMEMBERED MOBS, ported here
+// because the agent is one file and cannot require apps/mimic: map.html's rmKey / rmNorm / rmNote / rmMotion and the RM
+// constants are the originals (test/ext-target-mob-list.test.js fails if the two copies' constants disagree).
+//   - a mob is "lost" when nobody (me, or any raider's row) has had it targeted for RM.LOST_MS; its countdown starts then,
+//     runs for the keep option (12 s default, 30 s, 1 min, 2 min), and the row drops off at 0;
+//   - "keep still mobs nearby": a mob whose motion is 'still' (rmMotion) while I stand within the chosen distance of where
+//     it was last seen is held (kept_near) for up to RM.STILL_EXPIRE_MS since last targeted; the countdown restarts from the
+//     last moment it was held, so it is a full window once I walk away or it is seen moving;
+//   - a death (_mapNoteDeath), a corpse, 0 health or a zone change removes it.
+// Served on the Extended Target route (also /api/mobs?scope=raid|group|self) as rows with untargeted:true.
+const MOBS_RM = { SAMPLES: 16, WINDOW_MS: 4000, GAP_MS: 5000, LOST_MS: 2000, STILL_SPEED: 2, APPROACH_COS: 0.25,
+  EXPIRE_MS: 60000, STILL_EXPIRE_MS: 180000, MAX: 40 };
+const MOBS_KEEP_MS = [12000, 30000, 60000, 120000];
+const MOBS_NEAR = [0, 100, 200, 400];
+const MOBS_SAMPLE_GAP_MS = 250;
+const MOBS_ME_STALE_MS = 5000;   // a "mine" flag with no Zeal frame for this long is not a live target
+const _mobMems = new Map();      // `${characterLower}|${scope}` → { zone, mobs: {key → g}, dead: {key → ms}, cur, me }
+function _mobKey(id, name) {
+  if (Number(id) > 0) return 'i:' + Number(id);
+  const n = String(name || '').trim().toLowerCase();
+  return n ? 'n:' + n : null;
+}
+function _mobNorm(name) { return String(name || '').toLowerCase().replace(/[_#]/g, ' ').replace(/^(a|an|the)\s+/, '').replace(/\s+/g, ' ').trim(); }
+function _mobMem(cl, scope, zone, create) {
+  const k = cl + '|' + scope;
+  let m = _mobMems.get(k);
+  if (m && m.zone !== zone) { _mobMems.delete(k); m = null; }   // a new zone: nothing remembered
+  if (!m && create) { m = { zone, mobs: {}, dead: {}, cur: null, me: null }; _mobMems.set(k, m); }
+  return m || null;
+}
+// The entry for a mob: by key; else, with no spawn id on one side, the ONE entry whose normalized name matches.
+function _mobFind(mem, id, name) {
+  const key = _mobKey(id, name);
+  if (!key) return null;
+  if (mem.mobs[key]) return mem.mobs[key];
+  const want = _mobNorm(name);
+  if (!want) return null;
+  const same = Object.values(mem.mobs).filter(g => _mobNorm(g.name) === want && (Number(id) > 0 ? g.spawn_id == null : true));
+  if (same.length === 1 && (Number(id) > 0 || same[0].spawn_id == null)) {
+    const g = same[0];
+    if (Number(id) > 0) { delete mem.mobs[g.key]; g.key = key; g.spawn_id = Number(id); mem.mobs[key] = g; if (mem.cur === 'n:' + String(g.name).toLowerCase()) mem.cur = key; }
+    return g;
+  }
+  return null;
+}
+function _mobEnsure(mem, id, name, now) {
+  let g = _mobFind(mem, id, name);
+  if (g) return g;
+  const key = _mobKey(id, name);
+  if (!key) return null;
+  if (mem.dead[key] != null && now - mem.dead[key] < MOBS_RM.EXPIRE_MS) return null;   // killed: a stale row must not bring it back
+  const keys = Object.keys(mem.mobs);
+  if (keys.length >= MOBS_RM.MAX) {   // full: drop the one targeted longest ago
+    let old = keys[0];
+    for (const k of keys) if (mem.mobs[k].last_targeted_at < mem.mobs[old].last_targeted_at) old = k;
+    delete mem.mobs[old];
+  }
+  g = mem.mobs[key] = { key, name: String(name || ''), spawn_id: Number(id) > 0 ? Number(id) : null, hp_pct: null, hp_at: null, s: [],
+    last_targeted_at: now, mine: false, raid_at: 0, raid_n: 0, hold_at: 0, row: null };
+  return g;
+}
+// rmNote's sample half: where it stood now and where I stood (mx, my); a long gap starts a new stretch.
+function _mobSample(g, loc, me, now) {
+  if (!loc || !Number.isFinite(Number(loc.x)) || !Number.isFinite(Number(loc.y))) return;
+  const last = g.s[g.s.length - 1];
+  if (last && now - last.t < MOBS_SAMPLE_GAP_MS) return;
+  if (last && now - last.t > MOBS_RM.GAP_MS) g.s = [];
+  g.s.push({ t: now, x: Number(loc.x), y: Number(loc.y), z: loc.z == null ? null : Number(loc.z), mx: me ? me.x : null, my: me ? me.y : null });
+  while (g.s.length > MOBS_RM.SAMPLES) g.s.shift();
+}
+// rmMotion: { kind: 'still' | 'approach' | 'away', speed } from the samples within RM.WINDOW_MS of the newest; null with none.
+function _mobMotion(g) {
+  const s = g.s, n = s.length;
+  if (!n) return null;
+  const b = s[n - 1];
+  let a = b, i = n - 2;
+  while (i >= 0 && b.t - s[i].t <= MOBS_RM.WINDOW_MS) a = s[i--];
+  const dt = (b.t - a.t) / 1000;
+  if (a === b || dt < 0.5) return { kind: 'still', speed: 0 };
+  const vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt, speed = Math.hypot(vx, vy);
+  if (speed < MOBS_RM.STILL_SPEED) return { kind: 'still', speed: 0 };
+  let cos = -2;
+  if (b.mx != null && b.my != null) {
+    const ux = b.mx - b.x, uy = b.my - b.y, d = Math.hypot(ux, uy);
+    if (d > 1) cos = (vx * ux + vy * uy) / (speed * d);
+  }
+  return { kind: cos >= MOBS_RM.APPROACH_COS ? 'approach' : 'away', speed };
+}
+const _MOB_CORPSE_RE = /[`'’]s\s+corpse\d*$/i;
+function _mobForget(mem, id, name, now) {
+  const key = _mobKey(id, name);
+  if (key) { delete mem.mobs[key]; mem.dead[key] = now; }
+  const want = _mobNorm(name);
+  if (id == null && want) {   // a death that names no spawn: the most hurt one of that name goes
+    let best = null;
+    for (const g of Object.values(mem.mobs)) if (_mobNorm(g.name) === want && (best == null || (g.hp_pct == null ? 101 : g.hp_pct) < (best.hp_pct == null ? 101 : best.hp_pct))) best = g;
+    if (best) { delete mem.mobs[best.key]; mem.dead[best.key] = now; }
+  }
+}
+// _mapNoteDeath calls this: a kill forgets the mob in every scope of this zone.
+function _mobListForget(zone, id, name, now) {
+  for (const m of _mobMems.values()) if (m.zone === zone) _mobForget(m, id != null && Number(id) > 0 ? Number(id) : null, name, now);
+}
+// (1) My own target, every Zeal frame. `st` is the character's Zeal state (target_name / target_id / target_hp_pct /
+// target_loc / loc / zone / target_type).
+function _mobListNoteSelf(character, st, now) {
+  const cl = String(character || '').trim().toLowerCase();
+  const zone = st ? _mapZoneShort(st.zone) : null;
+  if (!cl || !zone) return;
+  const name = st.target_name ? String(st.target_name).replace(/^#/, '').replace(/_/g, ' ').trim() : '';
+  const myLoc = _mapServerXY(st.loc);
+  const me = myLoc ? { x: myLoc.x, y: myLoc.y, z: myLoc.z } : null;
+  let hp = Number(st.target_hp_pct);
+  if (st.target_hp_pct == null || !Number.isFinite(hp)) {
+    const gg = Array.isArray(st.gauges) ? st.gauges.find(x => x && x.slot === 6) : null;
+    hp = gg && gg.hp_pct != null ? Number(gg.hp_pct) : NaN;
+  }
+  const id = Number.isFinite(st.target_id) && st.target_id > 0 ? st.target_id : null;
+  const isNpc = st.target_type == null || Number(st.target_type) === 1;
+  for (const scope of ['raid', 'group']) {
+    const mem = _mobMem(cl, scope, zone, true);
+    if (me) mem.me = me;
+    const prev = mem.cur && mem.mobs[mem.cur];
+    if (!name || !isNpc) { if (prev) prev.mine = false; mem.cur = null; continue; }
+    if (_MOB_CORPSE_RE.test(name)) {   // its corpse in my window: the mob it was is dead
+      const base = name.replace(_MOB_CORPSE_RE, '');
+      if (prev) prev.mine = false;
+      mem.cur = null;
+      _mobForget(mem, id, base, now);
+      continue;
+    }
+    if (Number.isFinite(hp) && hp <= 0) { if (prev) prev.mine = false; mem.cur = null; _mobForget(mem, id, name, now); continue; }
+    const g = _mobEnsure(mem, id, name, now);
+    if (!g) continue;
+    if (prev && prev !== g) prev.mine = false;
+    mem.cur = g.key;
+    g.mine = true; g.last_targeted_at = now;
+    if (Number.isFinite(hp)) { g.hp_pct = hp; g.hp_at = now; }
+    const loc = _mapServerXY(st.target_loc);
+    if (loc && !(loc.x === 0 && loc.y === 0 && loc.z === 0)) _mobSample(g, loc, me, now);
+  }
+}
+// (2) The bot's rows, married in ONLY when they are my zone's: the bot scopes to my zone unless same-zone-only is off, and
+// a payload that names a zone must name mine. Rows another raider targets count as targeted right now.
+function _mobListMarry(mem, payload, now, sameZoneOnly) {
+  if (!payload || !Array.isArray(payload.targets) || payload.loading || payload.local_only) return;
+  if (sameZoneOnly === false) return;
+  if (payload.zone != null && typeof payload.zone === 'string' && payload.zone && payload.zone !== mem.zone) return;
+  for (const t of payload.targets) {
+    if (!t || t.local || t.stale || (t.kind || 'npc') !== 'npc' || !t.name || !(Number(t.raider_count) >= 1)) continue;
+    const hp = Number(t.hp_pct);
+    const id = Number(t.spawn_id) > 0 ? Number(t.spawn_id) : null;
+    if (Number.isFinite(hp) && hp <= 0) { _mobForget(mem, id, t.name, now); continue; }
+    const g = _mobEnsure(mem, id, t.name, now);
+    if (!g) continue;
+    g.raid_at = now; g.raid_n = Number(t.raider_count) || 0; g.last_targeted_at = now;
+    if (Number.isFinite(hp) && !(g.mine && g.hp_at != null && now - g.hp_at < 3000)) { g.hp_pct = hp; g.hp_at = now; }
+  }
+}
+function _mobIsTargeted(g, now) { return (g.mine && now - g.last_targeted_at < MOBS_ME_STALE_MS) || g.raid_at === now; }
+// The countdown of one lost mob. `lastAt` = when it was last targeted by anyone. → { start, remaining, near, kind, expired }.
+function _mobCountdown(g, mem, lastAt, now, keepMs, nearDist) {
+  const mo = _mobMotion(g);
+  const b = g.s[g.s.length - 1];
+  const near = !!(nearDist > 0 && mo && mo.kind === 'still' && b && mem && mem.me
+    && Math.hypot(b.x - mem.me.x, b.y - mem.me.y) <= nearDist && now - lastAt <= MOBS_RM.STILL_EXPIRE_MS);
+  if (near) g.hold_at = now;
+  const start = Math.max(lastAt + MOBS_RM.LOST_MS, g.hold_at || 0);
+  const remaining = keepMs - Math.max(0, now - start);
+  return { start, remaining, near, kind: mo ? mo.kind : null, expired: !near && now - start >= keepMs };
+}
+function _mobRowBase(g) {
+  const named = !/^(a|an|the)\s/i.test(g.name);
+  return { name: g.name, kind: 'npc', is_named: named, ambiguous: !named && g.spawn_id == null, spawn_id: g.spawn_id, id_proven: g.spawn_id != null,
+    hp_pct: g.hp_pct, hp_at: g.hp_at, hp_source: 'local_last', local: true, raider_count: 0, raiders: [], debuffs: [] };
+}
+// The lost mobs as rows, ordered like the Map's Engaged list (_mapEngagedOrder); expired ones are dropped from the list.
+function _mobListUntargeted(mem, shown, now, keepMs, nearDist) {
+  const rows = [];
+  const has = (g) => (shown || []).some(t => {
+    if (!t || t.stale || (t.kind || 'npc') !== 'npc') return false;
+    if (g.spawn_id != null && Number(t.spawn_id) > 0) return Number(t.spawn_id) === g.spawn_id;
+    return _mobNorm(t.name) === _mobNorm(g.name);
+  });
+  for (const k of Object.keys(mem.mobs)) {
+    const g = mem.mobs[k];
+    if (_mobIsTargeted(g, now)) continue;
+    const c = _mobCountdown(g, mem, g.last_targeted_at, now, keepMs, nearDist);
+    if (c.expired || now - g.last_targeted_at > Math.max(MOBS_RM.STILL_EXPIRE_MS, keepMs + MOBS_RM.LOST_MS) + MOBS_RM.EXPIRE_MS) { delete mem.mobs[k]; continue; }
+    if (has(g)) continue;
+    rows.push({ ..._mobRowBase(g), untargeted: true, untargeted_at: c.start, keep_ms: keepMs, kept_near: c.near, motion: c.kind,
+      seen_secs: Math.max(0, Math.round((now - g.last_targeted_at) / 1000)) });
+  }
+  const proxy = (r) => ({ hp_pct: r.hp_pct == null ? 101 : r.hp_pct, hp_at: r.hp_at, name: r.name, spawn_id: r.spawn_id });
+  return rows.sort((a, b) => _mapEngagedOrder(proxy(a), proxy(b)));
+}
+function _zealStateOfChar(character) {
+  const scl = String(character || '').toLowerCase();
+  if (scl) for (const ch of Object.keys(_zealState || {})) if (String(ch).toLowerCase() === scl) return _zealState[ch];
+  return null;
+}
+function _mobOptsFromUrl(url) {
+  const sp = new URL(String(url || ''), 'http://x').searchParams;
+  const hold = parseInt(sp.get('hold'), 10) * 1000, near = parseInt(sp.get('near'), 10);
+  return { keepMs: MOBS_KEEP_MS.includes(hold) ? hold : MOBS_KEEP_MS[0], nearDist: MOBS_NEAR.includes(near) ? near : 0 };
+}
+// Raid / Group answer: the bot's rows (+ my injected target) first, then the lost mobs below them.
+function _extWithMobList(payload, character, st, scope, url, now, sameZoneOnly) {
+  const cl = String(character || '').trim().toLowerCase();
+  const zone = st ? _mapZoneShort(st.zone) : null;
+  if (!cl || !zone || !payload || !Array.isArray(payload.targets)) return payload;
+  const mem = _mobMem(cl, scope === 'group' ? 'group' : 'raid', zone, true);
+  _mobListMarry(mem, payload, now, sameZoneOnly);
+  const o = _mobOptsFromUrl(url);
+  const lost = _mobListUntargeted(mem, payload.targets, now, o.keepMs, o.nearDist);
+  return { ...payload, zone, me: mem.me, hold_ms: o.keepMs, near: o.nearDist, targets: payload.targets.concat(lost) };
+}
+// Self answer: the tab-through rows as before; every one but my current target is lost, so it carries the same countdown.
+function _extSelfWithCountdown(payload, character, st, url, now) {
+  const cl = String(character || '').trim().toLowerCase();
+  const zone = st ? _mapZoneShort(st.zone) : null;
+  const mem = zone ? _mobMem(cl, 'raid', zone, false) : null;
+  if (!payload || !Array.isArray(payload.targets)) return payload;
+  const o = _mobOptsFromUrl(url);
+  const keepMs = (Number(payload.keep_secs) > 0 ? Number(payload.keep_secs) : 60) * 1000;
+  const targets = payload.targets.map(t => {
+    const g = mem ? _mobFind(mem, t.spawn_id, t.name) : null;
+    if (g && mem.cur === g.key && now - g.last_targeted_at < MOBS_ME_STALE_MS) return t;   // my current target: no bar
+    const lastAt = now - (Number(t.seen_secs) || 0) * 1000;
+    let start = lastAt + MOBS_RM.LOST_MS, near = false, kind = null;
+    if (g) { const c = _mobCountdown(g, mem, g.last_targeted_at, now, keepMs, o.nearDist); start = c.start; near = c.near; kind = c.kind; }
+    return { ...t, untargeted: true, untargeted_at: start, keep_ms: keepMs, kept_near: near, motion: kind };
+  });
+  return { ...payload, zone, me: mem ? mem.me : null, near: o.nearDist, targets };
 }
 
 // ── "My parses" proxy — the dashboard's 📈 My parses tab ────────────────────
@@ -62610,6 +64736,51 @@ function _overrideExtLocalHp(targets, locNameLower, locHp, myId) {
   const counts = _extNpcNameCounts(targets);
   return targets.map(t => (_extRowIsMyTarget(t, locNameLower, myId, counts)
     ? { ...t, hp_pct: locHp, hp_source: 'local_live' } : t));
+}
+
+// A target swap adds no row to the bot's answer until its next upload lands, so the mob I just tabbed to was missing
+// from my own board (the guild lead, 2026-12-11: "when you swap targets you should be able to update extended targets
+// locally and add to that list"). When my live target (name + spawn id when Zeal sent one, HP from the slot-6 gauge)
+// has no row, one is injected at the top, marked local; once the bot's row for it arrives it is NOT added again (the
+// bot row wins, with _overrideExtLocalHp's live HP). De-duplicated by spawn id first, then by name.
+function _injectLocalTargetRow(targets, selfCharacter, selfSt, locHp, nowMs) {
+  if (!Array.isArray(targets) || !selfSt || !selfSt.target_name || locHp == null || !Number.isFinite(Number(locHp)) || !(Number(locHp) > 0)) return targets;
+  if ((nowMs - (selfSt.updatedAt || 0)) > 60_000) return targets;
+  if (selfSt.target_type != null && Number(selfSt.target_type) !== 1) return targets;   // players and corpses are not mobs
+  const name = String(selfSt.target_name).replace(/^#/, '').replace(/_/g, ' ').trim();
+  if (!name || /\bcorpse\b/i.test(name)) return targets;
+  const id = Number.isFinite(selfSt.target_id) && selfSt.target_id > 0 ? selfSt.target_id : null;
+  const lc = name.toLowerCase();
+  const have = targets.some(t => {
+    if (!t || t.stale || (t.kind || 'npc') !== 'npc') return false;
+    if (id != null && Number(t.spawn_id) > 0) return Number(t.spawn_id) === id;   // an id on both sides decides
+    return String(t.name || '').toLowerCase() === lc;
+  });
+  if (have) return targets;
+  const article = /^(a|an|the)\s/i.test(name);
+  const row = { name, kind: 'npc', is_named: !article, ambiguous: article && id == null, spawn_id: id, id_proven: id != null,
+    hp_pct: Number(locHp), hp_source: 'local_live', local: true, raider_count: 1,
+    raiders: selfCharacter ? [selfCharacter] : [], debuffs: [] };
+  return [row, ...targets];
+}
+
+// Every row carries the two tick anchors the overlay's countdown bar needs, so it asks for nothing more: the server
+// tick boundary of my own Zeal stream, and, for a mob, its own tick as far as the agent has learned it (null until a
+// DoT tick or a break showed it). Both are absolute times of one boundary (6 s apart in a cycle).
+function _attachTickToExtRows(rows, character, now) {
+  try {
+    if (!Array.isArray(rows) || !rows.length) return rows;
+    const cl = String(character || '').toLowerCase();
+    const srv = _serverTicksNow(now);
+    const mine = srv.find(s => String(s.character).toLowerCase() === cl) || srv[0] || null;
+    const srvAt = mine ? mine.at : null;
+    return rows.map(t => {
+      if (!t) return t;
+      let mobAt = null;
+      if ((t.kind == null || t.kind === 'npc') && t.name) { const m = _mobTickFor(t.name, now); if (m && m.at != null) mobAt = m.at; }
+      return { ...t, server_tick_at: srvAt, mob_tick_at: mobAt };
+    });
+  } catch { return rows; }
 }
 
 // Local and immediate: the Extended Target row that IS my current target gets
@@ -63829,6 +66000,39 @@ function _liveTargetPosDue(prev, cur, now) {
   if (cur.escort) return gap >= LIVE_TPOS_ESCORT_MIN_MS && (moved >= LIVE_TPOS_ESCORT_MOVE_UNITS || gap >= LIVE_TPOS_ESCORT_REFRESH_MS);
   return gap >= LIVE_TPOS_MIN_MS && moved >= LIVE_TPOS_MOVE_UNITS;
 }
+// Target HP rides the live-state upload on its own rule (the guild lead, 2026-12-11: a mob at 40% showed 49% on the
+// Extended Target board). It used to be a 10-point bucket in the signature, so a raider's HP reading reached the raid
+// only when it crossed a multiple of ten (or on the 45 s heartbeat), and the bot's median of those stale readings drove
+// the board. Now: the SAME target (same spawn id, else same name) goes out again when its HP moved >= 2 points since the
+// last send, at most once per 2 s; below 20% any change counts (a kill is decided there), still >= 2 s apart. A target
+// SWAP is not decided here: the signature already trips on it, immediately.
+const LIVE_TARGET_HP_MIN_MS = 2_000;
+const LIVE_TARGET_HP_STEP = 2;
+const LIVE_TARGET_HP_LOW = 20;
+const _liveTargetHpSent = new Map();   // character → { key, hp, at } of the last target HP sent
+function _liveTargetHpKey(st) {
+  if (!st || !st.target_name) return null;
+  return Number(st.target_id) > 0 ? 'id:' + Number(st.target_id) : 'n:' + String(st.target_name).toLowerCase();
+}
+// prev = _liveTargetHpSent's entry or undefined; curKey/curHp = this frame's target. Pure.
+function _liveTargetHpDue(prev, curKey, curHp, now) {
+  if (!prev || curKey == null || prev.key !== curKey) return false;
+  if (typeof curHp !== 'number' || !Number.isFinite(curHp) || typeof prev.hp !== 'number') return false;
+  if (now - prev.at < LIVE_TARGET_HP_MIN_MS) return false;
+  const moved = Math.abs(curHp - prev.hp);
+  if (curHp < LIVE_TARGET_HP_LOW) return moved > 0;
+  return moved >= LIVE_TARGET_HP_STEP;
+}
+// The 5 s uploader loop would add up to 5 s on top of that rule, so a Zeal frame that makes the HP due asks for a flush
+// itself. The due check is cheap; the flush (which builds every character's row) runs at most once a second.
+let _liveTargetHpFlushAt = 0;
+function _liveTargetHpQuickFlush(ch, st, now) {
+  if (!_uploadOpts || !_uploadOpts.botUrl || !_uploadOpts.token || !st) return;
+  if (!_liveTargetHpDue(_liveTargetHpSent.get(ch), _liveTargetHpKey(st), st.target_hp_pct, now)) return;
+  if (now - _liveTargetHpFlushAt < 1000) return;
+  _liveTargetHpFlushAt = now;
+  flushLiveStateToBot(_uploadOpts);
+}
 function _postLiveState(targetUrl, token, payload) {
   if (!token) return;   // Local mode: no token, so the live state (zone, buffs, pet) never leaves the machine.
   if (_playerScope()) return;   // A flag-sync-only session may not post live state (the bot answers 403).
@@ -64689,16 +66893,11 @@ function flushLiveStateToBot(opts) {
     // Signature excludes raw HP% + buff ticks (which churn constantly) — we
     // only re-send on a zone change, a change to the SET of (own or pet) buff
     // names, a target SWAP, the pet appearing/vanishing, or first sight of
-    // this character. Target HP is the ONE exception: a COARSE 10%-bucket of
-    // it rides along, because Extended Target's whole point is showing raid-
-    // wide target HP, and without this a target's health only ever updates
-    // at acquisition + whatever the heartbeat interval happens to catch —
-    // Dave 2026-07-03 screenshotted a raid where every single target read
-    // exactly 100%, which is only plausible for a healthy fight if the value
-    // is frozen at the moment the target was acquired, not tracking it live.
-    // 10-point buckets (not raw %) keep this from re-triggering on every 1%
-    // combat tick the way a plain equality check would.
-    const targetHpBucket = (rec.target_hp_pct != null) ? Math.floor(rec.target_hp_pct / 10) : null;
+    // this character. Target HP is the ONE exception, and it is NOT in the
+    // signature any more: a 10-point bucket here left the raid's board up to
+    // 9 points behind (a mob at 40% read 49%, 2026-12-11). It has its own
+    // rule, _liveTargetHpDue (>= 2 points, >= 2 s apart; below 20% any change).
+    const targetHpDue = _liveTargetHpDue(_liveTargetHpSent.get(ch), _liveTargetHpKey(st), rec.target_hp_pct, now);
     // Same coarse-bucket trick for self mana so the /raid mana list + Twitch
     // Queue track drain without a re-send on every 1% tick.
     const selfManaBucket = (rec.self_mana_pct != null) ? Math.floor(rec.self_mana_pct / 10) : null;
@@ -64752,7 +66951,6 @@ function flushLiveStateToBot(opts) {
       (rec.target_name || '').toLowerCase(),
       targetIdKey,
       totKey,
-      targetHpBucket,
       selfManaBucket,
       selfHpBucket,
       diUp,
@@ -64786,9 +66984,11 @@ function flushLiveStateToBot(opts) {
     const lastSentAt   = _liveStateLastSentAt.get(ch) || 0;
     const heartbeatDue = (now - lastSentAt) >= LIVE_STATE_HEARTBEAT_MS;
     const targetMoved  = _liveTargetPosDue(_liveTargetPosSent.get(ch), tpos, now);   // the same target walked on (see _liveTargetPosDue)
-    if (!sigChanged && !heartbeatDue && !targetMoved) continue;
+    if (!sigChanged && !heartbeatDue && !targetMoved && !targetHpDue) continue;
     _liveStateLastSig.set(ch, sig);
     _liveStateLastSentAt.set(ch, now);
+    if (rec.target_hp_pct != null && st.target_name) _liveTargetHpSent.set(ch, { key: _liveTargetHpKey(st), hp: rec.target_hp_pct, at: now });
+    else _liveTargetHpSent.delete(ch);
     if (tpos) _liveTargetPosSent.set(ch, { id: tpos.id, x: tpos.x, y: tpos.y, at: now }); else _liveTargetPosSent.delete(ch);
     states.push(rec);
   }
@@ -69238,6 +71438,7 @@ const TAIL_STALL_MS        = 15_000;   // no finished read / one read hung this 
 const TAIL_WATCHDOG_MS     = 5_000;    // watchdog cadence while healthy
 const TAIL_STALLED_POLL_MS = 500;      // sync-read cadence while stalled (triggers need it fast)
 const _tailStatus = new Map();         // basename → { stalled, stalls, syncReads, lastStallAt }
+let _tailLineErrAt = 0;                // last "skipped a log line" notice (one a minute, on stdout)
 
 async function tailFile(logPath, onLine, opts = {}) {
   let stat;
@@ -69272,7 +71473,16 @@ async function tailFile(logPath, onLine, opts = {}) {
     buf += text;
     const lines = buf.split(/\r?\n/);
     buf = lines.pop() || '';
-    for (const line of lines) if (line) onLine(line);
+    // One line that throws must never stop the reader: `pos` moves only after the loop, so an escaped throw re-read the
+    // same bytes and threw on the same line every 150 ms until a restart (Tribunal, 2026-12-13). Skip the line instead.
+    for (const line of lines) {
+      if (!line) continue;
+      try { onLine(line); }
+      catch (e) {
+        const now = Date.now();
+        if (now - _tailLineErrAt > 60000) { _tailLineErrAt = now; console.log(`[${base}] skipped a log line that failed to parse: ${e && e.message ? e.message : e}`); }
+      }
+    }
     pos = newPos;
     gen++;
   };
@@ -72168,6 +74378,19 @@ async function _localTrackMesh(zone, floorsQ, res) {
     'X-Mesh-Triangles': String(hit.stats.packed), 'X-Mesh-Raw': String(hit.stats.raw) });
   res.end(hit.buf);
 }
+// The zone's raw water map for the 3D replay (the page decodes it, web/lib/waterMap.ts). 404: EQEmu has none; 202: downloading.
+async function _localTrackWater(zone, res) {
+  const json = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
+  if (typeof zone !== 'string' || !/^[a-z0-9_]{2,32}$/.test(zone)) return json(400, { error: 'bad zone' });
+  const until = Date.now() + LOCAL_MESH_WAIT_MS;
+  let st = _mapWaterEnsure(zone, Date.now());
+  while (st === 'loading' && Date.now() < until) { await new Promise((r) => setTimeout(r, 250)); st = _mapWaterEnsure(zone, Date.now()); }
+  if (st === 'loading') return json(202, { status: 'loading' });
+  if (st !== 'ready') return json(404, { error: 'no water map for this zone' });
+  const buf = fs.readFileSync(path.join(_mapPaths.mesh, zone + '.wtr'));
+  res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
+  res.end(buf);
+}
 // Returns true when it answered. Called from the dashboard router, after the local guard.
 function _localTrackRoute(req, res) {
   if (!req || req.method !== 'GET' || !req.url || req.url.indexOf('/api/local/track') !== 0) return false;
@@ -72182,6 +74405,24 @@ function _localTrackRoute(req, res) {
   // 404: EQEmu has no mesh for the zone; 202: still downloading (the first ask for a zone waits a few seconds for it).
   if (u.pathname === '/api/local/track/mesh') {
     _localTrackMesh(u.searchParams.get('zone'), u.searchParams.get('floors'), res).catch(() => send({ status: 500, body: { error: 'mesh unavailable' } }));
+    return true;
+  }
+  if (u.pathname === '/api/local/track/water') {
+    _localTrackWater(u.searchParams.get('zone'), res).catch(() => send({ status: 500, body: { error: 'water map unavailable' } }));
+    return true;
+  }
+  // The zone Mimic converted from the player's own EverQuest folder, textures inside the glb (DECISIONS §693). ?probe=1 answers
+  // 200 {ready:true} without the file, so the page can ask whether to offer the Textured button. 404: not converted on this PC.
+  if (u.pathname === '/api/local/track/zone-model') {
+    const file = _zoneModelFile(u.searchParams.get('zone'));
+    let st = null;
+    try { st = file ? fs.statSync(file) : null; } catch { st = null; }
+    if (!st || !st.isFile()) { send({ status: file ? 404 : 400, body: { error: file ? 'zone not converted on this PC' : 'bad zone' } }); return true; }
+    if (u.searchParams.get('probe') === '1') { send({ status: 200, body: { ready: true } }); return true; }
+    res.writeHead(200, { 'Content-Type': 'model/gltf-binary', 'Content-Length': st.size, 'Cache-Control': 'no-store' });
+    const stream = fs.createReadStream(file);
+    stream.on('error', () => { try { res.destroy(); } catch { void 0; } });
+    stream.pipe(res);
     return true;
   }
   if (u.pathname === '/api/local/track/looks') {
@@ -72241,7 +74482,7 @@ function _looksMap() {
     for (const [k, v] of Object.entries((j && j.looks) || {})) {
       if (!Array.isArray(v)) continue;
       const race = LOOK_RACE_IDS.has(v[0]) ? v[0] : null, gender = v[1] === 0 || v[1] === 1 ? v[1] : null;
-      if (race || gender != null) _looks.map.set(String(k).toLowerCase(), { race, gender, at: Number(v[2]) || 0 });
+      if (race || gender != null) _looks.map.set(String(k).toLowerCase(), { race, gender, at: Number(v[2]) || 0, ap: _looksCleanAp(v[3]) });
     }
   } catch { /* none yet, or unreadable: start empty */ }
   return _looks.map;
@@ -72252,7 +74493,7 @@ function _looksFlush() {
   _looks.dirty = false;
   try {
     const out = {};
-    for (const [k, v] of _looks.map) out[k] = [v.race, v.gender, v.at];
+    for (const [k, v] of _looks.map) out[k] = v.ap ? [v.race, v.gender, v.at, v.ap] : [v.race, v.gender, v.at];
     fs.mkdirSync(path.dirname(_looks.file), { recursive: true });
     fs.writeFileSync(_looks.file + '.tmp', JSON.stringify({ v: 1, looks: out }));
     fs.renameSync(_looks.file + '.tmp', _looks.file);
@@ -72272,13 +74513,72 @@ function _looksNote(name, race, gender, nowMs = Date.now()) {
   if (r == null && g == null) return false;
   const m = _looksMap();
   const cur = m.get(k) || { race: null, gender: null, at: 0 };
-  const next = { race: r != null ? r : cur.race, gender: g != null ? g : cur.gender, at: nowMs };
+  const next = { race: r != null ? r : cur.race, gender: g != null ? g : cur.gender, at: nowMs, ap: cur.ap || null };
   if (next.race === cur.race && next.gender === cur.gender) return false;
   m.delete(k);
   m.set(k, next);   // newest last, so the cap drops the longest-unchanged first
   while (m.size > LOOKS_MAX) m.delete(m.keys().next().value);
   _looksSave();
   return true;
+}
+// Armour dye for the local replay's figures (slice 1 of the dressed figures). The Zeal fork puts `appearance` on every
+// raid (type 5) and group (type 6) entry when the raider runs /pipeverbose: race, gender, face and hair, the material id of
+// head, chest, arms, wrist, hands, legs and feet (equipment[0..6]), the weapons' model numbers (equipment[7..8]) and the
+// tint of each of those seven slots (equipment_colors[0..6], 0xRRGGBB, 0 = undyed). Kept on the looks entry as `ap` and
+// served with the looks; local only, never queued or uploaded.
+function _looksCleanAp(a) {
+  if (!a || typeof a !== 'object') return null;
+  const int = (x, max) => { const n = Math.trunc(Number(x)); return Number.isFinite(n) && n >= 0 && n <= max ? n : 0; };
+  const seven = (v, max) => (Array.isArray(v) ? Array.from({ length: 7 }, (_, i) => int(v[i], max)) : null);
+  const size = Number(a.size);
+  return {
+    face: int(a.face, 255), hair_style: int(a.hair_style, 255), hair_color: int(a.hair_color, 255),
+    beard_style: int(a.beard_style, 255), beard_color: int(a.beard_color, 255), texture: int(a.texture, 255),
+    size: Number.isFinite(size) && size > 0 && size < 100 ? size : 0,
+    mat: seven(a.mat, 0xFFFF), tint: seven(a.tint, 0xFFFFFF), prim_it: int(a.prim_it, 0xFFFFF), sec_it: int(a.sec_it, 0xFFFFF),
+    seenAt: int(a.seenAt, Number.MAX_SAFE_INTEGER), spawn_id: int(a.spawn_id, 0xFFFFFF), zone_id: int(a.zone_id, 0xFFFF),
+  };
+}
+// What makes two looks the same: everything but when and where the raider was seen.
+function _looksApKey(ap) { return JSON.stringify(Object.assign({}, ap, { seenAt: 0, spawn_id: 0, zone_id: 0 })); }
+// Learn the dye of the raiders in one Zeal raid/group sample (an array of entries). Returns true when a look changed;
+// an unchanged look only refreshes its seenAt in memory and writes nothing.
+function _looksNoteAppearance(members, nowMs = Date.now()) {
+  let changed = false;
+  try {
+    if (!Array.isArray(members)) return false;
+    for (const m of members) {
+      const app = m && m.appearance;
+      if (!app || typeof app !== 'object') continue;
+      const name = String(m.name || '').trim();
+      _looksNote(name, Number(app.race), Number(app.gender), nowMs);
+      const e = _looksMap().get(name.toLowerCase());
+      if (!e) continue;
+      const eq = Array.isArray(app.equipment) ? app.equipment : [];
+      const col = Array.isArray(app.equipment_colors) ? app.equipment_colors.map(c => (Number(c) || 0) & 0xFFFFFF) : null;
+      const ap = _looksCleanAp({
+        face: app.face, hair_style: app.hair_style, hair_color: app.hair_color, beard_style: app.beard_style,
+        beard_color: app.beard_color, texture: app.texture, size: app.size,
+        mat: Array.isArray(app.equipment) ? eq : null, tint: col, prim_it: eq[7], sec_it: eq[8],
+        seenAt: nowMs, spawn_id: m.spawn_id, zone_id: m.zone_id,
+      });
+      if (e.ap && _looksApKey(e.ap) === _looksApKey(ap)) { e.ap.seenAt = nowMs; continue; }
+      e.ap = ap;
+      e.at = nowMs;
+      changed = true;
+      _looksSave();
+    }
+  } catch { /* a look is a nicety: never break the pipe handler */ }
+  return changed;
+}
+// The pipe sample carries its entries as a JSON string in `data` (as the raid roster reads it).
+function _looksNoteZealSample(sample) {
+  try {
+    const d = sample && sample.data;
+    if (typeof d === 'string' && d.indexOf('"appearance"') < 0) return false;   // the usual case: nobody verbose
+    const members = typeof d === 'string' ? JSON.parse(d) : d;
+    return _looksNoteAppearance(members);
+  } catch { return false; }
 }
 // One recorder tick: the races /who has told us for the raiders in this frame, and the gender of whoever this PC
 // targets (Zeal's target look), when that target is a raider in the frame or someone a /who listed.
@@ -72335,6 +74635,16 @@ function _looksModelFile(set, race, female) {
   const archive = set === 'new' ? 'global' + model : code === 'ik' ? 'global4' : code === 'ke' ? 'global7' : 'global';
   return path.join(dir, archive, 'Characters', model + '.glb');
 }
+// Mimic hands the folder it keeps converted zones in to the agent at spawn (WOLFPACK_ZONES_DIR). The path is built from the
+// matched zone name (letters and digits, as apps/mimic/modelLibrary.js ZONE_RE) and nothing else of the URL, so a name like
+// "..", "a/b" or "x%2e%2e" never reaches the file system. null = no folder, or not a zone name.
+const ZONE_MODEL_RE = /^[a-z0-9]{2,24}$/;
+function _zoneModelFile(zone) {
+  const dir = process.env.WOLFPACK_ZONES_DIR;
+  const z = typeof zone === 'string' ? zone.toLowerCase() : '';
+  if (!dir || !ZONE_MODEL_RE.test(z)) return null;
+  return path.join(dir, z, z + '.glb');
+}
 function _looksPrefSet() {
   try {
     const j = JSON.parse(fs.readFileSync(process.env.WOLFPACK_MODELS_PREFS || '', 'utf8'));
@@ -72353,7 +74663,7 @@ function _localTrackLooks(nowMs = Date.now()) {
     }
   }
   const looks = {};
-  for (const [k, v] of _looksMap()) if (v.race) looks[k] = [v.race, v.gender];
+  for (const [k, v] of _looksMap()) if (v.race) looks[k] = v.ap ? [v.race, v.gender, v.ap] : [v.race, v.gender];
   // Races a /who told us this run that the recorder has not met yet.
   for (const [k, w] of whoData) {
     if (looks[k] || !w || !w.race) continue;
@@ -75969,7 +78279,7 @@ module.exports = {
   AGENT_VERSION,
   // Local store + own position recorder (2026-10-21): see the block above module.exports.
   _trackBackfillRun, _trackBackfillSeen, _applyTuningResponse, _localStore, _localStoreOpen, _localTrackFrame, _localTrackMinuteRow, _localTrackNightKey, _localTrackTick, _localTrackClose, _localTrackPush,
-  _localTrackNights, _localTrackWindow, _localTrackBosses, _localTrackMap, _mapPaths, _localTrackRoute, _localTrackSetStoreForTest, _localTrackLooks, _looksNote, _looksNoteFrame, _looksFlush, _looksModelFile, _looksResetForTest, _deathNoteEvent, _deathNoteFrame, _deathBuildStory, _relvLogZone, _localDeathsRoute, _deathHits, _deathLast, _deathPrefsForTest: (p) => { stats.characterPrefs = p; }, _localRecorderStart, _localRecorderStop,
+  _localTrackNights, _localTrackWindow, _localTrackBosses, _localTrackMap, _mapPaths, _localTrackRoute, _localTrackSetStoreForTest, _localTrackLooks, _looksNote, _looksNoteFrame, _looksNoteAppearance, _looksNoteZealSample, _looksFlush, _looksModelFile, _zoneModelFile, _looksResetForTest, _deathNoteEvent, _deathNoteFrame, _deathBuildStory, _relvLogZone, _localDeathsRoute, _deathHits, _deathLast, _deathPrefsForTest: (p) => { stats.characterPrefs = p; }, _localRecorderStart, _localRecorderStop,
   // My parses on the local site + the guild's record kept beside it (2026-10-21): see the block above module.exports.
   _localParsesAnswer, _localParsesRoute, _localFights, _localFoldPlayers, _localParseDiff, _localHubMatch, _localHubClean, _localHubApply, _localHubEncounters, _localHubSync,
   _localHubStatus, _localHubResetForTest, LOCAL_HUB_KIND, LOCAL_HUB_STATE_KIND, LOCAL_HUB_MATCH_MS,
@@ -75985,7 +78295,7 @@ module.exports = {
   _iconCellOf, _iconDecodeTga, _iconDecodeDds, _iconPng, _iconCut, _localIconPng, _localIconRoute,
   parseEvent, shouldKeep, parseEqTimestamp, histQuantile, funEventBuffer,
   DEFAULT_DROP_PATTERNS, KEEP_PATTERNS,
-  buildFeedbackLogSlice, _feedbackLineAllowed,
+  buildFeedbackLogSlice, _feedbackLineAllowed, _feedbackFightClean, _feedbackParseUrl, _feedbackDiffSummary, _feedbackFightMeta,
   // Mimic's Chat overlay feed (2026-10-14). The buffers are exposed so a test can prove nothing here lands in an upload queue.
   classifyChatLine, classifyMeleeLine, noteLocalChatLine, serializeLocalChat, setChatPolicy, chatPolicyNow, chatChannelAllowed,
   CHAT_GROUPS, CHAT_CHANNELS, CHAT_RING_MAX, CHAT_PAGE_MAX, CHAT_POLICY_TTL_MS, _resetLocalChatForTest,
@@ -76008,8 +78318,9 @@ module.exports = {
   buffDurationFactorFor,
   _durationWithExtensions, _reinforcementPct, _setDurationFociCatalog, _castingKit, _ownDurTicks, _statsForTest: () => stats,
   SOURCELESS_SPELLS, BARD_SONGS,
-  EncounterBuilder, characterFromFilename, isBackupLogFile, _splitBackupSuffix,
-  trackChChainLine, chChainSnapshot, removeChChainSlot, chChainLettersSnapshot, chParseLetters,
+  EncounterBuilder, HateModel, _hateSnapshotLive, _hateSpellAmount, _hateViewLive, _hateViewOff, _overlayTuningForTest: (t) => { _overlayTuning = t; }, _hateUploadLists, _hateUploaderBuilders,
+  _hateTruthLine, _hateTruthFinish, _hateTruthFromServer, _hateTruthForTest: () => _hateTruth, HATE_TRUTH_FILE, _pipeMeleeIngest,characterFromFilename, isBackupLogFile, _splitBackupSuffix,
+  trackChChainLine, chChainSnapshot, chChainOwnKind, _serializeCommandCenterState, removeChChainSlot, chChainLettersSnapshot, chParseLetters,
   _parseSntpReply,
   // Roll-call item labels — pure parser, tested against real captured chat.
   parseRollItemLine, _cleanRollItemCandidate, ROLL_ITEM_LINK_MS,
@@ -76054,7 +78365,7 @@ module.exports = {
   CH_DDR_PERFECT_MS, CH_DDR_GREAT_MS, CH_DDR_GOOD_MS,
   CH_DDR_MARVELOUS_STREAK, CH_DDR_MIN_BEATS, CH_DDR_DISPLAY_MS,
   _setChDdrEnabledForTest: (v) => { _chDdrEnabled = !!v; },
-  _resetChChainForTest: () => { _chChain = null; _lastChGoNum = null; _chChainLetters = null; _lastChGoLetterNum = null; _chUnread.length = 0; },
+  _resetChChainForTest: () => { _chChain = null; _lastChGoNum = null; _chChainLetters = null; _lastChGoLetterNum = null; _chUnread.length = 0; _chAdopted.clear(); _chAdoptSeen.clear(); },
   _setWatchedLogsForTest: (logs) => { stats.watchedLogs = logs || []; },
   // CH chain: other guilds' call shapes + learned templates (2026-10-23).
   chParseBuiltinExtra, chParseSetChain, chTranslateExtra, chGuessRoles, chLearnPreview, chLearnSave, chLearnRemove, chLearnState, chTemplates,

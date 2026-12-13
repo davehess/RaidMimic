@@ -45,6 +45,7 @@
   #cfg .row.sub input[type=range]{flex:1 1 0;width:auto;min-width:0}
   #cfg label.row{cursor:pointer}
   #cfg input[type=checkbox]{margin:0;accent-color:var(--wp-blue);cursor:pointer}
+  #cfg input[type=number],#cfg input[type=text]{background:rgba(var(--wp-panel-rgb),.9);color:var(--wp-text);border:1px solid rgba(110,118,129,0.5);border-radius:4px;font:inherit;font-size:10px;padding:1px 4px}
   #cfg input[type=range]{width:64px;margin:0;accent-color:var(--wp-blue);cursor:ew-resize}
   #cfg input[type=color]{width:26px;height:16px;padding:0;border:1px solid rgba(110,118,129,0.6);border-radius:3px;background:none;cursor:pointer}
   #cfg select,#cfg button{background:rgba(var(--wp-panel-rgb),.9);color:var(--wp-text);border:1px solid rgba(110,118,129,0.5);border-radius:4px;font:inherit;font-size:10px;padding:1px 6px;cursor:pointer}
@@ -436,6 +437,12 @@
         <label class="row sub" title="How strong the disc is when Filled; with Faint, how strong the thin line is."><span class="bl">Fill</span><input type="range" id="cfgRingUntargetA" min="0" max="100" step="5"><span class="val" id="cfgRingUntargetAVal"></span></label>
         <label class="row" title="The ring of a spawn on its respawn window with nothing seen up there yet, and of a script-spawned point (event mobs) until one is seen up. Filled: a tinted disc. Outline: the line at normal strength, no fill. Faint: a thin faint line, no fill. Off: none. A spawn still on its &quot;not yet&quot; timer draws no ring at all."><span class="bl">Not up</span><select id="cfgRingNotUp"><option value="fill">Filled</option><option value="outline">Outline</option><option value="faint">Faint</option><option value="off">Off</option></select></label>
         <label class="row sub" title="How strong the disc is when Filled; with Faint, how strong the thin line is."><span class="bl">Fill</span><input type="range" id="cfgRingNotUpA" min="0" max="100" step="5"><span class="val" id="cfgRingNotUpAVal"></span></label>
+        <div class="grp">Spread rings</div>
+        <div class="row" id="cfgSpreadWho" title="The fight these settings are for: your target when it is a mob, else the fight whose ring is showing."></div>
+        <label class="row" title="Draw a ring of this radius around every raider for this fight, red where another raider stands inside it. Off also hides the guild's ring for this fight on your Map and Command Center."><input type="checkbox" id="cfgSpreadOn"><span class="bl">Ring for this fight</span></label>
+        <label class="row" title="How wide the targeted AE reaches, in game units (1 to 500), measured flat ground from the struck player (the server also counts height). Blank: the guild's radius, or the known radius of the spell named in Label (Storm Comet 30, Meteor Storm 80, Comet of Flames 30)."><span class="bl">Radius</span><input type="number" id="cfgSpreadR" min="1" max="500" step="0.5" style="width:56px"></label>
+        <label class="row" title="The name on the ring, for example the spell."><span class="bl">Label</span><input type="text" id="cfgSpreadL" maxlength="40" style="width:96px"></label>
+        <div class="row" id="cfgSpreadSrc"></div>
         <div class="grp">Show</div>
         <label class="row" title="Which way each raider faces. Arrow: a small arrowhead in their class color, the point is the way they look. Slice: a pizza slice of a circle opening the way they look. Off: plain dots. Yours is the same, a little bigger, with a white rim."><span class="bl">Facing</span><select id="cfgFacing"><option value="arrow">Arrow</option><option value="slice">Slice</option><option value="off">Off</option></select></label>
         <label class="row" title="North: north is at the top. Your heading: the map turns so the way you face is the top, with you in the middle. Text never turns. The same switch as the toolbar's North up / Heading up."><span class="bl">Map up</span><select id="cfgOrient"><option value="north">North</option><option value="heading">Your heading</option></select></label>
@@ -1908,7 +1915,7 @@
     // so an older save's 'map' (never chosen, it was the old default) moves to 'layers' and a newer one is kept.
     return { show: show, facing: FACING_DEFAULT, glyphsOff: {}, col: col, scheme: 'default', wallMode: 'layers', wallV: 2, bgA: null, text: 1, ink: INK_DEFAULT, avoidEq: null, showClear: false, tail: TAIL_DEFAULT,
       kiteOthers: 'live', kiteFilter: 'all', kiteDrift: false, planMode: null, orient: ORIENT_DEFAULT, compass: COMPASS_DEFAULT, huntMode: 'off',
-      ringUp: 'fill', ringUntarget: 'faint', ringNotUp: 'faint', ringUpA: null, ringUntargetA: RING_IDLE_ALPHA, ringNotUpA: RING_IDLE_ALPHA, heightOutside: 'fade' };
+      ringUp: 'fill', ringUntarget: 'faint', ringNotUp: 'faint', ringUpA: null, ringUntargetA: RING_IDLE_ALPHA, ringNotUpA: RING_IDLE_ALPHA, heightOutside: 'fade', spread: {} };
   }
   // ⚙ → Line strength (the guild lead, 2026-10-13, over the game with Opacity full and no background: "make the maps
   // and spawns more intense for how defined the lines and whatnot are ... its difficult to see"). One number, 1 to 3:
@@ -1957,6 +1964,7 @@
     });
     if (saved.heightOutside === 'hide') c.heightOutside = 'hide';   // outside the Levels band: fade (default) | hide
     if (saved.showClear === true) c.showClear = true;   // outlines always on; off shows them only while ⚙ is open or editing
+    c.spread = spreadCfgClean(saved.spread);   // Spread rings: per boss { on, radius, spell }
     return c;
   }
   // Picking a scheme replaces every colour; editing one colour afterwards makes the scheme "custom".
@@ -2528,6 +2536,35 @@
   function rmAgo(ms) {
     var s = Math.max(0, Math.round(ms / 1000));
     return s < 60 ? s + 's' : Math.floor(s / 60) + 'm' + (s % 60 < 10 ? '0' : '') + (s % 60) + 's';
+  }
+  // Spread rings (the guild lead, 2026-12-11): the agent sends p.spread = { boss, spell, radius, source, clusters, too_close,
+  // you_too_close } only while the fight has a configured radius (game units, the same as every ring here), so a payload
+  // without it draws nothing. spreadCfgClean: the saved per-boss table { <boss lowercase>: { on, radius, spell } } with bad values
+  // dropped. spreadRingSpec: what to draw, or null.
+  function spreadKeyOf(name) { return String(name == null ? '' : name).toLowerCase().replace(/^#/, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function spreadRadiusOf(v) {
+    var n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+    return typeof n === 'number' && isFinite(n) && n >= 1 && n <= 500 ? n : null;
+  }
+  function spreadCfgClean(t) {
+    var out = {}, n = 0, k, e;
+    if (!t || typeof t !== 'object' || Array.isArray(t)) return out;
+    for (k in t) {
+      if (!Object.prototype.hasOwnProperty.call(t, k) || n >= 50) continue;
+      e = t[k]; var key = spreadKeyOf(k);
+      if (!key || key.length > 80 || !e || typeof e !== 'object') continue;
+      out[key] = { on: e.on === true ? true : e.on === false ? false : null, radius: spreadRadiusOf(e.radius), spell: typeof e.spell === 'string' ? e.spell.trim().slice(0, 40) : '' };
+      n++;
+    }
+    return out;
+  }
+  function spreadRingSpec(sp) {
+    var r = sp ? spreadRadiusOf(sp.radius) : null;
+    if (r == null) return null;
+    var near = {}, list = Array.isArray(sp.too_close) ? sp.too_close : [];
+    for (var i = 0; i < list.length; i++) near[String(list[i]).toLowerCase()] = true;
+    var f = Math.round(r * 10) / 10;
+    return { r: r, near: near, label: (sp.spell ? String(sp.spell) : 'Spread') + ' · ' + f };
   }
   // ── end pure helpers ──
   // The blind cue on the page (blindCue above is the pure part). cueCol: its colour for canvas drawing, looked up at draw
@@ -3423,6 +3460,7 @@
     syncBlindCue(p);   // hitting / too far / turn left or right, at the top of the Map while blind
     syncBlindView(); syncBlindTestBtn();   // ⚙ → Blind view: the radar beside or over the Map while blind
     noteHunt(p);     // Targeted named mobs: load this character's list, record a named target, refresh the highlighted ids
+    try { noteSpread(p); syncSpreadUi(); } catch (e) { void e; }   // Spread rings: keep the agent's copy of the settings current
     S.timerBy = {}; S.candBy = {}; S.seenBy = {};
     S.watchBy = p.watched && typeof p.watched === 'object' ? p.watched : {};   // spots marked "watch for <named>": { <point_id>: { named, by } }
     (p.timers || []).forEach(function (t) { S.timerBy[String(t.point_id)] = t; });
@@ -4240,6 +4278,33 @@
   }
   // The target's Area Rampage ring (aeRampageRing) at (x, y) px: red and dashed, whatever the mob's aggro colour is, so it
   // never reads as an aggro ring, with "AE rampage · <r>" on top of it. A speck of a ring (zoomed far out) is not drawn.
+  // Spread rings (spreadRingSpec): a thin ring of the fight's radius round every placed raider, red where another raider is
+  // inside it (the agent's too_close), the scheme's "no aggro" colour otherwise, yours stronger, labelled once on yours.
+  function spreadRingsDraw(P, rt, w, h) {
+    var spec = P && P.spread ? spreadRingSpec(P.spread) : null;
+    if (!spec) return;
+    var R = spec.r * S.view.scale;
+    if (R < 3) return;
+    var I = inkStyle(S.cfg.ink), red = S.cfg.col.aggro, calm = S.cfg.col.aggroNone, items = [], i;
+    var rd = P.raid || [], gp = P.group || [];
+    for (i = 0; i < rd.length && i < 120; i++) items.push(['r:' + rd[i].name, rd[i], false]);
+    for (i = 0; i < gp.length && i < 40; i++) items.push(['g:' + gp[i].name, gp[i], false]);
+    if (P.self && P.self.x != null) items.push(['self', P.self, true]);
+    ctx.save();
+    for (i = 0; i < items.length; i++) {
+      var m = items[i][1];
+      if (m.x == null || m.y == null) continue;
+      var d = drawn(items[i][0], m, rt), q = wpt(d.x, d.y);
+      if (q[0] < -R || q[0] > w + R || q[1] < -R || q[1] > h + R) continue;
+      var near = !!spec.near[String(m.name).toLowerCase()], me = items[i][2], c = near ? red : calm;
+      ctx.beginPath(); ctx.arc(q[0], q[1], R, 0, 6.2832);
+      ctx.fillStyle = hexA(c, near ? 0.1 : 0.03); ctx.fill();
+      ctx.lineWidth = me ? Math.max(1.5, I.ringW * 1.4) : Math.max(1, I.ringW * 0.6);
+      ctx.strokeStyle = hexA(c, me ? 0.95 : 0.4); ctx.stroke();
+      if (me) halo(spec.label, q[0], q[1] - R - 7, labelFont('small'), c, 'center');
+    }
+    ctx.restore();
+  }
   function aeRampageDraw(x, y, ring) {
     var R = ring.r * S.view.scale;
     if (R < 4) return;
@@ -4770,6 +4835,7 @@
           for (j = 0; j < vis.length; j += 4) halo(vis[j].name, vis[j + 2] + nameGap, vis[j + 3], fontSmall, color);
         }
       };
+      try { spreadRingsDraw(P, rt, w, h); } catch (e) { void e; }   // under the dots; nothing unless the agent sent p.spread
       if (SH.raid) dotsOf(P.raid, CO.raid, 3 * I.dot, 'r:', SH.raidNames);
       if (SH.group) dotsOf(P.group, CO.group, 4 * I.dot, 'g:', SH.groupNames);
       // ☠ Guild corpses: muted, and amber with a dashed ring while someone is dragging it. The name is drawn from the same zoom as
@@ -6071,6 +6137,59 @@
   document.getElementById('cfgHunt').addEventListener('change', function (e) {
     S.cfg.huntMode = huntMode(e.target.value); huntRecompute(); cfgCommit(); renderSide(); renderMap();
   });
+  // ⚙ → Spread rings: this character's per-boss settings, handed to the agent (POST /api/spread-config) so the Command Center's
+  // list agrees with the rings. The fight is your target when it is a mob, else the fight whose ring is showing.
+  S.spreadAt = 0; S.spreadChar = '';
+  function spreadBoss() {
+    var P = S.p, t = P && P.target;
+    if (t && t.name && (t.type == null || t.type === 1) && !/'s corpse\d*$/i.test(String(t.name))) return spreadKeyOf(t.name);
+    return P && P.spread ? spreadKeyOf(P.spread.boss) : '';
+  }
+  function spreadPush() {
+    var P = S.p;
+    if (PART_TIMERS || typeof fetch !== 'function' || !P || !P.self || !P.self.name) return;
+    S.spreadAt = Date.now(); S.spreadChar = String(P.self.name).toLowerCase();
+    try {
+      fetch(syncBase() + '/api/spread-config', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ character: P.self.name, spread: S.cfg.spread || {} }) }).catch(function () {});
+    } catch (e) { void e; }
+  }
+  function noteSpread(p) {   // the agent forgets the table on a restart: it says how many it holds, and we send it again when that differs
+    if (PART_TIMERS || !p.self || !p.self.name || typeof p.spread_known !== 'number') return;   // an agent without this feature never says
+    var n = Object.keys(S.cfg.spread || {}).length, key = String(p.self.name).toLowerCase();
+    if (p.spread_known === n && S.spreadChar === key) return;
+    if (Date.now() - S.spreadAt < 5000) return;
+    spreadPush();
+  }
+  function syncSpreadUi() {
+    var who = document.getElementById('cfgSpreadWho'), on = document.getElementById('cfgSpreadOn'), r = document.getElementById('cfgSpreadR'),
+        l = document.getElementById('cfgSpreadL'), src = document.getElementById('cfgSpreadSrc');
+    if (!who || !on || !r || !l || !src) return;
+    var P = S.p, boss = spreadBoss(), e = boss && S.cfg.spread ? S.cfg.spread[boss] : null;
+    var act = P && P.spread && boss && spreadKeyOf(P.spread.boss) === boss ? P.spread : null;
+    var wt = boss ? 'Fight: ' + boss : 'Target the boss to set it up';
+    if (who.textContent !== wt) who.textContent = wt;
+    on.disabled = r.disabled = l.disabled = !boss;
+    var ae = document.activeElement;
+    if (ae !== on) on.checked = e && e.on != null ? e.on : !!act;
+    if (ae !== r) { var rv = e && e.radius != null ? String(e.radius) : ''; if (r.value !== rv) r.value = rv; }
+    var ph = act ? String(act.radius) : '';
+    if (r.placeholder !== ph) r.placeholder = ph;
+    if (ae !== l) { var lv = e ? e.spell : ''; if (l.value !== lv) l.value = lv; }
+    var st = !boss ? '' : act ? (act.source === 'local' ? 'Using your settings' : 'Using the guild\'s radius')
+      : (e && e.on === false ? 'Off for this fight' : 'No ring: set a radius, or ask an officer for the guild\'s');
+    if (src.textContent !== st) src.textContent = st;
+  }
+  function spreadEdit() {
+    var boss = spreadBoss();
+    if (!boss) return;
+    if (!S.cfg.spread) S.cfg.spread = {};
+    if (!S.cfg.spread[boss] && Object.keys(S.cfg.spread).length >= 50) return;
+    S.cfg.spread[boss] = { on: document.getElementById('cfgSpreadOn').checked, radius: spreadRadiusOf(document.getElementById('cfgSpreadR').value),
+      spell: document.getElementById('cfgSpreadL').value.trim().slice(0, 40) };
+    cfgCommit(); spreadPush(); renderMap(true);
+  }
+  ['cfgSpreadOn', 'cfgSpreadR', 'cfgSpreadL'].forEach(function (id) { document.getElementById(id).addEventListener('change', spreadEdit); });
   document.getElementById('cfgWallMode').addEventListener('change', function (e) {
     var v = e.target.value; S.cfg.wallMode = v === 'one' || v === 'layers' ? v : 'map'; cfgCommit();
   });

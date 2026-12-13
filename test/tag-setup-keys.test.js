@@ -81,6 +81,10 @@ describe('the zeal.ini keys the setup writes', () => {
     expect(zeal.PipeVerbose).toBe('TRUE');
     expect(_EQ_SETUP_KEYS.some(k => k[0] === 'eqclient.ini' && k[2] === 'Log' && k[3] === 'TRUE')).toBe(true);
   });
+
+  it('turns the melee pipe message on (a Zeal build without it ignores the key)', () => {
+    expect(zeal.PipeMelee).toBe('TRUE');
+  });
 });
 
 describe('the join specs come from tuning, never from source', () => {

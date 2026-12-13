@@ -50,6 +50,8 @@ packages/wolfpack-logsync/logsync.fights.json.tmp
 packages/wolfpack-logsync/local/
 packages/wolfpack-logsync/logsync.targets.json
 packages/wolfpack-logsync/logsync.targets.json.tmp
+# A GM's #hatelist next to the hate model's view, written only on a test server (agent 4.1.15).
+packages/wolfpack-logsync/logsync.hate-truth.jsonl
 # My parses "My logs" (agent 2026-10-07): this PC's own fights, machine-local.
 packages/wolfpack-logsync/logsync.myfights.json
 packages/wolfpack-logsync/logsync.myfights.json.tmp

@@ -25,6 +25,7 @@ function card(state) {
     function wpKeep() { return 'data-keep="x"'; }
     function _wpFbWire() {}
     var _wpFbVer = '';
+    var _wpFbFight = null;   // no fight in the page address: the card has no "This fight" button
     ${RENDER}
     function run(s) { renderFeedback(s); return el.innerHTML; }
   `, ['run']);
@@ -39,6 +40,7 @@ it('signing in (or out) rebuilds the card; staying put does not', () => {
     function wpKeep() { return ''; }
     function _wpFbWire() {}
     var _wpFbVer = '';
+    var _wpFbFight = null;   // no fight in the page address: the card has no "This fight" button
     ${RENDER}
     function run(s) { renderFeedback(s); return el.innerHTML; }
     function poke() { el.innerHTML = 'UNTOUCHED'; }

@@ -30,7 +30,7 @@ const src = readSource(AGENT_INDEX);
 // mutating any term inside it changes behaviour rather than breaking the slice.
 const BLOCK = sliceBlock(
   src,
-  '    const targetHpBucket = (rec.target_hp_pct != null)',
+  '    const selfManaBucket = (rec.self_mana_pct != null)',
   '\n    // Send when the signature changed, OR the heartbeat floor elapsed',
 );
 
@@ -122,22 +122,17 @@ describe('who is tanking what', () => {
 });
 
 describe('the buckets that keep HP from becoming a firehose', () => {
-  // Target HP rides 10-point buckets, self HP 5-point. Bucketing is what stops
-  // every 1% combat tick from tripping the gate; the cost is that movement
-  // INSIDE a bucket is invisible until the next crossing or the heartbeat.
-  it('a 1% target tick inside one bucket does not re-send', () => {
+  // Self HP rides 5-point buckets. TARGET HP is no longer a term here at all (2026-12-11): its own rule,
+  // _liveTargetHpDue (>= 2 points, >= 2 s apart; below 20% any change), decides, tested in
+  // test/ext-target-freshness.test.js. A 10-point bucket left the board up to 9 points behind.
+  it('target HP is not a signature term: any move of it leaves the signature alone', () => {
     expect(sigOf({ ...BASE, target_hp_pct: 97 })).toBe(sigOf({ ...BASE, target_hp_pct: 93 }));
+    expect(sigOf({ ...BASE, target_hp_pct: 91 })).toBe(sigOf({ ...BASE, target_hp_pct: 89 }));
   });
 
-  it('crossing a target bucket line does re-send', () => {
-    expect(sigOf({ ...BASE, target_hp_pct: 91 })).not.toBe(sigOf({ ...BASE, target_hp_pct: 89 }));
-  });
-
-  it('self HP is bucketed FINER than target HP — a tank bar wants it', () => {
-    // 88 → 82 crosses a 5-point line but not a 10-point one, so this pair
-    // distinguishes the two granularities rather than just asserting a number.
+  it('self HP is still bucketed in 5s', () => {
     expect(sigOf({ ...BASE, self_hp_pct: 88 })).not.toBe(sigOf({ ...BASE, self_hp_pct: 82 }));
-    expect(sigOf({ ...BASE, target_hp_pct: 88 })).toBe(sigOf({ ...BASE, target_hp_pct: 82 }));
+    expect(sigOf({ ...BASE, self_hp_pct: 88 })).toBe(sigOf({ ...BASE, self_hp_pct: 86 }));
   });
 });
 

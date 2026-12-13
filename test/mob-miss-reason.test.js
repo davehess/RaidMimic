@@ -347,12 +347,12 @@ describe('what a feedback report carries about Target Info', () => {
     const sent = [];
     const res = { writeHead() {}, end(b) { this.body = b; return b; } };
     const run = new Function('req', 'res', '_readBody', '_uploadOpts', 'buildFeedbackLogSlice', 'AGENT_VERSION',
-      '_primaryCharacter', 'fetch', 'process', 'mobInfoFeedbackMeta', '_isGuestChar',
+      '_primaryCharacter', 'fetch', 'process', 'mobInfoFeedbackMeta', '_isGuestChar', '_feedbackFightClean', '_feedbackFightMeta',
       'return (async () => { ' + handler.replace(/\n      \/\/ Mimic pushes Zeal update status here$/, '') + ' })();');
     await run({ url: '/api/feedback-send', method: 'POST' }, res, async () => JSON.stringify(body),
       { botUrl: 'http://bot.test/api/agent/encounter', token: 't' }, () => slice, '4.0.20',
       () => 'Aldenmar', async (url, opts) => { sent.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({ ok: true }) }; },
-      { env: {}, platform: 'win32' }, () => meta, () => false);
+      { env: {}, platform: 'win32' }, () => meta, () => false, () => null, async () => null);   // no fight attached (FB-143)
     return sent[0];
   }
   const META = { name_asked: 'Guardian Cigosh', zone_id: 202, shown: 'not_in_catalog' };
