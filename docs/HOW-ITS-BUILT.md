@@ -6011,6 +6011,13 @@ on the site at **wolfpack.quest/roadmap** (source: `web/lib/roadmapData.ts`).*
   removing entries, a 10-minute timeout, pets adding their owner at 0, rampage order by first add. It runs beside the old
   `threatBy` meter and changes no overlay or upload; it is served as `hate` on `/api/state` and at `GET /api/hate`.
   `test/hate-model.test.js` (34 tests, mutation-checked). Not yet scored against `#hatelist` ground truth.
+  **Own swings from Zeal's melee message (agent 4.1.13, optional):** when Zeal sends type 11 melee records (Mimic's
+  `_zealMeleeNote` forwards them, now with `anim`, to `_pipeMeleeIngest` → `_pipeMeleeHate` → `HateModel.onOwnMelee`), the
+  observer's own swings come from them: every swing hit or miss, off hand at half, kick animations and non-weapon skills as
+  specials. Once a record has arrived for a character the log's own swing lines stand down, across quiet gaps between fights;
+  the log takes back over only after 15 s of own log swings with no record since the first of them (`HATE_PIPE_LOST_MS`).
+  No records, no change: the log path runs as before. Snapshot lists carry `own_melee_source`. "Set up for me" writes
+  `PipeMelee=TRUE` (Zeal without the message ignores it). `test/hate-pipe-melee.test.js`.
 - **Threat meter: cast hate, fizzles, zoning (agent 3.7.57, beta)** — `CAST_HATE`
   holds flat hate per self-cast, valued from each spell's own SPA 92 (Concussion
   −400, Ancient: Greater Concussion −600, Jolt and Cinder Jolt −500). Stamped at cast

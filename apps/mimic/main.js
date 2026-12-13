@@ -2237,6 +2237,7 @@ function _zealMeleeNote(obj) {
   _zealPending.melee.push({
     character: obj.character.slice(0, 40), at: Date.now(), t: num(d.t), hand: s(d.hand, 12), result: s(d.result, 16),
     damage: num(d.damage), skill_type: num(d.skill_type), target: s(d.target, 64), target_id: num(d.target_id),
+    anim: num(d.anim),
   });
   if (_zealPending.melee.length > 2000) _zealPending.melee.splice(0, _zealPending.melee.length - 2000);
 }

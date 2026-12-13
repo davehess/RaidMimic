@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.13": ["Set up for me now also turns on Zeal's melee messages (needs a Zeal that has them; older Zeal ignores the setting).", "Behind the scenes: when those messages arrive, Mimic counts your own swings from them, off-hand and misses included, instead of from the log."],
   "4.1.12": ["Behind the scenes: Mimic now keeps a separate hate list for each mob using the server's own rules (taunts, heals, Evade, deaths, zoning).", "Nothing you see changes yet: it is being tested before it replaces the threat meter."],
   "4.1.11": ["My replay 3D: raiders now wear their armour's dye colours, read from Zeal for everyone in your raid or group. Turn on /pipeverbose in game for it to work. It stays on your PC."],
   "4.1.10": ["Extended Target: the countdown bar now shows only on mobs nobody is targeting. Tab through mobs and the ones you left stay on the list and count down; the next tab slides the previous one down.", "Extended Target: new options to keep the mobs you tabbed (12 seconds, 30 seconds, 1 or 2 minutes) and to keep still mobs while you stay near them."],
@@ -11332,6 +11333,7 @@ function _pipeMeleeIngest(list) {
       if (!ring) _pipeMeleeRing.set(k, ring = []);
       ring.push(rec);
       kept++;
+      _pipeMeleeHate(k, r, rec);
     } catch { /* junk record: skip */ }
   }
   for (const [k, ring] of _pipeMeleeRing) {
@@ -11339,6 +11341,21 @@ function _pipeMeleeIngest(list) {
     if (!ring.length) _pipeMeleeRing.delete(k);
   }
   return kept;
+}
+// The same swing also feeds the character's per-mob hate model (HateModel.onOwnMelee), which then stops counting that
+// character's own swing lines from the log. A build or setting without the message never gets here, so the log path is
+// unchanged. `r` is the raw record (it also carries `anim` and `target`); never throws.
+function _pipeMeleeHate(k, r, rec) {
+  try {
+    const msg = {
+      at: rec.at, skill: rec.skill, hand: rec.hand, result: rec.result, damage: rec.damage,
+      anim: isFinite(Number(r.anim)) && r.anim != null ? Number(r.anim) : null,
+      target: typeof r.target === 'string' ? r.target.slice(0, 64) : null,
+    };
+    for (const b of _liveBuilders) {
+      if (b && b.hate && String(b.character || '').toLowerCase() === k) b._hateOwnMelee(msg);
+    }
+  } catch { /* the hate model never breaks the ring */ }
 }
 function _pipeMeleeOf(ring, fromMs, toMs, logEvents) {
   if (!Array.isArray(ring) || !ring.length) return undefined;
@@ -11429,6 +11446,14 @@ const HATE_FLAT_DETRIMENTAL = 120;               // the old flat value, when nei
 const HATE_SWING_K_DEFAULT  = 0.5;               // swing hate = largest observed hit x k (tunable: hate_swing_k)
 const HATE_MAX_LISTS        = 120;               // prune idle lists past this many mobs
 const HATE_TAUNT_DEDUPE_MS  = 2000;              // the mob's say line and the taunter's own line are one taunt
+// The observer's own swings can come from Zeal's melee pipe message (type 11) instead of the log. Once one has arrived for a
+// player, the pipe carries that player's swings and the log's own swing and special-attack lines add nothing (they are the
+// same swings), across pauses between fights too: a quiet gap is no evidence. The log takes back over only after it has shown
+// that player's own swings for this long with no pipe message since the first of them (the player turned /pipemelee off, or
+// Zeal stopped sending). Mimic forwards pipe records every ~2 s, so a live pipe never lets that run reach this long.
+const HATE_PIPE_LOST_MS     = 15 * 1000;
+const HATE_PIPE_WEAPON_SKILLS = new Set([0, 1, 2, 3, 28, 36]);   // 1H/2H blunt and slash, hand to hand, piercing
+const HATE_PIPE_BACKSTAB    = 8;
 // Class skills whose hate is the skill's base damage, not the swing rule (bash, kick and the monk/rogue/berserker line).
 const HATE_SPECIAL_ABILITIES = new Set([
   'bash', 'kick', 'round kick', 'flying kick', 'dragon punch', 'eagle strike', 'tiger claw', 'backstab', 'frenzy', 'tail rake',
@@ -11446,6 +11471,50 @@ class HateModel {
     this.mobMaxHp  = opts.mobMaxHp  || _hateMobMaxHp;
     this.mobLevel  = opts.mobLevel  || _hateMobLevel;
     this.swingK    = opts.swingK    || (() => tuneNum('hate_swing_k', HATE_SWING_K_DEFAULT));
+    this.now       = opts.now       || Date.now;   // wall clock for the pipe-activity window (injectable for tests)
+    this._pipeAt   = new Map();  // player -> wall ms of the last melee pipe message for that player's own swings
+    this._logAt    = new Map();  // player -> wall ms of the last own swing line the log showed for that player
+    this._logFirst = new Map();  // player -> wall ms of the first own swing line since that player's last pipe message
+  }
+  // The log showed one of this player's own swings (counted or not). Feeds the "pipe went quiet" check.
+  noteOwnLogSwing(player) {
+    if (!player) return;
+    const n = this.now();
+    if (!this._logFirst.has(player)) this._logFirst.set(player, n);
+    this._logAt.set(player, n);
+  }
+  // True once a melee pipe message for this player arrived, until the log has shown their swings for HATE_PIPE_LOST_MS
+  // with no pipe message since the first of those swings.
+  pipeActive(player) {
+    if (!this._pipeAt.has(player)) return false;
+    const f = this._logFirst.get(player), l = this._logAt.get(player);
+    return !(f != null && l != null && l - f > HATE_PIPE_LOST_MS);
+  }
+  // 'pipe' while any observer's swings are fed by the pipe, else 'log'.
+  ownMeleeSource() {
+    for (const player of this._pipeAt.keys()) if (this.pipeActive(player)) return 'pipe';
+    return 'log';
+  }
+  // One of the observer's own swings from Zeal's melee pipe message: msg = { skill, hand, anim, result, damage }.
+  // A weapon swing adds the per-swing estimate on every swing (halved for the off hand); a special attack adds its damage
+  // (0 on a miss). A kick animation, a backstab and any non-weapon skill are specials. `mob` may be null: the pipe is
+  // still alive, so the log's own-swing lines stand down. Never throws on a malformed message.
+  onOwnMelee(player, mob, msg, ms) {
+    if (!player) return;
+    this._pipeAt.set(player, this.now());
+    this._logFirst.delete(player);   // the pipe is alive: the log's run of own swings starts over
+    if (!mob || !msg || typeof msg !== 'object') return;
+    ms = HateModel._t(ms);
+    const skill = Number.isFinite(Number(msg.skill)) && msg.skill != null ? Number(msg.skill) : null;
+    const anim = Number.isFinite(Number(msg.anim)) && msg.anim != null ? Number(msg.anim) : null;
+    const secondary = msg.hand === 'secondary';
+    const dmg = Number(msg.damage) > 0 ? Number(msg.damage) : 0;
+    const hit = msg.result === 'hit' || msg.result == null;
+    const kick = anim === 1 || anim === 11;
+    const weapon = !kick && skill !== HATE_PIPE_BACKSTAB
+      && ((secondary && anim === 6) || skill == null || HATE_PIPE_WEAPON_SKILLS.has(skill));
+    if (weapon) this.onSwing(player, mob, { hit: hit && dmg > 0, amount: dmg, scale: secondary ? 0.5 : 1 }, ms);
+    else if (hit && dmg > 0) this.onSpecial(player, mob, dmg, ms);
   }
   static _t(ms) { return Number.isFinite(ms) ? ms : Date.now(); }
   static _key(mob) { return _normMobName(mob); }
@@ -11500,7 +11569,8 @@ class HateModel {
     }
     e.est.add('swing');
     const mh = this.maxHit.get(player) || 0;
-    if (mh > 0) this._add(e, Math.max(1, Math.round(mh * this.swingK())), ms);   // a miss before any observed hit adds 0
+    const scale = opts.scale > 0 ? opts.scale : 1;   // the pipe's off-hand swings add half
+    if (mh > 0) this._add(e, Math.max(1, Math.round(mh * this.swingK() * scale)), ms);   // a miss before any observed hit adds 0
   }
   // Bash, kick and the other class skills: the skill's base damage (the observed hit stands in for it).
   onSpecial(player, mob, amount, ms, opts) {
@@ -11651,11 +11721,13 @@ class HateModel {
     const ms = HateModel._t(nowMs);
     this._prune(ms);
     const out = [];
+    const src = this.ownMeleeSource();
     for (const list of this.lists.values()) {
       const all = [...list.entries.values()];
       const byHate = all.slice().sort((a, b) => b.hate - a.hate || a.addOrder - b.addOrder);
       out.push({
         mob: list.mob,
+        own_melee_source: src,
         top: byHate.length ? byHate[0].name : null,
         entries: byHate.map(e => ({ name: e.name, hate: Math.round(e.hate * 10) / 10, damage: e.damage, pet_owner: e.pet_owner, est: [...e.est] })),
         rampage: all.slice().sort((a, b) => a.addOrder - b.addOrder).map(e => e.name),
@@ -12152,13 +12224,25 @@ class EncounterBuilder {
     if (!a || a === 'dot' || a === 'non-melee' || PROC_HATE[a] !== undefined) return;
     const ms = Date.parse(event.ts);
     const petOwner = attacker === this.character ? null : this._hatePetOwner(attacker);
+    // While Zeal's melee pipe message feeds the observer's own swings, the log's own swing and special lines are the same swings.
+    const isSpell = !HATE_SPECIAL_ABILITIES.has(a) && (event.nonMelee || a === 'harm touch' || !(MELEE_ABILITIES.has(a) || a === 'hit'));
+    if (attacker === this.character && !isSpell) this.hate.noteOwnLogSwing(attacker);
+    const ownPipe = attacker === this.character && this.hate.pipeActive(attacker);
     if (HATE_SPECIAL_ABILITIES.has(a)) {
-      this.hate.onSpecial(attacker, def, event.amount, ms, { petOwner });
-    } else if (event.nonMelee || a === 'harm touch' || !(MELEE_ABILITIES.has(a) || a === 'hit')) {
+      if (!ownPipe) this.hate.onSpecial(attacker, def, event.amount, ms, { petOwner });
+    } else if (isSpell) {
       this.hate.onSpellDamage(attacker, def, event.amount, ms, { petOwner });
-    } else {
+    } else if (!ownPipe) {
       this.hate.onSwing(attacker, def, { hit: true, amount: event.amount, petOwner }, ms);
     }
+  }
+  // One of the observer's own swings from the melee pipe message (see _pipeMeleeHate). The target is the message's own name,
+  // else the observer's current target; a target that does not look like a mob still keeps the log's own lines standing down.
+  _hateOwnMelee(msg) {
+    if (this.silent || !this.character) return;
+    const raw = msg.target ? String(msg.target) : this._hateSelfTarget();
+    const t = raw ? raw.replace(/^#/, '').replace(/_/g, ' ') : null;
+    this.hate.onOwnMelee(this.character, t && this._hateMobish(t) ? t : null, msg, msg.at);
   }
   // "X tries to hit Y, but ..." — a miss, dodge, parry, riposte or block is still a swing, and the swing adds its hate.
   _hateAvoid(event) {
@@ -12166,6 +12250,10 @@ class EncounterBuilder {
     const atkRaw = event.attacker;
     const attacker = (atkRaw === null || /^you$/i.test(atkRaw || '')) ? this.character : atkRaw;
     if (!attacker || !this._hateMobish(event.defender)) return;
+    if (attacker === this.character) {
+      this.hate.noteOwnLogSwing(attacker);
+      if (this.hate.pipeActive(attacker)) return;   // the melee pipe message carries this swing
+    }
     const petOwner = attacker === this.character ? null : this._hatePetOwner(attacker);
     if (attacker !== this.character && !petOwner) {
       if (/\s/.test(attacker) || !/^[A-Z]/.test(attacker) || this.targets.has(attacker) || _isCatalogNpcName(attacker)) return;
@@ -20871,6 +20959,7 @@ const _EQ_SETUP_KEYS = [
   ['zeal.ini',     'Zeal',     'ExportOnCamp', 'TRUE'],
   ['zeal.ini',     'Zeal',     'PipeDelay',    '100'],
   ['zeal.ini',     'Zeal',     'PipeVerbose',  'TRUE'],
+  ['zeal.ini',     'Zeal',     'PipeMelee',    'TRUE'],   // the melee pipe message; a Zeal build without it ignores the key
   ['eqclient.ini', 'Defaults', 'Log',          'TRUE'],
   // ── /tag setup (the guild lead, 2026-09-03: "we're going to add some pieces for setup
   // for tagging... we want tooltip and tag enabled"). Values taken from the guild lead's
@@ -25434,7 +25523,7 @@ function renderSetupChecks(s) {
      + '<button class="wp-welcome" style="display:none;background:#21262d;color:var(--fg);border:1px solid var(--border);border-radius:5px;padding:5px 12px;cursor:pointer;font-size:12px" title="Setup, one step at a time">✨ Setup walkthrough</button>'
      // 🧭 The tour of the overlays, any time (the guild lead, 2026-10-21). Mimic-only; the tray's Help › item is the same call.
      + '<button class="wp-tour" style="display:none;background:#21262d;color:var(--fg);border:1px solid var(--border);border-radius:5px;padding:5px 12px;cursor:pointer;font-size:12px" title="Look through the overlays again and switch on the ones you want. Nothing you already chose changes.">🧭 Take the tour again</button>'
-     + '<span class="dim" style="font-size:11px">Writes <b>Log=TRUE</b> (eqclient.ini) + <b>ExportOnCamp</b> / <b>PipeDelay</b> / <b>PipeVerbose</b> (zeal.ini). <b>EQ must be CLOSED</b> — it overwrites eqclient.ini on exit. Live in-game: <code>/log on</code> starts logging this session; the Zeal settings apply when EQ restarts.</span>'
+     + '<span class="dim" style="font-size:11px">Writes <b>Log=TRUE</b> (eqclient.ini) + <b>ExportOnCamp</b> / <b>PipeDelay</b> / <b>PipeVerbose</b> / <b>PipeMelee</b> (zeal.ini; a Zeal without melee messages ignores it). <b>EQ must be CLOSED</b> — it overwrites eqclient.ini on exit. Live in-game: <code>/log on</code> starts logging this session; the Zeal settings apply when EQ restarts.</span>'
      + '</div>'
      + '<div class="wp-fixer-note dim" style="display:none;font-size:11px;margin-top:6px"></div>';
   morphInto(el, actionsRow + h);
@@ -77536,7 +77625,7 @@ module.exports = {
   buffDurationFactorFor,
   _durationWithExtensions, _reinforcementPct, _setDurationFociCatalog, _castingKit, _ownDurTicks, _statsForTest: () => stats,
   SOURCELESS_SPELLS, BARD_SONGS,
-  EncounterBuilder, HateModel, _hateSnapshotLive, characterFromFilename, isBackupLogFile, _splitBackupSuffix,
+  EncounterBuilder, HateModel, _hateSnapshotLive, _pipeMeleeIngest,characterFromFilename, isBackupLogFile, _splitBackupSuffix,
   trackChChainLine, chChainSnapshot, chChainOwnKind, _serializeCommandCenterState, removeChChainSlot, chChainLettersSnapshot, chParseLetters,
   _parseSntpReply,
   // Roll-call item labels — pure parser, tested against real captured chat.
