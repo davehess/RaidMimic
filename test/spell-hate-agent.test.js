@@ -1,0 +1,150 @@
+// The agent's side of the server spell hate (agent 4.1.14): its copy of the per-cast rule agrees with the bot's
+// (utils/spellHate.js), own casts count at the server's value through the log, and the threat meter's per-mob view lays
+// this agent's live lists over the bot's raid-wide merge. Names are invented.
+import { describe, it, expect, beforeAll, afterEach } from 'vitest';
+import { createRequire } from 'node:module';
+
+const req = createRequire(import.meta.url);
+const { spellHateDescriptor, spellHateAmount } = req('../utils/spellHate');
+let agent;
+beforeAll(() => { agent = req('../packages/wolfpack-logsync/index.js'); });
+
+const PAD = (a, fill) => a.concat(Array(12 - a.length).fill(fill));
+const row = (id, name, eff, base, max, formula, bd = 0, bdf = 0) => ({ id, name, buffduration: bd, buffdurationformula: bdf,
+  raw: { eff: PAD(eff, 254), base: PAD(base, 0), max: PAD(max, 0), formula: PAD(formula, 100) } });
+const ROWS = [
+  row(1658, 'Sunstrike', [0], [-1615], [1615], [100]),
+  row(1617, 'Pyrocruor', [0], [-111], [0], [100], 18, 1),
+  row(3359, 'Word of Morell', [31], [1], [65], [100], 1, 5),
+  row(1702, 'Tashanian', [36, 50], [1, -9], [0, 43], [100, 101], 140, 9),
+  row(3066, 'Requiem of Time', [11], [80], [45], [101], 10, 1),
+  row(3191, 'Shock of Magic', [0], [-1200], [3000], [123]),
+  row(1741, 'Jolt', [92], [-500], [0], [100]),
+  row(123, 'Holy Might', [21, 0], [6000, -10], [55, 60], [100, 102]),
+];
+const HX = Object.fromEntries(ROWS.map(r => [r.name, spellHateDescriptor(r, 65)]));
+
+describe("the agent's copy of the per-cast rule matches the bot's", () => {
+  const ctxs = [{}, { mobMaxHp: 2000000 }, { mobMaxHp: 9000 }, { mobMaxHp: 100 }, { bard: true, mobLevel: 55 },
+    { bard: true, mobLevel: 15 }, { pet: true, mobMaxHp: 50000 }, { proc: true, mobMaxHp: 50000 }];
+  for (const r of ROWS) {
+    it(r.name, () => {
+      for (const c of ctxs) {
+        const want = spellHateAmount(HX[r.name], c);
+        const got = agent._hateSpellAmount(HX[r.name], c);
+        expect(got.hate).toBe(want.hate);
+        // The agent also marks a random-damage spell as an estimate; the bot's copy only marks an unknown mob HP.
+        expect(got.est).toBe(want.est || !!HX[r.name].r);
+      }
+    });
+  }
+});
+
+const MOB = 'a Shissar acolyte';
+const line = (sec, text) => `[Wed Sep 30 22:10:${String(sec).padStart(2, '0')} 2026] ${text}`;
+let lastMs = 0;
+function feed(b, sec, text) {
+  const l = line(sec, text);
+  lastMs = agent.parseEqTimestamp(l).getTime();
+  b._threatLine(l);
+  const ev = agent.parseEvent(l, agent.parseEqTimestamp(l));
+  if (ev) b.add(ev);
+}
+function mk() {
+  agent._setSpellCatalogForTest(ROWS.map(r => ({ name: r.name, good: 0, cast_time: 3000, hx: HX[r.name] })));
+  const b = new agent.EncounterBuilder({ character: 'Aldenmar' });
+  b._hateSelfTarget = () => MOB;
+  b.hate.mobMaxHp = () => null;   // no mob-info cache in a test: the standard part is assumed at its 1200 cap
+  return b;
+}
+const hateOf = (b, name = 'Aldenmar') => {
+  const l = b.hate.snapshot(lastMs).find(x => x.mob.toLowerCase() === MOB.toLowerCase());
+  const e = l && l.entries.find(x => x.name === name);
+  return e ? e.hate : 0;
+};
+afterEach(() => agent._setSpellCatalogForTest([]));
+
+describe('own casts count at the server value', () => {
+  it('a nuke adds its spell hate at the cast, and its damage line adds nothing (a partial resist changes nothing)', () => {
+    const b = mk();
+    feed(b, 0, 'You begin casting Sunstrike.');
+    expect(hateOf(b)).toBe(1615);
+    feed(b, 3, `You hit ${MOB} for 800 points of non-melee damage.`);
+    expect(hateOf(b)).toBe(1615);
+    // A later own non-melee hit (a weapon proc) is not the nuke and still counts its damage.
+    feed(b, 9, `You hit ${MOB} for 120 points of non-melee damage.`);
+    expect(hateOf(b)).toBe(1735);
+  });
+  it('a resisted cast keeps its hate and is not counted twice', () => {
+    const b = mk();
+    feed(b, 0, 'You begin casting Word of Morell.');
+    feed(b, 2, 'Your target resisted the Word of Morell spell.');
+    expect(hateOf(b)).toBe(1200);
+  });
+  it('a fizzle hands the cast back', () => {
+    const b = mk();
+    feed(b, 0, 'You begin casting Word of Morell.');
+    feed(b, 1, 'Your spell fizzles!');
+    expect(hateOf(b)).toBe(1);   // the entry stays, floored at 1 like every hate list entry
+  });
+  it('a DoT adds its cast value, then each tick its damage', () => {
+    const b = mk();
+    feed(b, 0, 'You begin casting Pyrocruor.');
+    feed(b, 6, `${MOB} has taken 111 damage from your Pyrocruor.`);
+    feed(b, 12, `${MOB} has taken 111 damage from your Pyrocruor.`);
+    expect(hateOf(b)).toBe(333);
+  });
+  it('a hate-reducing spell takes hate off, floored at 1', () => {
+    const b = mk();
+    feed(b, 0, 'You begin casting Word of Morell.');
+    feed(b, 5, 'You begin casting Jolt.');
+    expect(hateOf(b)).toBe(700);
+  });
+});
+
+describe("the threat meter's per-mob view", () => {
+  const stats = () => agent._statsForTest();
+  afterEach(() => { stats().hateMerged = null; agent._setZealStateForTest('Aldenmar', null); });
+  it('lays the live own row over the merge, takes the higher value for others, and puts the target first', () => {
+    const b = mk();
+    feed(b, 0, 'You begin casting Word of Morell.');
+    feed(b, 3, `Brackwyn hits ${MOB} for 400 points of damage.`);
+    const now = Date.now();
+    b.hate.lists.forEach(l => l.entries.forEach(e => { e.lastHateMs = now; }));
+    stats().hateMerged = { at: now, uploaders: 3, shed: false, mobs: [
+      { mob: 'a Shissar warder', key: 'a shissar warder', entries: [{ name: 'Corvale', hate: 5000, src: 'self', est: false }] },
+      { mob: MOB, key: MOB.toLowerCase(), entries: [
+        { name: 'Aldenmar', hate: 900, src: 'self', est: false },
+        { name: 'Brackwyn', hate: 50, src: 'seen', est: true },
+        { name: 'Corvale', hate: 3000, src: 'self', est: false },
+      ] },
+    ] };
+    agent._setZealStateForTest('Aldenmar', { target_name: MOB, updatedAt: now });
+    const v = agent._hateViewLive('Aldenmar');
+    expect(v.source).toBe('merged');
+    expect(v.mobs[0].key).toBe(MOB.toLowerCase());
+    const e = Object.fromEntries(v.mobs[0].entries.map(x => [x.name, x]));
+    expect(e.Aldenmar).toMatchObject({ hate: 1200, src: 'self' });     // the live local value, not the merge's 900
+    expect(e.Brackwyn.hate).toBeGreaterThan(50);                       // the higher of merge and local
+    expect(e.Corvale).toMatchObject({ hate: 3000, src: 'self' });      // only in the merge
+    expect(v.mobs[0].top).toBe('Corvale');
+    expect(v.mobs.map(m => m.key)).toContain('a shissar warder');
+  });
+  it('falls back to the local lists when the merge is stale', () => {
+    const b = mk();
+    feed(b, 0, 'You begin casting Word of Morell.');
+    b.hate.lists.forEach(l => l.entries.forEach(e => { e.lastHateMs = Date.now(); }));
+    stats().hateMerged = { at: Date.now() - 60000, uploaders: 2, shed: false, mobs: [] };
+    const v = agent._hateViewLive('Aldenmar');
+    expect(v.source).toBe('local');
+    expect(v.mobs[0].entries[0]).toMatchObject({ name: 'Aldenmar', hate: 1200 });
+  });
+  it('trims what it uploads to 12 mobs of 40 entries, newest first', () => {
+    const snap = Array.from({ length: 15 }, (_, i) => ({ mob: 'mob ' + i, last_ms: i,
+      entries: Array.from({ length: 45 }, (_, j) => ({ name: 'P' + j, hate: j, est: [], pet_owner: null })) }));
+    const out = agent._hateUploadLists(snap);
+    expect(out).toHaveLength(12);
+    expect(out[0].mob).toBe('mob 14');
+    expect(out[0].entries).toHaveLength(40);
+  });
+});

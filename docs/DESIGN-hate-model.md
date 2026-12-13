@@ -1,6 +1,7 @@
 # Per-mob hate model (agent) — design
 
-Status: slice 1 on `beta` as agent 4.1.12 (2026-12-11, DECISIONS §696); not yet scored against ground truth. Owner surface: the agent
+Status: slice 1 on `beta` as agent 4.1.12 (2026-12-11, DECISIONS §696). Spell hate scored against ground truth and slices 3
+and 4 (raid-wide merge, per-mob threat meter) on `beta` as agent 4.1.14 with bot 4.1.40 (2026-12-13, DECISIONS §697). Owner surface: the agent
 (`packages/wolfpack-logsync/index.js`). Ground truth: a local EQMacEmu server's `#hatelist` and Aggro log
 (fixtures under `test/fixtures/threat-groundtruth/`, coming).
 
@@ -60,6 +61,15 @@ every overlay stay as they are until the model has been scored against ground tr
 
 ## Later slices
 
-2. Calibrate against the fixtures (swing estimate, heal witness, Feign Death lines, Memory Blur line).
-3. Upload the model's value and the mob's actual melee target; one merged list per fight on the bot.
-4. Show it: the threat meter and Mob Info read the per-mob list.
+2. Calibrate against the fixtures. **Spell hate done (2026-12-13):** the bot computes each detrimental spell's server hate
+   from its catalog effects (`utils/spellHate.js`, a port of `CheckAggroAmount` and `CalcSpellEffectValue_formula` at
+   EQMacEmu `44afcbf`; served as `hx`), and all 16 spells measured on the local server match (`test/spell-hate.test.js`).
+   The agent counts an own cast at that value when it starts (a resisted cast is not counted again, a fizzle is handed
+   back, and the nuke's own damage line adds nothing). Still to calibrate: the swing estimate, heal noticing, Feign Death,
+   Memory Blur, the spell `HateAdded` override (not in our catalog), and AA/item hate modifiers.
+3. **Done (2026-12-13):** each agent POSTs its own lists every 3 s during a fight (`/api/agent/hate-lists`, memory only);
+   `GET /api/agent/hate-merged` merges per mob (`utils/hateMerge.js`: a player's own upload wins, else the highest
+   observer's). Still to do: the mob's actual melee target, and a per-fight record.
+4. **Done for the threat meter (2026-12-13):** `threatmeter.html` Target / All / Fight views from `/api/state.hateView`
+   (`_hateViewLive`: the merge with this agent's live lists laid over it, your target first). Mob Info is still to do.
+   The top row is top *raw* hate: the melee-range bonus the server adds when choosing whom to attack is not modelled.

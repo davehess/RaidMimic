@@ -6018,6 +6018,16 @@ on the site at **wolfpack.quest/roadmap** (source: `web/lib/roadmapData.ts`).*
   the log takes back over only after 15 s of own log swings with no record since the first of them (`HATE_PIPE_LOST_MS`).
   No records, no change: the log path runs as before. Snapshot lists carry `own_melee_source`. "Set up for me" writes
   `PipeMelee=TRUE` (Zeal without the message ignores it). `test/hate-pipe-melee.test.js`.
+- **Per-mob threat meter, raid-wide, server spell hate (agent 4.1.14 beta + bot 4.1.40 main; DECISIONS §697)**:
+  - Bot: `utils/spellHate.js` computes each spell's server hate and serves it as `hx` on the spell catalog (detrimental
+    spells, at the era cap level). `utils/hateMerge.js` plus `POST /api/agent/hate-lists` (memory only) and
+    `GET /api/agent/hate-merged` merge every agent's lists per mob.
+  - Agent: `_hateSpellAmount` (a copy of `spellHateAmount`) and `HateModel.onSpellCast` count own casts at the cast;
+    `_hateNukeCover` skips the nuke's one damage line. A 3 s fight-gated loop next to the threat-snapshot uploader
+    sends the lists and reads the merge (`stats.hateMerged`). `_hateViewLive` builds `/api/state.hateView`.
+  - Overlay: `apps/mimic/threatmeter.html` Target / All / Fight views, with the fight table as the fallback.
+  - Tests: `test/spell-hate.test.js`, `test/hate-merge.test.js`, `test/spell-hate-agent.test.js` and
+    `test/threatmeter-per-mob.test.js`.
 - **Threat meter: cast hate, fizzles, zoning (agent 3.7.57, beta)** — `CAST_HATE`
   holds flat hate per self-cast, valued from each spell's own SPA 92 (Concussion
   −400, Ancient: Greater Concussion −600, Jolt and Cinder Jolt −500). Stamped at cast
