@@ -867,9 +867,9 @@ describe('weave attempts: captured, marked by /pipe weave, voided by a failed sw
 });
 
 // 2026-11-09, the guild lead: "auto-detect epic fists instead of the checkbox - and most of us don't wear them anymore since we have
-// access to Dark handwraps", then "Our weaving timer is being unreliable while the timer from the basketweaver is very reliable".
+// access to Dark handwraps", then "Our weaving timer is being unreliable".
 // The server (EQMacEmu Client::GetHandToHandDelay) gives bare fists delay 16 only for Celestial Fists (10652) in the Hands slot;
-// Dark Hand Wraps (28949) are armour. The swap's round trip is 400 ms (Basketweaver's measured "Weave Off Delay"), not 150.
+// Dark Hand Wraps (28949) are armour. The swap's round trip is 400 ms (the measured round trip), not 150.
 describe('the weave reads the character: epic from the Hands slot, race from /who; the swap time is 400 ms', () => {
   const agentSrc = readSource(path.join(ROOT, 'packages', 'wolfpack-logsync', 'index.js'));
   const block = sliceBlock(agentSrc, 'function _meGear(character, who, level, st) {', '\n  };\n}');
@@ -898,10 +898,10 @@ describe('the weave reads the character: epic from the Hands slot, race from /wh
   });
 });
 
-// 2026-11-09, the guild lead's side-by-side with Basketweaver ("B 26/33 rounds weaved | Bonus attacks: 52 attempts 38 landed |
-// Added DPS: 33 | Avg reaction: 334ms"), our tally reading 3✓ 5✕ 6· at the moment Basketweaver had 12 weaves. The short form
+// 2026-11-09, a guild member's screenshot of missed weave opportunities, graded by another weave tool, next to our tally
+// reading 3✓ 5✕ 6· on rounds the player had mostly weaved. The short form
 // prints every miss as a bare "miss": a missed 2H round vanished (the next weave read as a clip) and a missed fist read as no fist.
-describe('scoring like Basketweaver: bare misses placed, unseen rounds not clips, added DPS and reaction', () => {
+describe('scoring every weave: bare misses placed, unseen rounds not clips, added DPS and reaction', () => {
   const IVS = 1650;
   function rig() {
     let t = 1_000_000; const recs = [], sent = [];
@@ -963,8 +963,7 @@ describe('scoring like Basketweaver: bare misses placed, unseen rounds not clips
   });
 });
 
-// 2026-11-09, the guild lead: "basketweaver is catching the delay appropriately by pulling in the right flow. I've had several
-// instances where they've called for me to swing where ours was on red" (its card: 3.65 s, the hasted swing being 1.65 s).
+// 2026-11-09, the guild lead: ours was on red where a swing was due (the real interval 3.65 s, the hasted swing being 1.65 s).
 describe('the swing speed re-locks when haste changes', () => {
   function swings(gaps) {
     const e = new W.WeaveEngine({ cls: 'monk', level: 65, twoHDelay: 30 });
@@ -991,7 +990,7 @@ describe('the swing speed re-locks when haste changes', () => {
   });
 });
 
-// 2026-11-09, the guild lead: "running /mystats will sync up the basketweaver apparently". EQMacEmu (c2cd265) Mob::ShowStats
+// 2026-11-09, the guild lead: /mystats as a calibration. EQMacEmu (c2cd265) Mob::ShowStats
 // prints "  Level: %i  AC: %i  Class: %i  Size: … Haste: %i (cap %i)" with Haste = 100 + haste (Mob::GetHaste), and
 // Client::SetAttackTimer times a swing as delay * 10000 / Haste: a delay-30 2H at Haste 182 swings every 1648 ms.
 describe('/mystats calibrates the 2H delay', () => {
@@ -1032,8 +1031,7 @@ describe('/mystats calibrates the 2H delay', () => {
   });
 });
 
-// 2026-11-09, the guild lead: Basketweaver "will also 'autocalibrate' when it detects a swing, and then it gets back to correct.
-// we do that too, but it jumps and doesn't say anything". Every re-sync now leaves a notice the painters show for two seconds.
+// 2026-11-09, the guild lead: our re-sync "jumps and doesn't say anything". Every re-sync now leaves a notice the painters show for two seconds.
 describe('the timer says when it re-syncs', () => {
   function eng(gaps, cfg) {
     const e = new W.WeaveEngine(Object.assign({ cls: 'monk', level: 65, twoHDelay: 30 }, cfg || {}));
@@ -1066,7 +1064,7 @@ describe('the timer says when it re-syncs', () => {
   });
 });
 
-// 2026-11-09, the guild lead's weave-attempts.ndjson for a blood raven (Basketweaver: 43 of 48 rounds weaved): of our four
+// 2026-11-09, the guild lead's weave-attempts.ndjson for a blood raven: of our four
 // "clips", one was a re-press before the 2H line came (217 ms "late") and one two swings + 302 ms late.
 describe('the blood raven cases', () => {
   const T = 1_000_000, IVB = 1530;
