@@ -8955,6 +8955,49 @@ function _threatSnapIsDuplicate(row) {
   return false;
 }
 
+// In-memory store behind GET /api/agent/hate-merged (utils/hateMerge.js) and its 2 s response cache.
+const _hateStore = require('./utils/hateMerge').createStore();
+const _hateMergedCache = new Map();   // guild|query -> { at, body }
+async function _handleAgentHateMerged(req, res) {
+  const identity = await mimicLink.requireAgentAuth(req, res);
+  if (!identity) return;
+  const now = Date.now();
+  const guildId = require('./utils/supabase').guildId();
+  const raw = new URL(req.url, 'http://x').searchParams.get('mobs') || '';
+  const mobs = raw ? raw.split(',').map(s => s.trim()).filter(Boolean).slice(0, 12) : null;
+  const cacheKey = guildId + '|' + (mobs ? mobs.join(',').toLowerCase() : '');
+  const hit = _hateMergedCache.get(cacheKey);
+  let body;
+  if (hit && now - hit.at < 2000) body = hit.body;
+  else {
+    body = JSON.stringify(require('./utils/hateMerge').mergeHateLists(_hateStore, guildId, now, { mobs }));
+    if (_hateMergedCache.size > 50) _hateMergedCache.clear();
+    _hateMergedCache.set(cacheKey, { at: now, body });
+  }
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  return res.end(body);
+}
+
+// POST /api/agent/hate-lists — an agent's own per-mob hate lists, sent straight (not through its 15 s upload queue)
+// every few seconds during a fight, so the merged view is seconds old rather than a queue drain old. Memory only.
+async function _handleAgentHateLists(req, res) {
+  const identity = await mimicLink.requireAgentAuth(req, res);
+  if (!identity) return;
+  const chunks = []; let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > 128 * 1024) { res.writeHead(413); return res.end(); }
+    chunks.push(chunk);
+  }
+  let payload;
+  try { payload = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { res.writeHead(400); return res.end(JSON.stringify({ error: 'invalid JSON' })); }
+  const ok = require('./utils/hateMerge').noteHateUpload(_hateStore, require('./utils/supabase').guildId(),
+    payload && (payload.uploader || payload.character), payload && payload.hate, Date.now());
+  res.writeHead(ok ? 200 : 400, { 'Content-Type': 'application/json' });
+  return res.end(JSON.stringify({ ok: !!ok }));
+}
+
 // Receive a threat snapshot from a running agent (uploader's view of the
 // currentEncounterThreat.perPlayer map). One row per (guild, uploader,
 // boss, snapshot_at); the unique constraint dedups re-uploads.
@@ -8970,6 +9013,15 @@ async function _handleAgentThreatSnapshot(req, res) {
   let payload;
   try { payload = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
   catch { res.writeHead(400); return res.end(JSON.stringify({ error: 'invalid JSON' })); }
+  // Raid-wide hate merge: each agent's own per-mob hate lists, kept in memory only (never in the row
+  // below, never in a fight file). Noted before every early return so a quiet or unchanged scoreboard
+  // still refreshes the uploader's lists.
+  if (Array.isArray(payload?.hate)) {
+    try {
+      require('./utils/hateMerge').noteHateUpload(_hateStore, require('./utils/supabase').guildId(),
+        payload.uploader || payload.character, payload.hate, Date.now());
+    } catch { /* a bad hate field never blocks the snapshot */ }
+  }
   const supabase = require('./utils/supabase');
   if (!supabase.isEnabled()) { res.writeHead(200); return res.end(JSON.stringify({ ok: true, written: 0, note: 'supabase disabled' })); }
   const guildId = process.env.SUPABASE_GUILD_ID || 'wolfpack';
@@ -11719,6 +11771,7 @@ async function _handleAgentSpellCatalog(req, res, isPublic) {
       // took the ENTIRE catalog endpoint down (the throw happens before the
       // row loop below, so zero spells were served).
       const _dsLevel = isPopEraLocked() ? 60 : 65;
+      const _spellHateDescriptor = require('./utils/spellHate').spellHateDescriptor;
       // Value of a DS effect at a level, from its EQEmu spell formula. Fixed
       // spells (formula 100 — Spikecoat, Thorny Shield, most thorn/fire lines)
       // are just |base|. The Illusion DS line scales: Illusion: Fire Elemental
@@ -11993,6 +12046,9 @@ async function _handleAgentSpellCatalog(req, res, isPublic) {
             cc: _ccKinds(r) || undefined,
             // Hate the spell adds (_hateAdded) — omitted for the ~99% that add none.
             hate: _hateAdded(r) || undefined,
+            // The server's hate for one cast of a detrimental spell, at the era's cap level (utils/spellHate.js): the agent's
+            // per-mob hate model adds the mob-HP part and the bard, pet and proc caps. Omitted on beneficial spells.
+            hx: Number(r.good_effect) === 0 ? (_spellHateDescriptor(r, _dsLevel) || undefined) : undefined,
             // Attack-speed effects (_hasteSlots): the agent's Weave timer adds up a raider's buffs like the server does.
             hs: _hasteSlots(r) || undefined,
             // Decoded effect strings, for the dashboard's Buffs tab. Attached
@@ -27177,6 +27233,27 @@ const httpServer = http.createServer(async (req, res) => {
     try { return await _handleAgentLootPost(req, res); }
     catch (err) {
       console.error('[loot-post] handler error:', err);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'internal error' }));
+    }
+  }
+
+  if (req.method === 'POST' && req.url === '/api/agent/hate-lists') {
+    if (await _isShedded('threat_snapshot', res)) return;
+    if (await _overBudget('threat_snapshot', req, res)) return;
+    try { return await _handleAgentHateLists(req, res); }
+    catch (err) {
+      console.error('[hate-lists] handler error:', err?.message || err);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'internal error' }));
+    }
+  }
+
+  if (req.method === 'GET' && req.url.startsWith('/api/agent/hate-merged')) {
+    if (await _isShedded('threat_snapshot', res, { at: Date.now(), uploaders: 0, mobs: [], shed: true })) return;
+    try { return await _handleAgentHateMerged(req, res); }
+    catch (err) {
+      console.error('[hate-merged] handler error:', err?.message || err);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'internal error' }));
     }
