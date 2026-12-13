@@ -82,9 +82,46 @@ const GUEST_ALLOWED_ROUTES = [
   ['GET',  '/api/agent/poll'],            // the agent's one poll loop; answers the kill switch + version floor, no streams
   ['GET',  '/api/agent/latest-version'],  // update prompts (answered without a session; listed so the allowlist reads whole)
 ];
-function guestRouteAllowed(method, url) {
+// The raid view (the guild lead, 2026-12-13: "this creates an attack surface unfortunately but it's one that we will have
+// to put up with at least in the short term. we're going to have visitors tonight and we need them to be in on the
+// action"; DECISIONS §700). With `flag_guest_raid_view = 1` on /admin/overlays, a guest may also call the routes below:
+// the raid's live reads, and the ephemeral writes that put the visitor's client into everyone's view. Nothing here
+// serves chat, tells, DKP, loot bids, inventories or history. Setting the flag to 0 is "pause all visitors": every guest
+// drops back to upload-only within the tuning cache (60 s) plus a guest's session cache (60 s).
+// Kept closed on purpose (route audit 2026-12-13): character-live-state (its ?name= is an ilike, so `%` lists where
+// every guild character is, a PvP leak), live-state / casting / hate-lists writes (they trust the payload's name, so a
+// visitor could write under a member), trigger-relay (re-broadcasts the sender's actions to the whole raid), buff_casts
+// (durable rows + the coverage election), threat-snapshot (the 1.4 GB table), and the tuning stream (tag-channel spec).
+// Also closed after the Lashing trial (2026-12-13), until each handler gets a guest branch: raid-roster POST (a guest
+// could post HP and position under any member's name, and readers keep the freshest row per name), mob-ticks POST
+// (writes through to mob_ticks and can delete a member's row), extended-target and raid-buff-queue (their ?character=
+// reads any member's zone, so they work as a zone and proximity oracle), and target-buffs (?name= is an unescaped ilike).
+const GUEST_RAID_VIEW_ROUTES = [
+  ['GET',  '/api/agent/guild-triggers'],   // the raid's callouts and timers (index.js strips officer notes + authors)
+  ['GET',  '/api/agent/recent-fires'],     // other raiders' callouts, scoped like a member's
+  ['GET',  '/api/agent/target-casts'],     // an exact lookup of who is casting on a mob
+  ['GET',  '/api/agent/hate-merged'],
+  ['GET',  '/api/agent/mob-ticks'],
+  ['GET',  '/api/agent/raid-route'],
+  ['GET',  '/api/agent/raid-objectives'],
+  ['GET',  '/api/agent/kite-loops'],
+  ['GET',  '/api/agent/mob-info'],         // game data from here down
+  ['GET',  '/api/agent/spell-catalog'],
+  ['GET',  '/api/agent/item-clickies'],
+  ['GET',  '/api/agent/zone-spawns'],
+  ['GET',  '/api/agent/mob-pack'],
+  ['GET',  '/api/agent/charm-pets'],
+];
+// The poll streams a guest gets while the raid view is on (index.js _handleAgentPoll). Everything else stays withheld:
+// tuning carries the tag-channel spec, and prefs / backfill / ui_edits / rescan / pop are keyed by a member's characters.
+const GUEST_RAID_VIEW_STREAMS = ['triggers', 'recent_fires'];
+let _guestRaidView = false;
+function setGuestRaidView(on) { _guestRaidView = !!on; }
+function guestRaidViewOn() { return _guestRaidView; }
+function guestRouteAllowed(method, url, raidView = _guestRaidView) {
   const path = String(url || '').split(/[?#]/)[0];
-  return GUEST_ALLOWED_ROUTES.some(([m, p]) => m === method && p === path);
+  const hit = ([m, p]) => m === method && p === path;
+  return GUEST_ALLOWED_ROUTES.some(hit) || (raidView === true && GUEST_RAID_VIEW_ROUTES.some(hit));
 }
 
 // ── Hub sessions (the guild lead, 2026-10-31, DECISIONS §499): a Mimic linked to a guild other than this process's ──
@@ -1025,6 +1062,7 @@ module.exports = {
   sweepIdleSessions, hashToken, isIdleExpired,
   listSessionsForUser,
   guestRouteAllowed, GUEST_ALLOWED_ROUTES, GUEST_LABEL_MAX,   // the guest-link allowlist (test/guest-link.test.js)
+  GUEST_RAID_VIEW_ROUTES, GUEST_RAID_VIEW_STREAMS, setGuestRaidView, guestRaidViewOn,   // visitors' raid view (§700)
   // the hub-session allowlists: everything a hub session may call, the free part of it, and the paid test
   // (test/mimic-link-hub.test.js, test/hub-sync.test.js)
   hubRouteAllowed, hubFreeRouteAllowed, hubPlanPaid, FREE_ROUTES, PAID_HUB_ROUTES, PLAYER_HUB,
