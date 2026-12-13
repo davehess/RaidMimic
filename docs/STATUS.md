@@ -457,6 +457,11 @@ next touch one rather than assuming a missing row means a missing doc.
     asking (Allow / Deny, Upload only or + Raid view), who is running, Revoke, +1h / +3h and Hide raid view (all). It
     needs bot 4.1.43 for the asking rows and the three new actions; on an older bot it is the old card plus Revoke.
     Deny, Revoke and Hide/Show raid view take two presses inside 3 seconds (agent 4.1.18).
+  - **A visitor asking pings the officers (bot 4.1.44, `utils/visitorPing.js`; the guild lead's Desk pick on
+    `visitor-control`, 2026-12-13):** one line in the officer alert channel (`OFFICER_ALERT_CHANNEL_ID`, else the audit
+    thread) with the visitor's name and where to allow them. Read every 30 s; the watermark is in `bot_kv`
+    (`visitor_ask_ping`) so a redeploy cannot repeat one; a request over 30 minutes old is not announced; one line per
+    visitor per 10 minutes, five a tick; mentions off. Tests: `test/visitor-ping.test.js`. **Not seen live yet.**
   - Tests: `test/mimic-tripwire.test.js`, `test/tripwire-grade.test.js`, `test/spell-hate-agent.test.js`, `test/hate-model.test.js`, `test/threatmeter-per-mob.test.js`, `test/mimic-bot-test-url.test.js`, `test/hate-sim-bot.test.js`.
   - **Waiting on:** the test-server run (`docs/RUNBOOK-mimic-tripwire.md`); its grade gates the 3.3.0 cut (DECISIONS §698).
 - **🧪 Threat meter: one hate list per mob, raid-wide, at the server's spell values (2026-12-13, agent 4.1.14 on `beta` + bot 4.1.40 on `main`; DECISIONS §697)**: the guild lead: *"threat is something that is target by target, so we need a way to track that for multiple targets."*
