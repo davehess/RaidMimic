@@ -449,6 +449,21 @@ next touch one rather than assuming a missing row means a missing doc.
       - **Known limits, not fixed:** same-named mobs share one list and one death wipes it (the Rathe Councilmen);
         your own death or zoning empties your own lists until the raid's merged lists refill them; a visitor's own row
         is not in the raid's merged lists (the bot refuses a visitor's hate upload), so others see a visitor by estimate.
+    - **Healer hate from the cast + "no hate yet" shows (agent 4.1.20, DECISIONS §702; `test/hate-heal-cast.test.js`):**
+      the guild lead, 2026-12-13: heal tests were done first and the maximums grabbed, so those who run Mimic should have
+      their threat counted. A healer's own log never carries the heal amount, so a healer on their own PC had no heal
+      hate; the healer's Mimic now counts each own heal cast at the catalog's full heal amount a second after its cast
+      time ends (`_hateHealCast`/`_hateHealFlush`), dropped on a fizzle, interrupt, out of range or no line of sight, and
+      never counted twice with a log line for the same heal. Heal over time, group heals and no-target heals are not
+      counted. After the Flame trial: a heal cast on a target at 95%+ health counts nothing (a top-off chain had put a
+      cleric above a full tank), and the healer's own death drops a heal still in its cast time (it had put the dead
+      healer back on top). A partial heal still counts the full spell, up to the server cap: a deliberate maximum. The view also sends a baseline-only row as `est: ['baseline']` (it had been yes/no), which is what the
+      released overlay reads to write "no hate yet". Off switch: `flag_hate_heal_cast` = 0. **Not seen live.**
+    - **Per-spawn hate lists for same-named mobs (the Rathe Councilmen): HELD, not shipped (DECISIONS §702).** Built
+      and put through the Tribunal 2026-12-13: Execution not guilty; Flame guilty with the switch on (a taunt did
+      nothing on a spawn's list, raiders without target ids lost the tank's exact row on the shared list, an own row
+      understated after a Zeal stall, a mid-fight flip of the flag orphaned hate). The diff is kept out of the repo;
+      the Rathe Councilmen still share one list and one death wipes it.
     - **Open:** K = 0.63 is a proxy fitted to one 30 s warrior sample, not a server constant (the server prices a swing
       at weapon damage + damage bonus, hit or miss); the x0.8 rests on two test characters and is assumed for Magician
       and Necromancer; pets have no entry of their own; the doubled normal nuke (8712 vs 4404) was not reproduced from
