@@ -13028,6 +13028,11 @@ async function _refreshOverlayTuningCache() {
       require('./utils/opendkp').setRuntimeHalt(
         Number(_overlayTuningCache.values.flag_opendkp_halt) >= 1);
     } catch { /* never let a tuning refresh take the bot down */ }
+    // Visitors' raid view (DECISIONS §700): `flag_guest_raid_view = 1` opens the raid-view routes to guest sessions;
+    // 0 or deleted is upload-only ("pause all visitors").
+    try {
+      require('./utils/mimicLink').setGuestRaidView(Number(_overlayTuningCache.values.flag_guest_raid_view) === 1);
+    } catch { /* never let a tuning refresh take the bot down */ }
   } catch {
     _overlayTuningCache.at = Date.now();   // don't hammer on failure
   }

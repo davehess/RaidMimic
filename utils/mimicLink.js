@@ -82,9 +82,22 @@ const GUEST_ALLOWED_ROUTES = [
   ['GET',  '/api/agent/poll'],            // the agent's one poll loop; answers the kill switch + version floor, no streams
   ['GET',  '/api/agent/latest-version'],  // update prompts (answered without a session; listed so the allowlist reads whole)
 ];
-function guestRouteAllowed(method, url) {
+// The raid view (the guild lead, 2026-12-13: "this creates an attack surface unfortunately but it's one that we will have
+// to put up with at least in the short term. we're going to have visitors tonight and we need them to be in on the
+// action"; DECISIONS §700). With `flag_guest_raid_view = 1` on /admin/overlays, a guest may also call the routes below:
+// the raid's live reads, and the ephemeral writes that put the visitor's client into everyone's view. Nothing here
+// serves chat, tells, DKP, loot bids, inventories or history. Setting the flag to 0 is "pause all visitors": every guest
+// drops back to upload-only within the tuning cache (60 s) plus a guest's session cache (60 s).
+const GUEST_RAID_VIEW_ROUTES = [
+  // filled from the route audit
+];
+let _guestRaidView = false;
+function setGuestRaidView(on) { _guestRaidView = !!on; }
+function guestRaidViewOn() { return _guestRaidView; }
+function guestRouteAllowed(method, url, raidView = _guestRaidView) {
   const path = String(url || '').split(/[?#]/)[0];
-  return GUEST_ALLOWED_ROUTES.some(([m, p]) => m === method && p === path);
+  const hit = ([m, p]) => m === method && p === path;
+  return GUEST_ALLOWED_ROUTES.some(hit) || (raidView === true && GUEST_RAID_VIEW_ROUTES.some(hit));
 }
 
 // ── Hub sessions (the guild lead, 2026-10-31, DECISIONS §499): a Mimic linked to a guild other than this process's ──
@@ -1025,6 +1038,7 @@ module.exports = {
   sweepIdleSessions, hashToken, isIdleExpired,
   listSessionsForUser,
   guestRouteAllowed, GUEST_ALLOWED_ROUTES, GUEST_LABEL_MAX,   // the guest-link allowlist (test/guest-link.test.js)
+  GUEST_RAID_VIEW_ROUTES, setGuestRaidView, guestRaidViewOn,   // the visitors' raid view, behind flag_guest_raid_view
   // the hub-session allowlists: everything a hub session may call, the free part of it, and the paid test
   // (test/mimic-link-hub.test.js, test/hub-sync.test.js)
   hubRouteAllowed, hubFreeRouteAllowed, hubPlanPaid, FREE_ROUTES, PAID_HUB_ROUTES, PLAYER_HUB,

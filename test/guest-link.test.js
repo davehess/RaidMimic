@@ -126,6 +126,55 @@ describe('guest scope allowlist', () => {
   });
 });
 
+// The visitors' raid view (DECISIONS §700): `flag_guest_raid_view = 1` opens the raid-view routes; 0 is "pause all".
+describe('guest raid view switch', () => {
+  afterEach(() => mimicLink.setGuestRaidView(false));
+  const NEVER = [
+    ['POST', '/api/agent/chat'], ['POST', '/api/agent/tells'], ['GET', '/api/agent/reporter-poll'],
+    ['POST', '/api/agent/place-bid'], ['POST', '/api/agent/dkp-tick'], ['POST', '/api/agent/loot-post'],
+    ['GET', '/api/agent/my-history'], ['GET', '/api/agent/my-parses'], ['POST', '/api/agent/inventory'],
+    ['GET', '/api/agent/guest-links'], ['POST', '/api/agent/historical_chat'], ['POST', '/api/agent/bosskill'],
+    ['POST', '/api/agent/lockout'], ['POST', '/api/agent/pvp'], ['GET', '/api/me'],
+  ];
+
+  it('lists a real set of routes (a vacuous list would pass every check below)', () => {
+    expect(mimicLink.GUEST_RAID_VIEW_ROUTES.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('is off by default: every raid-view route answers 403 guest_scope', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    expect(mimicLink.guestRaidViewOn()).toBe(false);
+    for (const [m, p] of mimicLink.GUEST_RAID_VIEW_ROUTES) {
+      const r = await call(m, p);
+      expect(r.res.status, `${m} ${p}`).toBe(403);
+    }
+  });
+
+  it('on: the raid-view routes pass with the guest identity attached', async () => {
+    mimicLink.setGuestRaidView(true);
+    for (const [m, p] of mimicLink.GUEST_RAID_VIEW_ROUTES) {
+      const r = await call(m, p + '?x=1');
+      expect(r.res.status, `${m} ${p}`).toBeNull();
+      expect(r.identity).toMatchObject({ scope: 'guest' });
+    }
+  });
+
+  it('on: chat, tells, DKP, loot, history and the durable kill streams stay closed', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    mimicLink.setGuestRaidView(true);
+    for (const [m, p] of NEVER) {
+      expect(mimicLink.GUEST_RAID_VIEW_ROUTES.some(([rm, rp]) => rm === m && rp === p), `${m} ${p} listed`).toBe(false);
+      const r = await call(m, p);
+      expect(r.res.status, `${m} ${p}`).toBe(403);
+    }
+  });
+
+  it('only the exact value 1 opens it: the tuning wiring reads flag_guest_raid_view', () => {
+    const src = stripJs(sliceBlock(readSource(BOT_INDEX), 'async function _refreshOverlayTuningCache() {', '\n}\n'));
+    expect(src).toMatch(/setGuestRaidView\(Number\(_overlayTuningCache\.values\.flag_guest_raid_view\) === 1\)/);
+  });
+});
+
 describe('guest session expiry', () => {
   it('an expired guest session answers 401 like a revoked one', async () => {
     sessionRow.expires_at = new Date(Date.UTC(2026, 9, 31, 0, 59, 0)).toISOString();   // a minute ago
