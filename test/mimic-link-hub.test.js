@@ -655,7 +655,10 @@ describe('/auth/mimic-link on a raidmimic host', () => {
     const main = page.slice(page.indexOf('export default async function MimicLinkPage'));
     const p0 = main.indexOf('if (!user) {');
     const rest = main.slice(p0, main.indexOf('\n}\n', p0) + 3);
-    expect(sha(rest)).toBe('fe4df2c3c87ba9bf');   // re-pinned with the action above (web 2.1.89)
+    // Re-pinned on purpose (web 2.2.64, DECISIONS §699): the signed-out page answers ?visit=asked|in|denied|retry for a
+    // visitor, the member card reads "Member or visitor tonight?", and `next` carries the cleaned code. The claim action
+    // above did not move.
+    expect(sha(rest)).toBe('aed18b77de6826ad');
   });
 
   it('the one guard keeps a raidmimic-only account from posting to Wolf Pack\'s action', () => {
@@ -672,7 +675,7 @@ describe('index.js treats a hub session like a guest where another guild\'s data
   it('the poll serves a hub session no stream, as it does a guest', () => {
     expect(poll).toMatch(/if \(identity\.hub_guild\) want\.clear\(\);/);
     // A guest keeps only the visitors' raid-view streams, and only while that switch is on (DECISIONS §700).
-    expect(poll).toMatch(/if \(identity\.scope === 'guest'\) \{\s*const keep = mimicLink\.guestRaidViewOn\(\)[^\n]*: \[\];\s*want\.clear\(\);/);
+    expect(poll).toMatch(/if \(identity\.scope === 'guest'\) \{\s*const keep = mimicLink\.guestRaidViewFor\(identity\)[^\n]*: \[\];\s*want\.clear\(\);/);
   });
 
   it('the upload keeps a hub session\'s parse but runs no member-keyed write or live side effect for it', () => {

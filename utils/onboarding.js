@@ -29,6 +29,10 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.43': [
+    'Visitors can now ask for a pass by signing in with Discord from Raid Mimic. An officer allows or denies each one, picks what they see, and can revoke one or pause them all.',
+    'New page for visitors: wolfpack.quest/visit walks through setup in about ten minutes.',
+  ],
   '4.1.42': [
     'Visitors on a guest pass can now get the raid\'s callouts and timers while officers have the visitors\' raid view switched on. Chat, DKP, the buff queue and guild history stay closed.',
   ],
