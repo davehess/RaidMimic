@@ -100,6 +100,8 @@ const GROUPS: KnobGroup[] = [
         desc: 'Those four classes count this share of their spell hate at 61 and up. Set 1 to count it in full.' },
       { key: 'flag_hate_drop_infer', label: 'Follow scripted hate drops (1 = yes)', default: 1, min: 0, max: 1, step: 1,
         desc: 'On a boss whose script drops its target\'s hate (Warlord Gintolaken), the meter cuts the old target to 1% when the boss turns to someone lower on the list. Set 0 if tanks are being cut when no drop happened.' },
+      { key: 'flag_hate_heal_cast', label: 'Count a healer\'s own heals (1 = yes)', default: 1, min: 0, max: 1, step: 1,
+        desc: 'A healer\'s own Mimic counts the hate of each heal they cast, at the spell\'s full heal, on every mob the healed player is on. A heal on someone at 95% health or more counts nothing; below that a partial heal counts more than the server gives. Set 0 if healers read too high on the meter. Needs agent 4.1.20.' },
     ],
   },
   {
