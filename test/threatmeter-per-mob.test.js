@@ -91,7 +91,8 @@ describe('threat meter per-mob views', () => {
 
   it('top row is marked as having aggro and pet rows carry the owner', () => {
     const html = buildBody(state(), 'target', 'a frenzied shik`nar').html;
-    expect(html).toMatch(/class="row hv leader" title="has aggro"/);
+    // Says what it is (Mimic's count) rather than claiming aggro the server picks with its melee-range bonus (Torture trial).
+    expect(html).toMatch(/class="row hv leader" title="most hate \(Mimic's count; the server also favours melee range\)"/);
     expect(html).toContain('Rex (Corvale)');
   });
 

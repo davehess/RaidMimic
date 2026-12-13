@@ -2180,7 +2180,7 @@ async function _httpsJson(url, opts = {}) {
     req.end();
   });
 }
-// A test run against a local stand-in bot (docs/RUNBOOK-hate-sim.md) launches Mimic with MIMIC_BOT_URL, e.g.
+// A test run against a local stand-in bot (scripts/hate-sim-bot.js; docs/RUNBOOK-mimic-tripwire.md) launches Mimic with MIMIC_BOT_URL, e.g.
 // http://127.0.0.1:8787/api/agent/encounter: every call Mimic and its agent would make to the guild's bot goes there
 // instead, so nothing from a test server reaches the guild. Read at call time and never saved into the config, so a
 // normal launch is back on the guild's bot. Only a localhost address is taken; anything else is ignored.
