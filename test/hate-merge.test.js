@@ -46,6 +46,15 @@ describe('hate merge', () => {
     expect(entry(m, 'a gnoll', 'Corvale').hate).toBe(5);
   });
 
+  it('drops an uploader from the store after 2 minutes, but not before', () => {
+    const s = createStore();
+    noteHateUpload(s, G, 'Aldenmar', [list('a gnoll', e('Corvale', 999))], T0);
+    noteHateUpload(s, G, 'Brackwyn', [list('a gnoll', e('Corvale', 5))], T0 + 110000);
+    expect(Object.keys(s[G]).sort()).toEqual(['aldenmar', 'brackwyn']);
+    noteHateUpload(s, G, 'Brackwyn', [list('a gnoll', e('Corvale', 5))], T0 + 125000);
+    expect(Object.keys(s[G])).toEqual(['brackwyn']);
+  });
+
   it('counts a pet of the uploader as self', () => {
     const s = createStore();
     noteHateUpload(s, G, 'Rethlan', [list('a gnoll', e('Nyssara`s pet', 30, { pet_owner: 'Rethlan' }))], T0);
