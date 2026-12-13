@@ -22734,7 +22734,13 @@ async function _handleAgentPoll(req, res) {
   // The guild theme (DESIGN-theming section 4) is the one exception for a hub session: it is keyed by the session's own
   // guild and is only colours, so a member of another guild still gets their guild's palette. A guest gets none.
   const themeWanted = want.has('theme') && identity.scope !== 'guest';
-  if (identity.scope === 'guest') want.clear();
+  // While an officer has the visitors' raid view on (flag_guest_raid_view, DECISIONS §700), a guest keeps the raid's
+  // callouts and triggers and nothing else; the tuning bundle stays withheld (it carries the tag-channel spec).
+  if (identity.scope === 'guest') {
+    const keep = mimicLink.guestRaidViewOn() ? mimicLink.GUEST_RAID_VIEW_STREAMS.filter(s => want.has(s)) : [];
+    want.clear();
+    for (const s of keep) want.add(s);
+  }
   // A session linked to another guild (2026-10-31, §499) is served no stream either: the tuning bundle, triggers, prefs
   // and backfill below are this process's guild's, and nothing in them is keyed by the session's guild yet.
   if (identity.hub_guild) want.clear();
@@ -22771,7 +22777,7 @@ async function _handleAgentPoll(req, res) {
   if (_pollStreamDecision('triggers', want, tune, null, null) === 'send') {
     const classes = (url.searchParams.get('classes') || '').split(',').map(s => s.trim()).filter(Boolean);
     const category = url.searchParams.get('category');
-    const bundle = await _guildTriggersFor({ classes, category });
+    const bundle = _guestTriggerBundle(identity, await _guildTriggersFor({ classes, category }));
     const dec = _pollStreamDecision('triggers', want, tune, url.searchParams.get('trig_ver'), bundle.version);
     out.streams.triggers = dec === 'unchanged' ? { version: bundle.version, unchanged: true } : bundle;
   }
@@ -23974,6 +23980,20 @@ function _guildTriggersVersion(rows) {
   return _pollTuningVersion(rows.map(t => `${t.id}@${t.updated_at || ''}`).sort());
 }
 
+// A visitor (guest session, DECISIONS §700) gets the guild's triggers without the officers' notes or who wrote each
+// one: 458 of 484 enabled rows carry notes (2026-12-13). Members are served the rows unchanged. A fresh array, so the
+// cached rows are never touched.
+const _GUEST_TRIGGER_HIDDEN = ['notes', 'created_by_discord_id', 'created_by_name'];
+function _guestTriggerBundle(identity, bundle) {
+  if (!identity || identity.scope !== 'guest' || !bundle || !Array.isArray(bundle.triggers)) return bundle;
+  const triggers = bundle.triggers.map((t) => {
+    const out = { ...t };
+    for (const k of _GUEST_TRIGGER_HIDDEN) delete out[k];
+    return out;
+  });
+  return { ...bundle, triggers };
+}
+
 async function _handleAgentGuildTriggers(req, res) {
   const identity = await mimicLink.requireAgentAuth(req, res);
   if (!identity) return;
@@ -23982,7 +24002,7 @@ async function _handleAgentGuildTriggers(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const category = url.searchParams.get('category');
   const classes = (url.searchParams.get('classes') || '').split(',').map(s => s.trim()).filter(Boolean);
-  const { version, triggers, note } = await _guildTriggersFor({ classes, category });
+  const { version, triggers, note } = _guestTriggerBundle(identity, await _guildTriggersFor({ classes, category }));
 
   // Control plane (#74) BACKUP channel — same kill/floor keys the reporter-poll
   // carries, so an agent that only polls guild-triggers still honors them (2-min

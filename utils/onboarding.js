@@ -29,6 +29,9 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.42': [
+    'Visitors on a guest pass can now see the raid\'s callouts, timers, buff queue and Mob Info while officers have the visitors\' raid view switched on. Chat, DKP and guild history stay closed.',
+  ],
   '4.1.41': [
     'Harm Touch now counts its full hate on the threat meter (the level bonus over 40, as the server gives it).',
   ],

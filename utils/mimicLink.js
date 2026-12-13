@@ -88,9 +88,34 @@ const GUEST_ALLOWED_ROUTES = [
 // the raid's live reads, and the ephemeral writes that put the visitor's client into everyone's view. Nothing here
 // serves chat, tells, DKP, loot bids, inventories or history. Setting the flag to 0 is "pause all visitors": every guest
 // drops back to upload-only within the tuning cache (60 s) plus a guest's session cache (60 s).
+// Kept closed on purpose (route audit 2026-12-13): character-live-state (its ?name= is an ilike, so `%` lists where
+// every guild character is, a PvP leak), live-state / casting / hate-lists writes (they trust the payload's name, so a
+// visitor could write under a member), trigger-relay (re-broadcasts the sender's actions to the whole raid), buff_casts
+// (durable rows + the coverage election), threat-snapshot (the 1.4 GB table), and the tuning stream (tag-channel spec).
 const GUEST_RAID_VIEW_ROUTES = [
-  // filled from the route audit
+  ['GET',  '/api/agent/guild-triggers'],   // the raid's callouts and timers (index.js strips officer notes + authors)
+  ['GET',  '/api/agent/recent-fires'],     // other raiders' callouts, scoped like a member's (needs the roster below)
+  ['GET',  '/api/agent/raid-buff-queue'],
+  ['GET',  '/api/agent/target-buffs'],
+  ['GET',  '/api/agent/target-casts'],
+  ['GET',  '/api/agent/extended-target'],
+  ['GET',  '/api/agent/hate-merged'],
+  ['GET',  '/api/agent/mob-ticks'],
+  ['GET',  '/api/agent/raid-route'],
+  ['GET',  '/api/agent/raid-objectives'],
+  ['GET',  '/api/agent/kite-loops'],
+  ['GET',  '/api/agent/mob-info'],         // game data from here down
+  ['GET',  '/api/agent/spell-catalog'],
+  ['GET',  '/api/agent/item-clickies'],
+  ['GET',  '/api/agent/zone-spawns'],
+  ['GET',  '/api/agent/mob-pack'],
+  ['GET',  '/api/agent/charm-pets'],
+  ['POST', '/api/agent/raid-roster'],      // rows keyed by the guest's own id, never a member's; places them in the raid
+  ['POST', '/api/agent/mob-ticks'],        // memory only
 ];
+// The poll streams a guest gets while the raid view is on (index.js _handleAgentPoll). Everything else stays withheld:
+// tuning carries the tag-channel spec, and prefs / backfill / ui_edits / rescan / pop are keyed by a member's characters.
+const GUEST_RAID_VIEW_STREAMS = ['triggers', 'recent_fires'];
 let _guestRaidView = false;
 function setGuestRaidView(on) { _guestRaidView = !!on; }
 function guestRaidViewOn() { return _guestRaidView; }
@@ -1038,7 +1063,7 @@ module.exports = {
   sweepIdleSessions, hashToken, isIdleExpired,
   listSessionsForUser,
   guestRouteAllowed, GUEST_ALLOWED_ROUTES, GUEST_LABEL_MAX,   // the guest-link allowlist (test/guest-link.test.js)
-  GUEST_RAID_VIEW_ROUTES, setGuestRaidView, guestRaidViewOn,   // the visitors' raid view, behind flag_guest_raid_view
+  GUEST_RAID_VIEW_ROUTES, GUEST_RAID_VIEW_STREAMS, setGuestRaidView, guestRaidViewOn,   // visitors' raid view (§700)
   // the hub-session allowlists: everything a hub session may call, the free part of it, and the paid test
   // (test/mimic-link-hub.test.js, test/hub-sync.test.js)
   hubRouteAllowed, hubFreeRouteAllowed, hubPlanPaid, FREE_ROUTES, PAID_HUB_ROUTES, PLAYER_HUB,
