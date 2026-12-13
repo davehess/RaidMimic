@@ -13037,6 +13037,9 @@ async function _refreshOverlayTuningCache() {
     _overlayTuningCache.at = Date.now();   // don't hammer on failure
   }
 }
+// "Pause all visitors" (utils/guestLinks.js handlePause) writes the flag itself and asks for the next read to be fresh.
+try { require('./utils/guestLinks').setTuningInvalidator(() => { _overlayTuningCache.at = 0; }); }
+catch { /* the pause still writes the flag; the 60 s cache catches up */ }
 // ── /tag + officer channel join specs (the guild lead, 2026-09-03) ────────────────────
 // "We can save the channel:pass as an environmental variable for officer chat
 // and for tagging. The tagging piece is critical."
@@ -22737,7 +22740,7 @@ async function _handleAgentPoll(req, res) {
   // While an officer has the visitors' raid view on (flag_guest_raid_view, DECISIONS §700), a guest keeps the raid's
   // callouts and triggers and nothing else; the tuning bundle stays withheld (it carries the tag-channel spec).
   if (identity.scope === 'guest') {
-    const keep = mimicLink.guestRaidViewOn() ? mimicLink.GUEST_RAID_VIEW_STREAMS.filter(s => want.has(s)) : [];
+    const keep = mimicLink.guestRaidViewFor(identity) ? mimicLink.GUEST_RAID_VIEW_STREAMS.filter(s => want.has(s)) : [];
     want.clear();
     for (const s of keep) want.add(s);
   }
@@ -26847,6 +26850,17 @@ const httpServer = http.createServer(async (req, res) => {
       console.error('[guest-links] extend handler error:', err);
       if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'internal error' }));
+    }
+  }
+  // Visitor passes (DECISIONS §699-§701): allow / deny a visitor, revoke a running guest, pause the raid view. Officer-only.
+  for (const [route, fn] of [['decide', 'handleDecide'], ['revoke', 'handleRevoke'], ['pause', 'handlePause']]) {
+    if (req.method === 'POST' && req.url === `/api/agent/guest-links/${route}`) {
+      try { return await require('./utils/guestLinks')[fn](req, res); }
+      catch (err) {
+        console.error(`[guest-links] ${route} handler error:`, err);
+        if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'internal error' }));
+      }
     }
   }
 

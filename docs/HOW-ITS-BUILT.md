@@ -68,6 +68,15 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   guest without officer notes or authors (`_guestTriggerBundle`). Kept closed (Lashing trial, 2026-12-13): raid-roster and mob-ticks writes (spoofable
   member names), extended-target and raid-buff-queue (`?character=` reads any member's zone), target-buffs (unescaped ilike), character live-state,
   every other write, the tuning stream. `0` = pause all visitors.
+- **Visitor passes: ask, then an officer allows or denies (bot 4.1.43 + web 2.2.64, 2026-12-13, §699/§701)**. Table `visitor_passes`
+  (migration `20261213180000_visitor_passes.sql`; service role only). A Discord member holding a role in `VISITOR_ROLE_IDS` who signs in from
+  Mimic's link page fails the role gate in `web/app/auth/callback/route.ts` and lands in the visitor branch (`web/lib/visitorPass.ts`): it
+  records an ask, or stamps the link code as a guest pass when an officer has already allowed them, and always signs them out. Officers decide in
+  Mimic's Command Center "Visitors" card (agent forwards `/api/guest-decide`, `/api/guest-revoke`, `/api/guest-pause` → bot
+  `/api/agent/guest-links/decide|revoke|pause`, `utils/guestLinks.js`) or on `/admin/links` ("Visitors asking", `visitor-actions.ts`). A pass
+  lasts until 1 AM Eastern and carries `raid_view` (`guestRaidViewFor(identity)` in `utils/mimicLink.js`: the global switch AND the pass's own
+  choice). The officer-pasted code under "Guest links" is unchanged and is the fallback. Public walkthrough: `web/app/visit/page.tsx`.
+  Tests: `test/visitor-pass.test.js`, `test/visitor-pass-web.test.js`, `test/command-guests.test.js`.
 - **Extend and review (2026-10-30, §476)**: officer-only `GET /api/agent/guest-links` and `POST /api/agent/guest-links/extend` (`utils/guestLinks.js`;
   `forgetGuestSession` in `utils/mimicLink.js`). Extend is max(now, expiry) + 1 or 3 h; a key lapsed under 12 h can be revived, a revoked one never.
   Surfaces: the Command Center "Guests" card (agent `_guestLinksSnapshot` + `POST /api/guest-extend`, `apps/mimic/command.html`, beta only);

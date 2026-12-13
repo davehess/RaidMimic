@@ -110,6 +110,7 @@
   .chips button.unpin{color:var(--wp-gold)}
   .row.hv .rank{font-size:11px}
   .row.dim .nm,.row.dim .total{opacity:0.7}
+  .row.base .nm,.row.base .total{color:var(--wp-dim);opacity:0.7}
   .row .gap{color:var(--wp-text);opacity:0.75;font-size:11px;font-weight:500;margin-left:6px;font-variant-numeric:tabular-nums}
   /* The server's own number from a GM's #hatelist (test servers only): model vs answer key on one row. */
   .row .srv{color:var(--wp-gold);font-size:11px;font-weight:500;margin-left:6px;font-variant-numeric:tabular-nums}
@@ -149,6 +150,7 @@
       <button type="button" data-v="target">Target</button><button type="button" data-v="all">All</button><button type="button" data-v="fight">Fight</button>
       <span id="src" class="src"></span>
     </div>
+    <div id="offnote" class="ctl" style="display:none">Per-mob threat is off for now.</div>
     <div id="chips" class="chips"></div>
     <div id="rows" class="rows"></div>
     <div id="empty">waiting for combat…</div>
@@ -350,7 +352,9 @@
     var srv = e.server_hate != null ? 'srv ' + fmtK(+e.server_hate || 0)
       + (+e.server_bonus > 0 ? ' +' + fmtK(+e.server_bonus) : '') + (e.server_feigned ? ' FD' : '') : '';
     var pct = topHate > 0 ? Math.max(0, Math.min(100, hate / topHate * 100)) : 0;
-    return '<div class="' + cls + '"' + (rank === 1 ? ' title="most hate (Mimic\'s count; the server also favours melee range)"' : '') + '>'
+    var base = Array.isArray(e.est) && e.est.indexOf('baseline') >= 0;   // on the list at the engage 20, no real hate yet
+    if (base) cls += ' base';
+    return '<div class="' + cls + '"' + (base ? ' title="On the mob\'s list, no hate yet"' : rank === 1 ? ' title="most hate (Mimic\'s count; the server also favours melee range)"' : '') + '>'
       +    '<span class="rank">' + rank + '.</span>'
       +    '<span class="nm-wrap"><span class="nm">' + esc(label) + (gap ? '<span class="gap">' + esc(gap) + '</span>' : '') + (srv ? '<span class="srv">' + esc(srv) + '</span>' : '') + '</span></span>'
       +    '<span class="total">' + fmtK(hate) + '</span>'
@@ -361,7 +365,10 @@
   function buildBody(s, view, pin){
     var hv = s && s.hateView;
     var hasHate = !!(hv && Array.isArray(hv.mobs) && hv.mobs.length);
-    var out = { hasHate: hasHate, view: 'fight', html: '', chips: '', boss: '', empty: false,
+    // The fleet-wide way back (tuning flag_threat_fight_view, carried as hateViewOff): Fight, whatever was remembered.
+    var off = !!(s && s.hateViewOff === true);
+    if (off) view = 'fight';
+    var out = { hasHate: hasHate, view: 'fight', html: '', chips: '', boss: '', empty: false, off: off,
                 source: (hasHate && hv.source === 'merged') ? 'raid' : 'local' };
     if (!hasHate) {
       var fh = fightHtml(s);
@@ -428,8 +435,9 @@
     var elapsedEl= document.getElementById('elapsed');
     var fit = function(){ try { window.mimic && window.mimic.autoFitOverlay && window.mimic.autoFitOverlay(document.getElementById('wrap')); } catch (e) {} };
     var b = buildBody(s, _view, _pin);
-    ctlEl.style.display = b.hasHate ? 'flex' : 'none';
-    if (b.hasHate) {
+    ctlEl.style.display = (b.hasHate && !b.off) ? 'flex' : 'none';
+    document.getElementById('offnote').style.display = b.off ? 'block' : 'none';
+    if (b.hasHate && !b.off) {
       var btns = ctlEl.querySelectorAll('button[data-v]');
       for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('on', btns[i].getAttribute('data-v') === _view);
       document.getElementById('src').textContent = b.source;

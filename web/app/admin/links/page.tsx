@@ -29,6 +29,8 @@ import MainCombobox from './MainCombobox';
 import { authorizeMimicForMember } from './mimic-link-actions';
 import { authorizeMimicForGuest, revokeGuestSession, extendGuestSession } from './guest-link-actions';
 import { canExtendGuest, GUEST_EXTEND_HOURS } from '@/lib/guestLink';
+import { ASKING_WINDOW_MIN } from '@/lib/visitorPass';
+import { allowVisitorAction, denyVisitorAction } from './visitor-actions';
 import { createSiteAccessInvite } from './site-access-actions';
 import { loadAgentUploadStats, loadWhoForNames } from '@/lib/adminReads';
 import { GUILD_TAG } from '@/lib/guild';
@@ -510,10 +512,10 @@ function ExtendButtons({ id }: { id: string }) {
 export default async function AdminLinksPage({
   searchParams,
 }: {
-  searchParams: Promise<{ show?: string; mlok?: string; mlerr?: string; sitok?: string; sifor?: string; sierr?: string; gok?: string; gerr?: string }>;
+  searchParams: Promise<{ show?: string; mlok?: string; mlerr?: string; sitok?: string; sifor?: string; sierr?: string; gok?: string; gerr?: string; vok?: string; verr?: string }>;
 }) {
   await requireOfficer();
-  const { show, mlok, mlerr, sitok, sifor, sierr, gok, gerr } = await searchParams;
+  const { show, mlok, mlerr, sitok, sifor, sierr, gok, gerr, vok, verr } = await searchParams;
   const showInactive = show === 'inactive' || show === 'all';
   const showLinked   = show === 'linked'   || show === 'all';
   const showIgnored  = show === 'ignored'  || show === 'all';
@@ -878,6 +880,15 @@ export default async function AdminLinksPage({
     .limit(100);
   const guestSessions = (guestRaw ?? []) as GuestSession[];
   const guestNowMs = Date.now();
+  // Visitors asking for a pass right now (web/lib/visitorPass.ts): status asking, requested within the last hour.
+  const { data: askingRaw } = await admin
+    .from('visitor_passes')
+    .select('discord_id, display_name, requested_at')
+    .eq('status', 'asking')
+    .gt('requested_at', new Date(guestNowMs - ASKING_WINDOW_MIN * 60_000).toISOString())
+    .order('requested_at', { ascending: false })
+    .limit(20);
+  const visitorsAsking = (askingRaw ?? []) as { discord_id: string; display_name: string | null; requested_at: string }[];
   const guestActive  = guestSessions.filter(g => !g.revoked_at && g.expires_at && new Date(g.expires_at).getTime() > guestNowMs);
   const guestExpired = guestSessions.filter(g => !guestActive.includes(g));
   const guestApproverName = (id: string | null) => {
@@ -959,6 +970,51 @@ export default async function AdminLinksPage({
             Authorize link
           </button>
         </form>
+      </section>
+
+      {/* Visitors asking: a Visitor-role member pressed Sign in in Mimic. Actions: visitor-actions.ts. */}
+      <section className="bg-panel border border-border rounded-lg p-6">
+        <h2 className="text-xl text-gold mb-1">🎟 Visitors asking</h2>
+        {vok && (
+          <p className="mt-2 text-sm text-green">{vok === 'denied' ? '✓ Pass declined for tonight.' : '✓ Pass allowed until 1 AM Eastern.'}</p>
+        )}
+        {verr && (
+          <p className="mt-2 text-sm text-red">
+            {({
+              no_actor:      'Your officer record was not found; sign out and back in.',
+              bad_id:        'That visitor id looks wrong.',
+              not_found:     'That visitor is not asking any more.',
+              update_failed: 'Couldn’t save (database error). Try again in a moment.',
+            } as Record<string, string>)[verr] || `Error: ${verr}`}
+          </p>
+        )}
+        {visitorsAsking.length === 0 ? (
+          <p className="mt-2 text-sm text-dim">Nobody is asking right now.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {visitorsAsking.map(v => {
+              const mins = Math.max(0, Math.round((guestNowMs - new Date(v.requested_at).getTime()) / 60000));
+              return (
+                <li key={v.discord_id} className="flex flex-wrap items-center gap-3 border-t border-border pt-2 text-sm">
+                  <span className="w-40">{v.display_name || 'Visitor'}</span>
+                  <span className="text-dim">asked {mins} min ago</span>
+                  <form action={allowVisitorAction} className="flex items-center gap-2 ml-auto">
+                    <input type="hidden" name="discord_id" value={v.discord_id} />
+                    <select name="raid_view" defaultValue="0" className="bg-bg border border-border rounded px-2 py-1">
+                      <option value="0">Upload only</option>
+                      <option value="1">+ Raid view</option>
+                    </select>
+                    <button type="submit" className="bg-accent hover:bg-blue text-white text-sm rounded px-3 py-1">Allow</button>
+                  </form>
+                  <form action={denyVisitorAction}>
+                    <input type="hidden" name="discord_id" value={v.discord_id} />
+                    <button type="submit" className="text-red hover:underline text-sm">Deny</button>
+                  </form>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
 
       {/* Guest links (the guild lead, 2026-10-30): a raider from another guild who should be able to contribute to

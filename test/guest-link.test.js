@@ -190,7 +190,7 @@ describe('guest raid view switch', () => {
   it('the poll keeps only triggers and recent_fires for a guest, and only while the switch is on', () => {
     expect(mimicLink.GUEST_RAID_VIEW_STREAMS).toEqual(['triggers', 'recent_fires']);
     const poll = stripJs(sliceBlock(readSource(BOT_INDEX), 'async function _handleAgentPoll(req, res) {', '\n}\n'));
-    expect(poll).toMatch(/mimicLink\.guestRaidViewOn\(\) \? mimicLink\.GUEST_RAID_VIEW_STREAMS\.filter\(s => want\.has\(s\)\) : \[\]/);
+    expect(poll).toMatch(/mimicLink\.guestRaidViewFor\(identity\) \? mimicLink\.GUEST_RAID_VIEW_STREAMS\.filter\(s => want\.has\(s\)\) : \[\]/);
     expect(poll).toMatch(/_guestTriggerBundle\(identity, await _guildTriggersFor\(/);
     const gt = stripJs(sliceBlock(readSource(BOT_INDEX), 'async function _handleAgentGuildTriggers(req, res) {', '\n}\n'));
     expect(gt).toMatch(/_guestTriggerBundle\(identity, await _guildTriggersFor\(/);
@@ -255,7 +255,7 @@ describe('bot wiring', () => {
 
   it('the poll serves a guest no stream unless the raid view is on (then only triggers and recent_fires)', () => {
     const poll = stripJs(sliceBlock(idx, 'async function _handleAgentPoll(req, res) {', '\n}\n'));
-    expect(poll).toMatch(/if \(identity\.scope === 'guest'\) \{\s*const keep = mimicLink\.guestRaidViewOn\(\)[^\n]*: \[\];\s*want\.clear\(\);\s*for \(const s of keep\) want\.add\(s\);/);
+    expect(poll).toMatch(/if \(identity\.scope === 'guest'\) \{\s*const keep = mimicLink\.guestRaidViewFor\(identity\)[^\n]*: \[\];\s*want\.clear\(\);\s*for \(const s of keep\) want\.add\(s\);/);
   });
 });
 

@@ -70,7 +70,8 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
-  "4.1.17": ["Threat meter: melee no longer reads about double. Each swing is now priced from your recent normal hits, not your biggest hit ever, and it resets each fight.", "Threat meter: everyone starts at the 20 hate the server gives on engage, pure casters count the 20% less spell hate most have at 65, and a healer now shows on the list.", "Officers: the Command Center's Guests card is now Visitors. Allow or deny a visitor who asks, pick what they see, see who is running, revoke one, or pause them all."],
+  "4.1.18": ["Threat meter: a weapon swap or a discipline no longer freezes your melee hate. Three big hits in a row become the new normal.", "Threat meter: someone on a mob's list with no hate yet now shows dimmed, so the list reads as who is next.", "Officers: Deny, Revoke and Hide raid view now take two presses, so a slip mid-fight cannot remove a visitor."],
+  "4.1.17": ["Threat meter: melee no longer reads about double. Each swing is now priced from your recent normal hits, not your biggest hit ever, and it resets each fight.", "Threat meter: everyone on a mob's list starts at the small amount of hate the server gives on engage, and pure casters count a little less spell hate, as in game.", "Officers: the Command Center's Guests card is now Visitors. Allow or deny a visitor who asks, pick what they see, see who is running, revoke one, or pause them all."],
   "4.1.16": ["Threat meter: heals now count the hate the server gives them for a high-level tank, and the top row's tooltip says it is Mimic's own count."],
   "4.1.15": ["Threat meter: if you play several characters on one PC, each one's hate now counts on every mob's list, even before the raid lists arrive.", "On a test server, a GM's hate list shows next to Mimic's own number on the meter, to check it against the server."],
   "4.1.14": ["Threat meter: each mob now has its own hate list. It shows your target's list first, with a tap to see any other mob, or every mob at once.", "The lists are shared across everyone running Mimic, so the meter shows the whole raid, not only what your log saw.", "Your spells now count the hate the server gives them, resisted casts included. The old fight-wide meter is still one tap away."],
@@ -11559,7 +11560,11 @@ class HateModel {
   }
   _window(player) {
     let w = this.recentHits.get(player);
-    if (!w) { w = { hits: [], hitMs: [], first: 0, critAt: -Infinity }; this.recentHits.set(player, w); }
+    if (!w) {
+      if (this.recentHits.size >= 300) this.recentHits.delete(this.recentHits.keys().next().value);   // bounded: noteCrit sees NPC names too
+      w = { hits: [], hitMs: [], first: 0, critAt: -Infinity, rejected: 0 };
+      this.recentHits.set(player, w);
+    }
     return w;
   }
   // The per-swing amount (before k): the mean of the recent normal hits, or the first hit seen until there are enough.
@@ -11575,8 +11580,13 @@ class HateModel {
     if (!w.first) w.first = amount;
     if (w.hits.length >= HATE_SWING_MIN_N) {
       const mean = w.hits.reduce((a, b) => a + b, 0) / w.hits.length;
-      if (amount > mean * HATE_SWING_OUTLIER) return;   // a crit or double hit that no crit line flagged
+      if (amount > mean * HATE_SWING_OUTLIER) {
+        // a crit or double hit that no crit line flagged; but 3 in a row is a new normal (weapon swap, a discipline)
+        if (++w.rejected < 3) return;
+        w.hits.length = 0; w.hitMs.length = 0;
+      }
     }
+    w.rejected = 0;
     w.hits.push(amount); w.hitMs.push(ms);
     if (w.hits.length > HATE_SWING_WINDOW) { w.hits.shift(); w.hitMs.shift(); }
   }
@@ -21401,6 +21411,8 @@ function _hateUploadLists(snap) {
       .map(e => ({ name: e.name, hate: e.hate, est: e.est || [], pet_owner: e.pet_owner || null })) }));
 }
 const HATE_MERGED_FRESH_MS = 10_000;
+// Fleet-wide way back for the per-mob threat view: tuning `flag_threat_fight_view` = 1 -> true (0, absent, non-numeric -> false).
+function _hateViewOff() { return tuneNum('flag_threat_fight_view', 0) === 1; }
 // The threat meter's per-mob view (`hateView` on /api/state). Each mob's list is the bot's raid-wide merge when one is
 // fresh, with this agent's own lists laid over it: the watched character's own row (and their pet's) always comes
 // from here, since it is live and the merge is a few seconds old; anyone else takes the higher of the two. Mobs: the
@@ -21770,6 +21782,7 @@ function _serializeForDashboard() {
     // when no per-character entry exists, preserving single-character UX.
     hate: _hateSnapshotLive(),
     hateView: _hateViewLive(_activeCharacter),
+    hateViewOff: _hateViewOff(),   // tuning flag_threat_fight_view = 1: the overlay shows the fight-wide view only
     currentEncounterThreat: (() => {
       const map = stats.currentEncounterThreatByChar || {};
       const active = _activeCharacter;
@@ -40116,14 +40129,23 @@ const COMMAND_HTML = `<!doctype html>
     h = h % 12; if (h === 0) h = 12;
     return h + (m ? ':' + (m < 10 ? '0' : '') + m : '') + ' ' + ap;
   }
-  function visBtn(cls, act, attrs, label, key){
-    return '<button type="button" class="vbtn ' + cls + '" data-vact="' + act + '" ' + attrs
-         + (_visPend[key] ? ' disabled' : '') + '>' + esc(label) + '</button>';
+  // Deny, Revoke and Hide/Show raid view take two presses: the first arms the button for 3 seconds (its label asks),
+  // the second performs it. The armed key and deadline live here so the card's re-render keeps drawing it armed.
+  var _visArm = null;   // { key, until }
+  var VIS_ARM_MS = 3000;
+  function visArmed(armKey, now){
+    if (_visArm && _visArm.until <= now) _visArm = null;
+    return !!(armKey && _visArm && _visArm.key === armKey);
+  }
+  function visBtn(cls, act, attrs, label, key, armKey, armLabel, now){
+    var armed = armKey ? visArmed(armKey, now) : false;
+    return '<button type="button" class="vbtn ' + cls + (armed ? ' armed' : '') + '" data-vact="' + act + '" ' + attrs
+         + (_visPend[key] ? ' disabled' : '') + '>' + esc(armed ? armLabel : label) + '</button>';
   }
   function visErrLine(key, now){
     var er = _visErr[key];
     if (er && er.until <= now) { delete _visErr[key]; er = null; }
-    return er ? '<div class="verr">' + "Couldn't reach the bot. Try again." + '</div>' : '';
+    return er ? '<div class="verr">' + "Didn't go through. Check the list and try again." + '</div>' : '';
   }
   function guestsHtml(list, asking, rvOn){
     var now = Date.now();
@@ -40159,11 +40181,11 @@ const COMMAND_HTML = `<!doctype html>
         h += '<div class="row guest-row vrow"><span class="vdot ask"></span>'
            +   '<span class="vwho"><span class="nm" title="' + esc(as.name || 'Visitor') + '">' + esc(as.name || 'Visitor') + '</span><span class="gsub">' + esc(asub) + '</span></span>'
            +   '<span class="vctl"><span class="vseg">'
-           +     '<button type="button" class="vopt' + (raid ? '' : ' on') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="upload">Upload only</button>'
-           +     '<button type="button" class="vopt' + (raid ? ' on' : '') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="raid">+ Raid view</button>'
+           +     '<button type="button" class="vopt' + (raid ? '' : ' on') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="upload" title="Their fights reach the guild. They see nothing of ours.">Upload only</button>'
+           +     '<button type="button" class="vopt' + (raid ? ' on' : '') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="raid" title="They also get our callouts and timers.">+ Raid view</button>'
            +   '</span>'
            +   visBtn('allow', 'allow', 'data-vid="' + esc(aid) + '"', 'Allow', kd)
-           +   visBtn('danger', 'deny', 'data-vid="' + esc(aid) + '"', 'Deny', kd)
+           +   visBtn('danger', 'deny', 'data-vid="' + esc(aid) + '"', 'Deny', kd, 'deny:' + aid, 'Deny?', now)
            +   '</span></div>' + visErrLine(kd, now);
       }
       for (var ri = 0; ri < rows.length; ri++) {
@@ -40191,14 +40213,14 @@ const COMMAND_HTML = `<!doctype html>
            +   '<span class="gsub gwhen ' + cls + '">' + esc(when) + '</span>'
            +   '<span class="gsub gn">' + esc(vtxt) + ' · ' + n + (n === 1 ? ' fight' : ' fights') + '</span></span>'
            +   ctl
-           +   visBtn('danger', 'revoke', 'data-guest-id="' + esc(gg.id) + '"', 'Revoke', kr)
+           +   visBtn('danger', 'revoke', 'data-guest-id="' + esc(gg.id) + '"', 'Revoke', kr, 'revoke:' + gg.id, 'Revoke?', now)
            +   '</div>' + visErrLine(kr, now);
       }
       h += '</div>';
       if (rvOn === true || rvOn === false) {
         var paused = rvOn === false, kp = 'p:all';
-        h += '<div class="vpause"><span class="vnote">' + (paused ? 'Raid view is hidden from every visitor' : '<b>PvP or private pull?</b> Hide the raid view from every visitor') + '</span>'
-           +   visBtn('danger', 'pause', 'data-vpaused="' + (paused ? '0' : '1') + '"', paused ? 'Resume visitors' : 'Pause all visitors', kp)
+        h += '<div class="vpause"><span class="vnote">' + (paused ? 'Raid view is hidden from every visitor. Uploads keep working.' : '<b>PvP or private pull?</b> Hides our callouts and timers from every visitor. Uploads keep working.') + '</span>'
+           +   visBtn('danger', 'pause', 'data-vpaused="' + (paused ? '0' : '1') + '"', paused ? 'Show raid view' : 'Hide raid view (all)', kp, 'pause', paused ? 'Show?' : 'Hide?', now)
            +   '</div>' + visErrLine(kp, now);
       }
     }
@@ -40227,6 +40249,17 @@ const COMMAND_HTML = `<!doctype html>
   function visitorPress(btn){
     var act = btn.getAttribute('data-vact');
     var vid = btn.getAttribute('data-vid');
+    var armKey = act === 'deny' ? 'deny:' + vid : act === 'revoke' ? 'revoke:' + btn.getAttribute('data-guest-id') : act === 'pause' ? 'pause' : null;
+    if (armKey) {
+      var t = Date.now();
+      if (!visArmed(armKey, t)) {   // first press: arm it for 3 seconds, then draw it back
+        _visArm = { key: armKey, until: t + VIS_ARM_MS };
+        if (_lastState) render(_lastState);
+        setTimeout(function(){ if (_lastState) render(_lastState); }, VIS_ARM_MS + 50);
+        return;
+      }
+      _visArm = null;
+    }
     if (act === 'view') {
       if (vid) { _visView[vid] = btn.getAttribute('data-vval') === 'raid' ? 'raid' : 'upload'; if (_lastState) render(_lastState); }
     } else if (act === 'allow' || act === 'deny') {
@@ -78203,7 +78236,7 @@ module.exports = {
   buffDurationFactorFor,
   _durationWithExtensions, _reinforcementPct, _setDurationFociCatalog, _castingKit, _ownDurTicks, _statsForTest: () => stats,
   SOURCELESS_SPELLS, BARD_SONGS,
-  EncounterBuilder, HateModel, _hateSnapshotLive, _hateSpellAmount, _hateViewLive, _hateUploadLists, _hateUploaderBuilders,
+  EncounterBuilder, HateModel, _hateSnapshotLive, _hateSpellAmount, _hateViewLive, _hateViewOff, _overlayTuningForTest: (t) => { _overlayTuning = t; }, _hateUploadLists, _hateUploaderBuilders,
   _hateTruthLine, _hateTruthFinish, _hateTruthFromServer, _hateTruthForTest: () => _hateTruth, HATE_TRUTH_FILE, _pipeMeleeIngest,characterFromFilename, isBackupLogFile, _splitBackupSuffix,
   trackChChainLine, chChainSnapshot, chChainOwnKind, _serializeCommandCenterState, removeChChainSlot, chChainLettersSnapshot, chParseLetters,
   _parseSntpReply,

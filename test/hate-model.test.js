@@ -391,6 +391,28 @@ describe('swing estimate: the mean of recent normal hits', () => {
     m.noteCrit('Aldenmar', T0 + 20500);                                    // ... unless the crit line follows it
     expect(m._typicalHit('Aldenmar')).toBe(100);
   });
+  it('a step up in real damage is adopted after 3 in a row; a lone spike among normal hits is still excluded', () => {
+    const m = model({ swingK: () => 1 });
+    for (let i = 0; i < 5; i++) m.onSwing('Aldenmar', MOB, { hit: true, amount: 100 }, T0 + i * 1000);
+    m.onSwing('Aldenmar', MOB, { hit: true, amount: 400 }, T0 + 5000);
+    expect(m._typicalHit('Aldenmar')).toBe(100);                           // one 400 among 100s: excluded
+    m.onSwing('Aldenmar', MOB, { hit: true, amount: 100 }, T0 + 6000);     // a normal hit resets the run
+    for (let i = 0; i < 6; i++) m.onSwing('Aldenmar', MOB, { hit: true, amount: 400 }, T0 + 7000 + i * 1000);
+    expect(m._typicalHit('Aldenmar')).toBe(400);                           // 400s became the new normal
+  });
+  it('a first line that is a crit still seeds the estimate from the next normal hit', () => {
+    const m = model({ swingK: () => 1 });
+    m.noteCrit('Aldenmar', T0);
+    m.onSwing('Aldenmar', MOB, { hit: true, amount: 300 }, T0 + 100);      // the crit's damage line: skipped
+    expect(m._typicalHit('Aldenmar')).toBe(0);
+    m.onSwing('Aldenmar', MOB, { hit: true, amount: 120 }, T0 + 20000);
+    expect(m._typicalHit('Aldenmar')).toBe(120);
+  });
+  it('the hit-window map stays bounded when crit lines name many attackers', () => {
+    const m = model({ swingK: () => 1 });
+    for (let i = 0; i < 1000; i++) m.noteCrit('an npc ' + i, T0 + i);
+    expect(m.recentHits.size).toBeLessThanOrEqual(300);
+  });
   it('the window resets when a mob dies, when the observer zones, and when the player dies', () => {
     for (const reset of [(m) => m.onMobDeath(MOB), (m) => m.onSelfZone('Aldenmar', []), (m) => m.onPlayerDeath('Aldenmar', T0 + 5000)]) {
       const m = model({ swingK: () => 1 });
