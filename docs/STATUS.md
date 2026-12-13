@@ -489,6 +489,17 @@ next touch one rather than assuming a missing row means a missing doc.
     the decision and the officer's name and removes the buttons. Lines posted before 4.1.46 have no buttons. A button
     decides only a pass still `asking` (`onlyIfAsking`: a conditional write); otherwise the line says it was already
     decided. The press logic is `utils/visitorPing.js` `handleButton`, tested with fake interactions.
+    **Passes running low (bot 4.1.47, DECISIONS §704; `utils/visitorExpiry.js`, `test/visitor-expiry.test.js`):** the guild
+    lead, 2026-12-13: *"extend to 1hr from now and list all of the visitors/guests"*, *"how many times they've been
+    guests"*. Every minute the bot reads live guest sessions; when the soonest ends within 15 minutes it posts one line in
+    the same channel listing every live guest (minutes left; "visit N" from the `visitor_allowed` audit rows, or "guest
+    link" for an officer-pasted code) with "+1h <name>" per guest (19 at most) and "Extend everyone +1h". Once per guest
+    and expiry (`<session id>@<expires_at>` keys in `bot_kv` `visitor_expiry_notice` and in memory), so a visitor allowed
+    after a line goes out gets one too; the line is posted first and recorded only once it landed, so a Discord failure
+    retries next minute. An extend sets the guest session, and the visitor pass behind it, to an hour from now, reaching
+    guests whose time ran out in the last 15 minutes ("everyone") or two hours (one named guest), never shortening a later expiry and never touching a revoked one;
+    the line names exactly who was extended; officers only; audited `guest_link_extended` via `discord_button`.
+    Tonight's passes end at 1 AM ET, so the first line would come at 12:45 AM.
   - Tests: `test/mimic-tripwire.test.js`, `test/tripwire-grade.test.js`, `test/spell-hate-agent.test.js`, `test/hate-model.test.js`, `test/threatmeter-per-mob.test.js`, `test/mimic-bot-test-url.test.js`, `test/hate-sim-bot.test.js`.
   - **Waiting on:** the test-server run (`docs/RUNBOOK-mimic-tripwire.md`); its grade gates the 3.3.0 cut (DECISIONS §698).
 - **🧪 Threat meter: one hate list per mob, raid-wide, at the server's spell values (2026-12-13, agent 4.1.14 on `beta` + bot 4.1.40 on `main`; DECISIONS §697)**: the guild lead: *"threat is something that is target by target, so we need a way to track that for multiple targets."*
