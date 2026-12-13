@@ -480,7 +480,15 @@ next touch one rather than assuming a missing row means a missing doc.
     **Seen live 2026-12-13, 2:20 PM ET:** a test request posted its line within 30 s and the guild lead's Allow (raid
     view on) set the pass until 1 AM Eastern. The line landed in the audit-trail thread (no alert channel is set), so
     **bot 4.1.45** posts to `OFFICER_ALERT_CHANNEL_ID`, else the channel the audit thread sits in, falling back to the
-    thread if that channel refuses.
+    thread if that channel refuses. A real visitor's line posted at 6:27 PM ET.
+    **Buttons (bot 4.1.46, DECISIONS §703):** the guild lead, 2026-12-13: *"add buttons to this for accept, accept with
+    raid page, reject"*. Allow / Allow + raid view / Deny under each line (`visitor_decide:<decision>:<discord id>`,
+    `utils/visitorPing.js` `parseButtonId`). `handleVisitorButton` in `index.js` checks `hasOfficerRole` first, then
+    decides through `utils/guestLinks.js` `decideVisitor`, the function the Command Center's route now also calls (same
+    pass write, code stamp, session revoke and audit row, audited `via: discord_button`), then rewrites the line with
+    the decision and the officer's name and removes the buttons. Lines posted before 4.1.46 have no buttons. A button
+    decides only a pass still `asking` (`onlyIfAsking`: a conditional write); otherwise the line says it was already
+    decided. The press logic is `utils/visitorPing.js` `handleButton`, tested with fake interactions.
   - Tests: `test/mimic-tripwire.test.js`, `test/tripwire-grade.test.js`, `test/spell-hate-agent.test.js`, `test/hate-model.test.js`, `test/threatmeter-per-mob.test.js`, `test/mimic-bot-test-url.test.js`, `test/hate-sim-bot.test.js`.
   - **Waiting on:** the test-server run (`docs/RUNBOOK-mimic-tripwire.md`); its grade gates the 3.3.0 cut (DECISIONS §698).
 - **🧪 Threat meter: one hate list per mob, raid-wide, at the server's spell values (2026-12-13, agent 4.1.14 on `beta` + bot 4.1.40 on `main`; DECISIONS §697)**: the guild lead: *"threat is something that is target by target, so we need a way to track that for multiple targets."*

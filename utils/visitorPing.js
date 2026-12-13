@@ -36,7 +36,61 @@ function cleanName(raw) {
 }
 
 function pingLine(name) {
-  return `🎟 **${cleanName(name)}** is asking to raid with us tonight as a visitor. Allow or deny: Mimic's Command Center → Visitors, or ${ALLOW_URL}`;
+  return `🎟 **${cleanName(name)}** is asking to raid with us tonight as a visitor. Allow or deny with the buttons below, in Mimic's Command Center → Visitors, or ${ALLOW_URL}`;
+}
+
+// The three buttons under a line (the guild lead, 2026-12-13: "add buttons to this for accept, accept with raid page,
+// reject"). The custom id carries the decision and the visitor's Discord id; index.js handleVisitorButton checks the
+// presser is an officer and decides through utils/guestLinks.js decideVisitor, the same function the Command Center uses.
+const BUTTON_PREFIX = 'visitor_decide:';
+const BUTTONS = [
+  { decision: 'allow', label: 'Allow' },
+  { decision: 'allow_rv', label: 'Allow + raid view' },
+  { decision: 'deny', label: 'Deny' },
+];
+function buttonId(decision, discordId) { return `${BUTTON_PREFIX}${decision}:${discordId}`; }
+// The decision a button id carries, or null for anything else (an old message, a forged id).
+function parseButtonId(customId) {
+  const m = /^visitor_decide:(allow|allow_rv|deny):(\d{15,22})$/.exec(String(customId || ''));
+  if (!m) return null;
+  return { discordId: m[2], allow: m[1] !== 'deny', raidView: m[1] === 'allow_rv' };
+}
+// The line as it reads once decided, so the channel shows who did what and the buttons can go.
+// noSignIn: an Allow found no Mimic sign-in waiting to let in (the visitor's code had expired or was never made).
+function decidedLine(original, d, officerName, noSignIn) {
+  const what = !d.allow ? '❌ Denied' : d.raidView ? '✅ Allowed with raid view' : '✅ Allowed (upload only)';
+  const note = d.allow && noSignIn ? ' (no Mimic sign-in was waiting: they sign in again from Mimic)' : '';
+  return `${String(original || '').split('\n')[0]}\n${what} by ${cleanName(officerName)}${note}`;
+}
+// The line once someone else decided first (another officer's button, or the Visitors card).
+function alreadyLine(original, status) {
+  const what = status === 'allowed' ? 'already allowed' : status === 'denied' ? 'already denied' : 'already decided';
+  return `${String(original || '').split('\n')[0]}\nℹ️ This visitor was ${what}; nothing changed. Change it in Mimic's Command Center → Visitors.`;
+}
+
+// A press on one of the three buttons. deps: { isOfficer(member), rolesText(), decide(identity, id, allow, raidView) }
+// where decide resolves { code, body, stamped } (utils/guestLinks.js decideVisitor with onlyIfAsking). Officers only,
+// checked before anything else is awaited or decided. Every Discord call is caught: a failed edit never throws out.
+async function handleButton(interaction, deps) {
+  const ephemeral = (content) => ({ flags: 64, content });   // 64 = MessageFlags.Ephemeral
+  const d = parseButtonId(interaction && interaction.customId);
+  if (!d) return interaction.reply(ephemeral('❌ That button is not one this bot made.')).catch(() => {});
+  if (!interaction.member || !deps.isOfficer(interaction.member))
+    return interaction.reply(ephemeral(`❌ Only officers can let a visitor in. Roles required: ${deps.rolesText()}`)).catch(() => {});
+  try { await interaction.deferUpdate(); } catch { return; }   // the interaction expired: Discord already showed a failure
+  const name = (interaction.member && interaction.member.displayName) || (interaction.user && interaction.user.username) || 'an officer';
+  let r;
+  try { r = await deps.decide({ discord_id: interaction.user.id, display_name: name }, d.discordId, d.allow, d.raidView); }
+  catch { r = { code: 503 }; }
+  const original = interaction.message && interaction.message.content;
+  if (r && r.code === 200) {
+    return interaction.editReply({ content: decidedLine(original, d, name, d.allow && !r.stamped), components: [], allowedMentions: { parse: [] } }).catch(() => {});
+  }
+  if (r && r.code === 409) {
+    return interaction.editReply({ content: alreadyLine(original, r.body && r.body.status), components: [], allowedMentions: { parse: [] } }).catch(() => {});
+  }
+  const why = r && r.code === 404 ? 'that visitor is no longer on the list' : 'the store did not answer; try again in a moment';
+  return interaction.followUp(ephemeral(`❌ Not done: ${why}.`)).catch(() => {});
 }
 
 // Where a line is posted, in order of trying. A channel named on purpose (explicit) is used as it is. The fallback is
@@ -75,7 +129,7 @@ function pickNew(rows, mark, nowMs, lastById) {
   return { send: out, mark: new Date(newest).toISOString() };
 }
 
-// One pass. deps: { guildId, select(table, query), upsert(table, rows, onConflict), send(text), now() }.
+// One pass. deps: { guildId, select(table, query), upsert(table, rows, onConflict), send(text, visitorDiscordId), now() }.
 // Returns the number of lines posted. Never throws.
 function createPinger(deps) {
   const lastById = new Map();
@@ -114,7 +168,7 @@ function createPinger(deps) {
       for (const r of picked.send) {
         // A ceiling for the whole channel: many throwaway accounts cannot post more than this in an hour.
         if (hourCount >= MAX_PER_HOUR) { say(nowMs, `over ${MAX_PER_HOUR} lines this hour; the rest are on the Visitors card only`); break; }
-        try { await deps.send(pingLine(r.name)); lastById.set(r.id, nowMs); n++; hourCount++; }
+        try { await deps.send(pingLine(r.name), r.id); lastById.set(r.id, nowMs); n++; hourCount++; }
         catch (e) { say(nowMs, `a line could not be posted (${e && e.message ? e.message : 'send failed'}); that request shows on the Visitors card only`); }
       }
       if (lastById.size > 200) lastById.clear();
@@ -124,4 +178,5 @@ function createPinger(deps) {
   };
 }
 
-module.exports = { createPinger, pickNew, pingLine, cleanName, postTargets, KV_KEY, MAX_AGE_MS, MAX_PER_TICK, MAX_PER_HOUR, REPEAT_MS, ALLOW_URL };
+module.exports = { createPinger, pickNew, pingLine, cleanName, postTargets, buttonId, parseButtonId, decidedLine, alreadyLine, handleButton,
+  BUTTONS, BUTTON_PREFIX, KV_KEY, MAX_AGE_MS, MAX_PER_TICK, MAX_PER_HOUR, REPEAT_MS, ALLOW_URL };
