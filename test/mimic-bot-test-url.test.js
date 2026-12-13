@@ -1,4 +1,4 @@
-// A test run against a local stand-in bot (docs/RUNBOOK-hate-sim.md): Mimic launched with MIMIC_BOT_URL talks to that
+// A test run against a local stand-in bot (scripts/hate-sim-bot.js; docs/RUNBOOK-mimic-tripwire.md): Mimic launched with MIMIC_BOT_URL talks to that
 // bot instead of the guild's, but only a localhost address is taken, and the override is read at call time, never saved.
 import { describe, it, expect, afterEach } from 'vitest';
 import { readSource, sliceBlock, evalBlock, stripJs, ROOT } from './_source-slice.js';

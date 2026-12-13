@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.16": ["Threat meter: heals now count the hate the server gives them for a high-level tank, and the top row's tooltip says it is Mimic's own count."],
   "4.1.15": ["Threat meter: if you play several characters on one PC, each one's hate now counts on every mob's list, even before the raid lists arrive.", "On a test server, a GM's hate list shows next to Mimic's own number on the meter, to check it against the server."],
   "4.1.14": ["Threat meter: each mob now has its own hate list. It shows your target's list first, with a tap to see any other mob, or every mob at once.", "The lists are shared across everyone running Mimic, so the meter shows the whole raid, not only what your log saw.", "Your spells now count the hate the server gives them, resisted casts included. The old fight-wide meter is still one tap away."],
   "4.1.13": ["Set up for me now also turns on Zeal's melee messages (needs a Zeal that has them; older Zeal ignores the setting).", "Behind the scenes: when those messages arrive, Mimic counts your own swings from them, off-hand and misses included, instead of from the log."],
@@ -11472,6 +11473,7 @@ class HateModel {
     this.spellHate = opts.spellHate || _hateSpellHate;
     this.mobMaxHp  = opts.mobMaxHp  || _hateMobMaxHp;
     this.mobLevel  = opts.mobLevel  || _hateMobLevel;
+    this.playerLevel = opts.playerLevel || _hatePlayerLevel;
     this.swingK    = opts.swingK    || (() => tuneNum('hate_swing_k', HATE_SWING_K_DEFAULT));
     this.now       = opts.now       || Date.now;   // wall clock for the pipe-activity window (injectable for tests)
     this._pipeAt   = new Map();  // player -> wall ms of the last melee pipe message for that player's own swings
@@ -11639,15 +11641,16 @@ class HateModel {
   // A heal seen by this observer. Each NPC with the healed player on its list has a 50% chance to notice and then adds
   // 1 + 2*healed/3 (capped 800 when the mob is level 50 or under, else 1500); the log cannot say which did, so the
   // expected value (half) goes onto every list that holds the healed player. The cap is the server's per-notice cap.
-  onHeal(healer, target, amount, ms, mobLevel) {
+  // The cap goes by the HEALED player's level, not the mob's (aggro.cpp CheckHealAggroAmount: tlevel = the heal's target).
+  onHeal(healer, target, amount, ms, targetLevel) {
     ms = HateModel._t(ms);
     if (!healer || !target || !(amount > 0)) return 0;
+    const lvl = Number(targetLevel != null ? targetLevel : this.playerLevel(target));
+    const cap = lvl > 0 && lvl <= 50 ? 800 : 1500;
     let touched = 0;
     for (const list of [...this.lists.values()]) {
       if (!this._expire(list, ms)) { this.lists.delete(list.key); continue; }
       if (!list.entries.has(target)) continue;
-      const lvl = Number(mobLevel != null ? mobLevel : this.mobLevel(list.mob));
-      const cap = lvl > 0 && lvl <= 50 ? 800 : 1500;
       const e = this._ensure(list, healer, ms, null);
       e.est.add('heal');
       this._add(e, 0.5 * Math.min(cap, 1 + Math.floor(2 * amount / 3)), ms);
@@ -11768,6 +11771,13 @@ function _hateMobMaxHp(mob) {
 }
 function _hateMobLevel(mob) {
   try { const m = _npcMobInfoFor(mob); return m && Number(m.level) > 0 ? Number(m.level) : null; } catch { return null; }
+}
+// A player's level from /who, else the era cap (a raider is almost always at it).
+function _hatePlayerLevel(name) {
+  try {
+    const w = whoData.get(String(name || '').toLowerCase());
+    return w && Number(w.level) > 0 ? Number(w.level) : _assumedCasterLevel();
+  } catch { return null; }
 }
 // The hate one cast adds to one mob, from the spell catalog's `hx` (the bot computes it from the server's rule for a
 // level-cap caster: utils/spellHate.js spellHateDescriptor). A copy of utils/spellHate.js spellHateAmount; the agent ships
@@ -12190,7 +12200,7 @@ class EncounterBuilder {
   _threatLine(line) {
     if (!line || !this.character) return;
     // A GM's #hatelist on a test server: the server's own list for the GM's target (_hateTruthLine).
-    if (line.indexOf('- name: ') !== -1 && !this.silent && _hateTruthLine(line, this._hateSelfTarget(), this.character)) return;
+    if (line.indexOf('- name: ') !== -1 && !this.silent && _hateTruthOn() && _hateTruthLine(line, this._hateSelfTarget(), this.character)) return;
     if (line.indexOf('LOADING, PLEASE WAIT') !== -1) {
       if (!/\]\s+LOADING, PLEASE WAIT/.test(line)) return;
       this._castHatePending = null;
@@ -21381,7 +21391,11 @@ function _hateViewLive(activeCharacter) {
 const HATE_TRUTH_FRESH_MS = 120 * 1000;
 const HATE_TRUTH_FILE = path.join(__dirname, 'logsync.hate-truth.jsonl');
 const HATE_TRUTH_MAX_BYTES = 20 * 1024 * 1024;
-const HATE_TRUTH_RX = /\]\s+- name: (.+?) \(([A-Za-z ]+)\), timer: (-?\d+), damage: (-?\d+)(?: \((-?\d+)\))?, hate: (-?\d+)(?: \((feigned|-?\d+)\))?\s*$/;
+// Anchored to the timestamp: the server prints the line with nothing before "- name:", while anything a player can type
+// (an emote is "[ts] <Name> <text>") starts with their name, so it cannot be dressed up as one (the Lashing trial on
+// 3.3.0, 2026-12-13). And only read at all when WOLFPACK_HATE_TRUTH=1, which Mimic Tripwire sets and Mimic never does.
+const HATE_TRUTH_RX = /^\[[^\]]+\]\s+- name: ([A-Za-z_ `'0-9]{1,64}) \(([A-Za-z ]{1,24})\), timer: (-?\d+), damage: (-?\d+)(?: \((-?\d+)\))?, hate: (-?\d+)(?: \((feigned|-?\d+)\))?\s*$/;
+function _hateTruthOn() { return process.env.WOLFPACK_HATE_TRUTH === '1'; }
 const _hateTruth = new Map();   // mob key -> { mob, at, entries: [{ name, cls, damage, hate, bonus, feigned }] }
 let _hateTruthBlock = null;     // { key, mob, lastMs, entries, by }
 // "Aldenmar" stays "aldenmar"; an NPC or pet name loses the server's underscores and trailing digits ("a_wolf00" -> "a wolf").
@@ -21406,6 +21420,27 @@ function _hateTruthLine(line, mob, observer) {
   clearTimeout(_hateTruthFinish._t);
   _hateTruthFinish._t = setTimeout(_hateTruthFinish, 1500);
   if (_hateTruthFinish._t.unref) _hateTruthFinish._t.unref();
+  return true;
+}
+// The server's own list straight from a test server (scripts/tripwire/tripwire_hate.lua, read by Mimic Tripwire): one
+// record per engaged NPC per second, { t, npc_id, npc, entries: [{ name, hate, damage, bonus, feigned, pet_owner }] }.
+// The meter keys lists by name, so of two same-named NPCs engaged at once it keeps the one with the most hate on it.
+// Off unless WOLFPACK_HATE_TRUTH=1, like the #hatelist reader. Returns true when the record was taken.
+function _hateTruthFromServer(rec) {
+  if (!_hateTruthOn() || !rec || typeof rec.npc !== 'string' || !Array.isArray(rec.entries)) return false;
+  const key = _normMobName(rec.npc);
+  if (!key) return false;
+  const entries = [];
+  for (const e of rec.entries.slice(0, 80)) {
+    if (!e || typeof e.name !== 'string' || !Number.isFinite(Number(e.hate))) continue;
+    entries.push({ name: e.name.slice(0, 64), cls: '', damage: Number(e.damage) || 0, hate: Number(e.hate),
+      bonus: Math.max(0, Number(e.bonus) || 0), feigned: e.feigned === true, pet_owner: typeof e.pet_owner === 'string' ? e.pet_owner.slice(0, 64) : '' });
+  }
+  const top = entries.reduce((m, e) => Math.max(m, e.hate), 0);
+  const now = Date.now();
+  const was = _hateTruth.get(key);
+  if (was && was.npc_id != null && was.npc_id !== rec.npc_id && now - was.at < 2500 && (was.top || 0) > top) return false;
+  _hateTruth.set(key, { mob: rec.npc.slice(0, 64), at: now, entries, npc_id: rec.npc_id, top, source: 'server' });
   return true;
 }
 // Writes the finished block with the model's own view of the same mob, then forgets the block.
@@ -49846,10 +49881,10 @@ function startChatRelay() {
         const base = _uploadOpts.botUrl.replace(/\/encounter(\?.*)?$/, '');
         const headers = { Authorization: `Bearer ${_uploadOpts.token}`, 'Content-Type': 'application/json' };
         for (const body of sends) {
-          const p = await fetch(`${base}/hate-lists`, { method: 'POST', headers, body: JSON.stringify(body) });
+          const p = await fetch(`${base}/hate-lists`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(5000) });
           if (p.status === 404) return;   // an older bot: the meter stays on this agent's own lists
         }
-        const r = await fetch(`${base}/hate-merged`, { headers: { Authorization: headers.Authorization } });
+        const r = await fetch(`${base}/hate-merged`, { headers: { Authorization: headers.Authorization }, signal: AbortSignal.timeout(5000) });
         if (!r.ok) return;
         const j = await r.json();
         if (j && Array.isArray(j.mobs)) stats.hateMerged = { at: Date.now(), uploaders: j.uploaders || 0, mobs: j.mobs.slice(0, 24), shed: !!j.shed };
@@ -77870,7 +77905,7 @@ module.exports = {
   _durationWithExtensions, _reinforcementPct, _setDurationFociCatalog, _castingKit, _ownDurTicks, _statsForTest: () => stats,
   SOURCELESS_SPELLS, BARD_SONGS,
   EncounterBuilder, HateModel, _hateSnapshotLive, _hateSpellAmount, _hateViewLive, _hateUploadLists, _hateUploaderBuilders,
-  _hateTruthLine, _hateTruthFinish, _hateTruthForTest: () => _hateTruth, HATE_TRUTH_FILE, _pipeMeleeIngest,characterFromFilename, isBackupLogFile, _splitBackupSuffix,
+  _hateTruthLine, _hateTruthFinish, _hateTruthFromServer, _hateTruthForTest: () => _hateTruth, HATE_TRUTH_FILE, _pipeMeleeIngest,characterFromFilename, isBackupLogFile, _splitBackupSuffix,
   trackChChainLine, chChainSnapshot, chChainOwnKind, _serializeCommandCenterState, removeChChainSlot, chChainLettersSnapshot, chParseLetters,
   _parseSntpReply,
   // Roll-call item labels — pure parser, tested against real captured chat.

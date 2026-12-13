@@ -350,7 +350,7 @@
     var srv = e.server_hate != null ? 'srv ' + fmtK(+e.server_hate || 0)
       + (+e.server_bonus > 0 ? ' +' + fmtK(+e.server_bonus) : '') + (e.server_feigned ? ' FD' : '') : '';
     var pct = topHate > 0 ? Math.max(0, Math.min(100, hate / topHate * 100)) : 0;
-    return '<div class="' + cls + '"' + (rank === 1 ? ' title="has aggro"' : '') + '>'
+    return '<div class="' + cls + '"' + (rank === 1 ? ' title="most hate (Mimic\'s count; the server also favours melee range)"' : '') + '>'
       +    '<span class="rank">' + rank + '.</span>'
       +    '<span class="nm-wrap"><span class="nm">' + esc(label) + (gap ? '<span class="gap">' + esc(gap) + '</span>' : '') + (srv ? '<span class="srv">' + esc(srv) + '</span>' : '') + '</span></span>'
       +    '<span class="total">' + fmtK(hate) + '</span>'

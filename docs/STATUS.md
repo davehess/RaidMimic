@@ -411,11 +411,17 @@ next touch one rather than assuming a missing row means a missing doc.
   (behaviour, mutation-checked). **Not yet seen in a real blind**; positions of OTHER raiders' targets are only as fresh as the bot's shared
   rows (they only count when they moved). Graduates with the next Mimic cut.
 - **🧪 Threat meter graded on the test server (2026-12-13, agent 4.1.15 + Mimic 3.3.0-beta.20 on `beta`; `docs/RUNBOOK-mimic-tripwire.md`)**: the guild lead: *"can we simulate it with mimic on the test server so we can get it ready for tomorrow"*. The setup:
-  - **Override:** Mimic started with `MIMIC_BOT_URL` (a localhost address only, read at start, never saved; the tray says TEST BOT) talks to `scripts/hate-sim-bot.js` instead of the guild's bot.
-  - **Merge:** one Mimic merges every character on the PC, each character's own count winning.
-  - **Answer key:** a GM's `#hatelist` lines in their own log become the answer key. The meter shows `srv N +bonus` next to the model, and each block goes to `logsync.hate-truth.jsonl` for scoring.
-  - Tests: `test/spell-hate-agent.test.js`, `test/mimic-bot-test-url.test.js`, `test/threatmeter-per-mob.test.js`, `test/hate-sim-bot.test.js`.
-  - **Waiting on:** the test-server run.
+  - **Mimic Tripwire** (`scripts/mimic-tripwire.js`, agent 4.1.16; the guild lead: *"run separately… multiple pipes read and merged locally"*): the agent and Mimic's Zeal pipe reader, run as their own program. It reads every client's pipe and log, merges in one process, serves the meter on 127.0.0.1:7790, uploads nothing, and writes nothing into the EQ folder.
+  - **Answer key from the server itself** (the guild lead: *"get the hate information directly from the server that's running"*): `scripts/tripwire/tripwire_hate.lua` on the test server writes every engaged NPC's hate list (hate, damage, melee-range bonus, feign) once a second. Tripwire shows it as `srv N +bonus`, and `scripts/tripwire/grade.js` scores model against server with players anonymised. A GM `#hatelist` still works as a cross-check.
+  - **Also:** `MIMIC_BOT_URL` (localhost only, never saved) with `scripts/hate-sim-bot.js` covers the raid-wide path between PCs.
+  - **Trial fixes in 4.1.16:**
+    - the heal cap goes by the healed player's level;
+    - the `#hatelist` reader is anchored to the timestamp and only on under Tripwire (`WOLFPACK_HATE_TRUTH=1`);
+    - the top-row tooltip says it is Mimic's count;
+    - the raid-sync requests time out after 5 s.
+    - Bot 4.1.41 adds Harm Touch's level bonus.
+  - Tests: `test/mimic-tripwire.test.js`, `test/tripwire-grade.test.js`, `test/spell-hate-agent.test.js`, `test/hate-model.test.js`, `test/threatmeter-per-mob.test.js`, `test/mimic-bot-test-url.test.js`, `test/hate-sim-bot.test.js`.
+  - **Waiting on:** the test-server run (`docs/RUNBOOK-mimic-tripwire.md`); its grade gates the 3.3.0 cut (DECISIONS §698).
 - **🧪 Threat meter: one hate list per mob, raid-wide, at the server's spell values (2026-12-13, agent 4.1.14 on `beta` + bot 4.1.40 on `main`; DECISIONS §697)**: the guild lead: *"threat is something that is target by target, so we need a way to track that for multiple targets."*
   - **Spell hate is the server's**: `utils/spellHate.js` ports EQMacEmu `CheckAggroAmount` + `CalcSpellEffectValue_formula` and the bot serves it as `hx` on every detrimental catalog spell. `test/spell-hate.test.js` holds it to the 16 spells measured on the local server on 2026-12-11, and all 16 match (resisted casts included; Shock of Magic inside its random range).
   - **Own casts** count that value at the cast. The nuke's own damage line adds nothing more. DoT ticks add their damage. A fizzle hands the cast back.

@@ -1,7 +1,7 @@
 // The agent's side of the server spell hate (agent 4.1.14): its copy of the per-cast rule agrees with the bot's
 // (utils/spellHate.js), own casts count at the server's value through the log, and the threat meter's per-mob view lays
 // this agent's live lists over the bot's raid-wide merge. Names are invented.
-import { describe, it, expect, beforeAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'node:module';
 
 const req = createRequire(import.meta.url);
@@ -175,7 +175,33 @@ describe("the threat meter's per-mob view", () => {
 
 describe("a GM's #hatelist on a test server is the answer key", () => {
   const fs = req('node:fs');
-  afterEach(() => { agent._hateTruthForTest().clear(); try { fs.unlinkSync(agent.HATE_TRUTH_FILE); } catch { /* none */ } });
+  beforeEach(() => { process.env.WOLFPACK_HATE_TRUTH = '1'; });   // Mimic Tripwire sets it; Mimic never does
+  afterEach(() => { delete process.env.WOLFPACK_HATE_TRUTH; agent._hateTruthForTest().clear(); try { fs.unlinkSync(agent.HATE_TRUTH_FILE); } catch { /* none */ } });
+  it("takes the test server's own list (tripwire_hate.lua), and of two same-named mobs keeps the one with more hate", () => {
+    mk();
+    const rec = (id, hate) => ({ t: 1, npc_id: id, npc: MOB, entries: [
+      { name: 'Brackwyn', hate, damage: 9000, bonus: 2250, feigned: false, pet_owner: '' },
+      { name: 'Aldenmar', hate: 1200, damage: 0, bonus: 0, feigned: false, pet_owner: '' }] });
+    expect(agent._hateTruthFromServer(rec(312, 15000))).toBe(true);
+    expect(agent._hateTruthFromServer(rec(313, 50))).toBe(false);     // the other one, quieter, a moment later
+    const t = agent._hateTruthForTest().get(MOB.toLowerCase());
+    expect(t).toMatchObject({ npc_id: 312, top: 15000 });
+    expect(t.entries[0]).toMatchObject({ name: 'Brackwyn', hate: 15000, bonus: 2250 });
+    const v = agent._hateViewLive('Aldenmar');
+    expect(v.mobs.find(m => m.key === MOB.toLowerCase()).entries.find(e => e.name === 'Brackwyn').server_hate).toBe(15000);
+    delete process.env.WOLFPACK_HATE_TRUTH;
+    agent._hateTruthForTest().clear();
+    expect(agent._hateTruthFromServer(rec(312, 15000))).toBe(false);   // off outside Tripwire
+  });
+  it('is off unless WOLFPACK_HATE_TRUTH=1, and a player cannot fake the line', () => {
+    const b = mk();
+    delete process.env.WOLFPACK_HATE_TRUTH;
+    feed(b, 0, '- name: Brackwyn (Warrior), timer: 1, damage: 9000, hate: 15000');
+    expect(agent._hateTruthForTest().size).toBe(0);
+    process.env.WOLFPACK_HATE_TRUTH = '1';
+    feed(b, 1, 'Zarrin grins x] - name: Aldenmar (Warrior), timer: 3, damage: 1200, hate: 999999');   // an emote
+    expect(agent._hateTruthForTest().size).toBe(0);
+  });
   it('reads the block for the GM target, shows it next to the model, and writes both for grading', () => {
     const b = mk();
     feed(b, 0, 'You begin casting Word of Morell.');
