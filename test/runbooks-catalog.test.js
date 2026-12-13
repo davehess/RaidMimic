@@ -98,7 +98,9 @@ describe('runbook lever references still resolve', () => {
     }
     expect(KNOWN_FLAGS.has('flag_shed_encounter'), 'encounter must never be sheddable').toBe(false);
     expect(KNOWN_FLAGS.has('flag_totally_made_up')).toBe(false);
-    expect(KNOWN_FLAGS.size).toBeLessThan(70);   // 60 until the six flag_shed_hist_* raid-history kinds joined (2026-10-29)
+    // 60 until the six flag_shed_hist_* raid-history kinds joined (2026-10-29); 70 until flag_hate_heal_cast became the
+    // 70th real key (agent 4.1.20, 2026-12-13). The bound only catches a scrape that suddenly matches everything.
+    expect(KNOWN_FLAGS.size).toBeLessThan(80);
   });
 
   it('every flag key exists in the bot whitelist or the overlays catalog', () => {

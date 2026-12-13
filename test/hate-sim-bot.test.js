@@ -71,15 +71,20 @@ describe('hate sim bot', () => {
   });
 
   it('writes a merged JSONL line on the tick', async () => {
+    // The 50 ms tick can write a line between the two uploads above (it did on a slow CI runner, 2026-12-13: the FIRST
+    // line read "uploaders 1"). So wait for the newest line to carry both, and assert on that one.
     const deadline = Date.now() + 3000;
-    let files = [];
+    let files = [], line = null;
     while (Date.now() < deadline) {
       files = fs.existsSync(out) ? fs.readdirSync(out).filter(f => /^hate-sim-merged-\d{4}-\d\d-\d\d\.jsonl$/.test(f)) : [];
-      if (files.length) break;
+      if (files.length) {
+        const rows = fs.readFileSync(path.join(out, files[0]), 'utf8').trim().split('\n').filter(Boolean);
+        try { line = JSON.parse(rows[rows.length - 1]); } catch { line = null; }   // a line caught mid-write
+        if (line && line.uploaders === 2) break;
+      }
       await new Promise(r => setTimeout(r, 50));
     }
     expect(files.length).toBe(1);
-    const line = JSON.parse(fs.readFileSync(path.join(out, files[0]), 'utf8').trim().split('\n')[0]);
     expect(line.uploaders).toBe(2);
     expect(line.mobs[0].key).toBe('a gnoll');
   });
