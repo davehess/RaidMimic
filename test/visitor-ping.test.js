@@ -13,7 +13,7 @@ const iso = (ms) => new Date(ms).toISOString();
 const ID1 = '123456789012345678', ID2 = '223456789012345678';
 
 function rig({ mark, rows, kvDown, selectThrows, sendThrows, saveFails, slowSelect } = {}) {
-  const st = { kv: mark === undefined ? [] : [{ value: { mark } }], rows: rows || [], sent: [], saved: [], now: NOW, order: [], logs: [] };
+  const st = { kv: mark === undefined ? [] : [{ value: { mark } }], rows: rows || [], sent: [], ids: [], saved: [], now: NOW, order: [], logs: [] };
   const tick = vp.createPinger({
     guildId: 'wolfpack',
     log: (m) => st.logs.push(m),
@@ -32,7 +32,7 @@ function rig({ mark, rows, kvDown, selectThrows, sendThrows, saveFails, slowSele
       st.order.push('save'); st.saved.push(rws[0].value.mark); st.kv = [{ value: rws[0].value }];
       return rws;
     },
-    send: async (text) => { st.order.push('send'); if (sendThrows) throw new Error('discord'); st.sent.push(text); },
+    send: async (text, id) => { st.order.push('send'); if (sendThrows) throw new Error('discord'); st.sent.push(text); st.ids.push(id); },
   });
   return { st, tick };
 }
@@ -49,7 +49,8 @@ describe('the officer ping for a visitor who asks', () => {
   it('a new request posts one line with the name and where to allow it, and is never posted twice', async () => {
     const r = rig({ mark: iso(NOW - 120_000), rows: [ask(ID1, 'Corvale', 30_000)] });
     expect(await r.tick()).toBe(1);
-    expect(r.st.sent).toEqual(['🎟 **Corvale** is asking to raid with us tonight as a visitor. Allow or deny: Mimic\'s Command Center → Visitors, or https://wolfpack.quest/admin/links']);
+    expect(r.st.sent).toEqual(['🎟 **Corvale** is asking to raid with us tonight as a visitor. Allow or deny with the buttons below, in Mimic\'s Command Center → Visitors, or https://wolfpack.quest/admin/links']);
+    expect(r.st.ids).toEqual([ID1]);                // the visitor's id rides along, for the line's buttons
     expect(r.st.order).toEqual(['save', 'send']);   // the watermark is saved before the post
     expect(await r.tick()).toBe(0);                 // the same row again: nothing
     expect(r.st.sent.length).toBe(1);
@@ -219,12 +220,115 @@ describe('the officer ping for a visitor who asks', () => {
     const src = stripJs(readSource(new URL('../index.js', import.meta.url).pathname));
     expect(src).toMatch(/require\('\.\/utils\/visitorPing'\)\.createPinger\(/);
     expect(src).toMatch(/const _visitorPingCh = _visitorPingExplicit \|\| process\.env\.AUDIT_TRAIL_THREAD_ID;\s*\n\s*if \(_visitorPingCh\) \{/);
-    expect(src).toMatch(/const msg = \{ content: text, allowedMentions: \{ parse: \[\] \} \};/);
+    expect(src).toMatch(/const msg = \{ content: text, components, allowedMentions: \{ parse: \[\] \} \};/);
     expect(src).toMatch(/setInterval\(\(\) => _visitorPing\(\), 30_000\)/);
     // its reads and its save are quiet, and its own notices go to stdout: a store outage is not a warn line every 30 s
     expect(src).toMatch(/select: \(t, q\) => _sb\.select\(t, q, \{ quiet: true \}\)/);
     expect(src).toMatch(/upsert: \(t, rows, on\) => _sb\.upsert\(t, rows, on, \{ quiet: true \}\)/);
     expect(src).toMatch(/log: \(msg\) => console\.log\(msg\)/);
     expect(stripJs(readSource(new URL('../utils/visitorPing.js', import.meta.url).pathname))).not.toMatch(/console\.(warn|error)/);
+  });
+});
+
+// The guild lead, 2026-12-13: "add buttons to this for accept, accept with raid page, reject".
+describe('the buttons under the line', () => {
+  it('each button id carries its decision and the visitor, and parses back', () => {
+    expect(vp.BUTTONS.map(b => b.label)).toEqual(['Allow', 'Allow + raid view', 'Deny']);
+    expect(vp.parseButtonId(vp.buttonId('allow', ID1))).toEqual({ discordId: ID1, allow: true, raidView: false });
+    expect(vp.parseButtonId(vp.buttonId('allow_rv', ID1))).toEqual({ discordId: ID1, allow: true, raidView: true });
+    expect(vp.parseButtonId(vp.buttonId('deny', ID2))).toEqual({ discordId: ID2, allow: false, raidView: false });
+    for (const b of vp.BUTTONS) expect(vp.buttonId(b.decision, ID1).length).toBeLessThanOrEqual(100);   // Discord's limit
+  });
+  it('anything else is not a decision: a forged or mangled id decides nothing', () => {
+    for (const bad of ['', null, 'visitor_decide:allow:', 'visitor_decide:approve:' + ID1, 'visitor_decide:allow:12',
+      'visitor_decide:allow:' + ID1 + ':x', 'visitor_decide:deny:' + ID1 + ' ', 'kill:' + ID1, 'visitor_decide:allow_rv:abc']) {
+      expect(vp.parseButtonId(bad)).toBeNull();
+    }
+  });
+  it('the decided line keeps the request, says what was done and by whom, with the name made safe', () => {
+    const line = vp.pingLine('Corvale');
+    expect(vp.decidedLine(line, { allow: true, raidView: false }, 'Brackwyn')).toBe(`${line}\n✅ Allowed (upload only) by Brackwyn`);
+    expect(vp.decidedLine(line, { allow: true, raidView: true }, 'Brackwyn')).toBe(`${line}\n✅ Allowed with raid view by Brackwyn`);
+    expect(vp.decidedLine(line + '\n❌ Denied by X', { allow: false }, '<@&1> Bra*ck')).toBe(`${line}\n❌ Denied by &1 Brack`);
+  });
+  it('the bot puts them on the line, routes them to handleButton, and decides only a pass still asking', () => {
+    const src = stripJs(readSource(new URL('../index.js', import.meta.url).pathname));
+    expect(src).toMatch(/send: async \(text, visitorId\) => \{/);
+    expect(src).toMatch(/setCustomId\(vp\.buttonId\(b\.decision, visitorId\)\)/);
+    expect(src).toMatch(/if \(interaction\.customId\.startsWith\('visitor_decide:'\)\)\s+\{ await handleVisitorButton\(interaction\); return; \}/);
+    const fn = src.slice(src.indexOf('async function handleVisitorButton('), src.indexOf('async function handleAuditUndo('));
+    expect(fn).toMatch(/isOfficer: \(m\) => hasOfficerRole\(m\)/);
+    expect(fn).toMatch(/decide: \(identity, id, allow, raidView\) => require\('\.\/utils\/guestLinks'\)\.decideVisitor\(identity, id, allow, raidView,\s*'discord_button', \{ onlyIfAsking: true \}\)/);
+  });
+});
+
+// The press itself, with a fake interaction: what a non-officer, an officer and every answer from the store do.
+describe('a press on a button', () => {
+  const LINE = vp.pingLine('Corvale');
+  function press(decision, { officer = true, result = { code: 200, body: { ok: true }, stamped: true }, member = true, deferFails = false } = {}) {
+    const calls = [];
+    const interaction = {
+      customId: vp.buttonId(decision, ID1),
+      member: member ? { displayName: 'Brackwyn' } : null,
+      user: { id: '900', username: 'brack' },
+      message: { content: LINE },
+      reply: async (m) => { calls.push(['reply', m]); },
+      deferUpdate: async () => { calls.push(['defer']); if (deferFails) throw new Error('expired'); },
+      editReply: async (m) => { calls.push(['edit', m]); },
+      followUp: async (m) => { calls.push(['followUp', m]); },
+    };
+    const deps = {
+      isOfficer: () => officer,
+      rolesText: () => 'Officer',
+      decide: async (identity, id, allow, raidView) => { calls.push(['decide', identity, id, allow, raidView]); if (result instanceof Error) throw result; return result; },
+    };
+    return vp.handleButton(interaction, deps).then(() => calls);
+  }
+  const kinds = (calls) => calls.map(c => c[0]);
+
+  it('a non-officer, or a press with no member (a DM), gets a private refusal and nothing is decided', async () => {
+    for (const c of [await press('allow', { officer: false }), await press('deny', { member: false })]) {
+      expect(kinds(c)).toEqual(['reply']);
+      expect(c[0][1].flags).toBe(64);
+      expect(c[0][1].content).toMatch(/Only officers/);
+    }
+  });
+  it('an officer\'s press decides exactly what the button says, then rewrites the line and drops the buttons', async () => {
+    const a = await press('allow');
+    expect(a.find(c => c[0] === 'decide').slice(1)).toEqual([{ discord_id: '900', display_name: 'Brackwyn' }, ID1, true, false]);
+    const rv = await press('allow_rv');
+    expect(rv.find(c => c[0] === 'decide').slice(3)).toEqual([true, true]);
+    const d = await press('deny');
+    expect(d.find(c => c[0] === 'decide').slice(3)).toEqual([false, false]);
+    expect(kinds(d)).toEqual(['defer', 'decide', 'edit']);
+    const edit = d.find(c => c[0] === 'edit')[1];
+    expect(edit).toEqual({ content: `${LINE}\n❌ Denied by Brackwyn`, components: [], allowedMentions: { parse: [] } });
+    expect(rv.find(c => c[0] === 'edit')[1].content).toBe(`${LINE}\n✅ Allowed with raid view by Brackwyn`);
+  });
+  it('an Allow that found no Mimic sign-in waiting says so on the line', async () => {
+    const c = await press('allow', { result: { code: 200, body: { ok: true }, stamped: false } });
+    expect(c.find(x => x[0] === 'edit')[1].content).toMatch(/Allowed \(upload only\) by Brackwyn \(no Mimic sign-in was waiting/);
+  });
+  it('already decided by someone else: the line says so and loses its buttons; nothing is overturned', async () => {
+    const c = await press('allow', { result: { code: 409, body: { error: 'already decided', status: 'denied' } } });
+    expect(c.find(x => x[0] === 'edit')[1]).toMatchObject({ components: [] });
+    expect(c.find(x => x[0] === 'edit')[1].content).toMatch(/was already denied; nothing changed/);
+  });
+  it('a store failure, a thrown error or a vanished visitor keeps the buttons and tells only the presser', async () => {
+    for (const result of [{ code: 503 }, new Error('boom'), { code: 404 }]) {
+      const c = await press('allow', { result });
+      expect(kinds(c)).toEqual(['defer', 'decide', 'followUp']);
+      expect(c[2][1].flags).toBe(64);
+    }
+  });
+  it('an expired interaction (deferUpdate fails) decides nothing and does not throw', async () => {
+    expect(kinds(await press('allow', { deferFails: true }))).toEqual(['defer']);
+  });
+  it('a button id the bot did not make decides nothing', async () => {
+    const calls = [];
+    await vp.handleButton({ customId: 'visitor_decide:approve:' + ID1, reply: async (m) => calls.push(m) },
+      { isOfficer: () => true, rolesText: () => '', decide: async () => { calls.push('decided'); return { code: 200 }; } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].content).toMatch(/not one this bot made/);
   });
 });
