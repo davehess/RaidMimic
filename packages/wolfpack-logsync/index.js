@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.20": ["Threat meter: healers on Mimic now get heal hate. Each heal you cast on a player counts for the mobs that player is on, the moment the cast lands, at the spell's full heal.", "A heal on a player who is already at 95% health or more counts nothing, and a heal you were casting when you died is dropped.", "Threat meter: a raider with no hate yet now really reads \"no hate yet\" instead of a bare 20."],
   "4.1.19": ["Fixed: a taunt on a mob Mimic was not yet tracking could stop Mimic reading your log until a restart. No single log line can stop the reader now.", "Threat meter: on a boss whose script drops its target's hate (Warlord Gintolaken), the meter follows the drop when the boss turns to someone else.", "Threat meter: a row with no hate yet says so, the view stays on one mob when you are not targeting one, and the tag reads whole raid or my log only.", "Officers: an armed Deny, Revoke or Hide raid view button turns solid red."],
   "4.1.18": ["Threat meter: a weapon swap or a discipline no longer freezes your melee hate. Three big hits in a row become the new normal.", "Threat meter: someone on a mob's list with no hate yet now shows dimmed, so the list reads as who is next.", "Officers: Deny, Revoke and Hide raid view now take two presses, so a slip mid-fight cannot remove a visitor."],
   "4.1.17": ["Threat meter: melee no longer reads about double. Each swing is now priced from your recent normal hits, not your biggest hit ever, and it resets each fight.", "Threat meter: everyone on a mob's list starts at the small amount of hate the server gives on engage, and pure casters count a little less spell hate, as in game.", "Officers: the Command Center's Guests card is now Visitors. Allow or deny a visitor who asks, pick what they see, see who is running, revoke one, or pause them all."],
@@ -11449,6 +11450,14 @@ const HT_PAIR_MS = 1500;
 // and only lines that observer's log shows). It is NOT reset when a fight flushes: a mob's list belongs
 // to the mob, which can outlive the builder's idle-timeout fight.
 const HATE_ENTRY_TIMEOUT_MS = 10 * 60 * 1000;   // an entry with no hate added for 10 minutes is dropped
+// An own heal cast adds its heal hate when its cast time has run out (EncounterBuilder._hateHealCast). On by default;
+// tuning flag_hate_heal_cast = 0 turns it off, and heals then count only from a log line that carries healer and amount.
+function _hateHealCastOn() { return tuneNum('flag_hate_heal_cast', 1) !== 0; }
+const HATE_HEAL_ZEAL_FRESH_MS = 10_000;   // the healer's Zeal target must be this fresh to name who a heal was aimed at
+const HATE_HEAL_FULL_PCT = 95;            // a heal cast on a target at this health or more is a top-off: it adds no heal hate here
+// The caster's own lines, besides a fizzle / interrupt / missed gem (_CAST_FAIL_RX), that mean the cast in progress added
+// nothing: printed when the cast time ends on a target that cannot be reached.
+const _HATE_HEAL_FAIL_RX = /\]\s+(?:Your target is out of range, get closer!|You cannot see your target\.)\s*$/;
 const HATE_FLAT_DETRIMENTAL = 120;               // the old flat value, when neither the catalog nor a mob HP is known
 // Swing hate = the MEAN of a player's recent normal hits x k (tunable: hate_swing_k). Measured 2026-12-13 against a test
 // server's own hate lists: a 30 s warrior fight had hate 1919 for 2647 damage (0.725 per damage); at a ~0.87 hit rate that is
@@ -11956,6 +11965,8 @@ class EncounterBuilder {
     // The per-mob hate model (HateModel above): this observer's view, kept across fights like petLeaders.
     this.hate = new HateModel();
     this._hateCastPending = null;     // { spell, mob, amount, atMs, windowMs } — own detrimental cast counted, to hand back on a fizzle
+    this._hateHealPending = [];       // own heal casts waiting for their cast time to run out: [{ target, amount, landMs }]
+    this._hateHealDone = [];          // own heal casts already counted: [{ target, ms }], so a log line for the same heal adds nothing
     // Own nukes counted at their cast, each waiting for its one damage line (which then adds nothing): [{ mob, atMs, untilMs }].
     // One EncounterBuilder per watched character, so every slot here (and _hateSelfTarget) is already that character's own.
     this._hateNukeCover   = [];
@@ -12329,6 +12340,7 @@ class EncounterBuilder {
       if (!/\]\s+LOADING, PLEASE WAIT/.test(line)) return;
       this._castHatePending = null;
       this._hateCastPending = null;
+      this._hateHealPending = [];
       this._hateNukeCover = [];
       if (!this.silent) this.hate.onSelfZone(this.character, Object.keys(this.petLeaders));
       const me = this.character;
@@ -12354,6 +12366,18 @@ class EncounterBuilder {
       const hts = parseEqTimestamp(line);
       const hMs = hts ? hts.getTime() : Date.now();
       if (hMs - hp.atMs <= hp.windowMs) this.hate.retract(this.character, hp.mob, hp.amount, hMs);
+    }
+    // Own heal casts waiting on their cast time (_hateHealCast): a failure line drops the one still in flight, and any
+    // whose time ran out a full second ago are counted. The second is the log's own grain: a cast can still be
+    // interrupted inside the second its computed end falls in.
+    const hh = this._hateHealPending;
+    if (hh.length && !this.silent) {
+      const hts2 = parseEqTimestamp(line);
+      const hMs2 = hts2 ? hts2.getTime() : Date.now();
+      const failed = ((line.indexOf('interrupted') !== -1 || line.indexOf('fizzles') !== -1 || line.indexOf('miss the gem') !== -1) && _CAST_FAIL_RX.test(line))
+        || ((line.indexOf('out of range') !== -1 || line.indexOf('cannot see') !== -1) && _HATE_HEAL_FAIL_RX.test(line));
+      if (failed && hMs2 < hh[hh.length - 1].landMs + 1000) hh.pop();
+      this._hateHealFlush(hMs2);
     }
     const p = this._castHatePending;
     if (!p) return;
@@ -12387,6 +12411,47 @@ class EncounterBuilder {
     return /\s/.test(def) || /^[a-z]/.test(def) || this.targets.has(def) || _isCatalogNpcName(def);
   }
   // The observer's own current target (Zeal), when fresh: the mob their own spell line is about.
+  // An own HEAL cast. On this server a healer's log never carries the amount healed (only the healed player sees
+  // "You have been healed for N"), so a healer on their own PC had no heal hate at all. The cast is what the healer's own
+  // Mimic does know: the spell, the player targeted when it began (Zeal), and the spell's heal amount from the catalog
+  // (_healEstForSpell, the same figure the inbound-heal overlay uses). It waits here until its cast time has run out.
+  // The amount is the spell's full heal: a heal that tops off a nearly full player counts too much, up to the server's
+  // own cap (HateModel.onHeal). Needs a fresh Zeal target; a heal aimed at a mob, a heal over time with no catalog amount,
+  // and the other members a group heal lands on are not counted.
+  _hateHealCast(spell, atMs) {
+    try {
+      if (!this.character || this.silent || !_hateHealCastOn()) return;
+      const he = _healEstForSpell(spell);
+      if (!he || !(he.amount > 0)) return;
+      const st = _meZealFor(String(this.character).toLowerCase());
+      const target = st && st.target_name ? String(st.target_name).trim() : '';
+      if (!target || !(Date.now() - (Number(st.updatedAt) || 0) < HATE_HEAL_ZEAL_FRESH_MS)) return;
+      if (this._hateMobish(target)) return;
+      // A heal on a player who is already (nearly) full heals almost nothing, and the server prices heal hate on the amount
+      // actually healed: counting the spell's full heal there put a cleric topping off a full tank above that tank
+      // (Tribunal, 2026-12-13). The target's health at cast start, from the same Zeal state; unknown health counts in full.
+      const tg = st.target_hp_pct == null ? _meGauge(st, 6) : null;
+      const hpPct = Number(st.target_hp_pct != null ? st.target_hp_pct : (tg ? tg.pct : NaN));
+      if (Number.isFinite(hpPct) && hpPct >= HATE_HEAL_FULL_PCT) return;
+      const p = this._hateHealPending;
+      p.push({ target, amount: he.amount, landMs: atMs + Math.max(0, Number(_spellCastSecs(spell)) || 0) * 1000 });
+      if (p.length > 8) p.shift();
+    } catch { /* a heal that cannot be placed is not counted */ }
+  }
+  // Count the own heal casts whose cast time ended at least a second before `ms` (see _threatLine for why a second).
+  _hateHealFlush(ms) {
+    const p = this._hateHealPending;
+    if (!p.length) return;
+    const keep = [];
+    for (const h of p) {
+      if (ms < h.landMs + 1000) { keep.push(h); continue; }
+      if (ms - h.landMs > 60_000) continue;   // the log went quiet for a minute: too late to place on the lists of that moment
+      this.hate.onHeal(this.character, h.target, h.amount, h.landMs);
+      this._hateHealDone.push({ target: h.target.toLowerCase(), ms: h.landMs });
+      if (this._hateHealDone.length > 6) this._hateHealDone.shift();
+    }
+    this._hateHealPending = keep;
+  }
   _hateSelfTarget() {
     try {
       const st = _meZealFor(String(this.character || '').toLowerCase());
@@ -14126,6 +14191,7 @@ class EncounterBuilder {
         // With the catalog's server spell hate (`hx`, bot 4.1.40+) every own detrimental cast on a mob counts at the
         // server's value, nukes included: the nuke's own damage line is then skipped once (_hateNukeCover), since the
         // server adds no hate for the damage dealt. A DoT's ticks still add their damage (the server's tick rule).
+        this._hateHealCast(spell, Date.parse(event.ts) || Date.now());   // an own heal: counted when its cast time runs out
         const hce = this.character && !this.silent ? _spellByNameLower.get(sl) : null;
         const hxMob = hce && hce.hx ? this._hateSelfTarget() : null;
         if (hxMob && this._hateMobish(hxMob)) {
@@ -14234,7 +14300,18 @@ class EncounterBuilder {
         ht.healRaw = (ht.healRaw || 0) + event.amount;   // raw healing (per-fight overlay)
         if (!this.silent) {
           const hTarget = /^you$/i.test(event.defender || '') ? this.character : event.defender;
-          if (hTarget) this.hate.onHeal(healer, hTarget, event.amount, Date.parse(event.ts));
+          const hlMs = Date.parse(event.ts);
+          // An own heal already counted from its cast (_hateHealCast) is not counted again from a line for the same heal.
+          const hlDup = healer === this.character && hTarget
+            && this._hateHealDone.some(d => d.target === hTarget.toLowerCase() && Math.abs(hlMs - d.ms) <= 3000);
+          if (hTarget && !hlDup) {
+            // ...and a line that arrives first carries the real amount, so it replaces the cast still waiting for its second.
+            if (healer === this.character) {
+              const pi = this._hateHealPending.findIndex(h => h.target.toLowerCase() === hTarget.toLowerCase() && Math.abs(hlMs - h.landMs) <= 3000);
+              if (pi >= 0) this._hateHealPending.splice(pi, 1);
+            }
+            this.hate.onHeal(healer, hTarget, event.amount, hlMs);
+          }
         }
       }
       // ── Boss self-heal (Lady Vox, Naggy, Vyrkma etc. Complete Heal themselves) ──
@@ -14307,6 +14384,9 @@ class EncounterBuilder {
       if (!this.silent && defName) {
         if (isPlayer) this.hate.onPlayerDeath(defName, Date.parse(event.ts));
         else this.hate.onMobDeath(defName);
+        // A heal still in its cast time dies with its caster: no interrupt line is printed on a death, and counting it
+        // later would put the dead healer back on every list (Tribunal, 2026-12-13).
+        if (isPlayer && defName === this.character) this._hateHealPending = [];
       }
       if (isPlayer && !selfDupe) {
         const deathTs      = Date.parse(event.ts) || Date.now();
@@ -21503,8 +21583,9 @@ function _hateViewLive(activeCharacter) {
     const key = _normMobName(m.key || m.mob);
     if (!key) return;
     const entries = new Map();
+    // base: the entry is only the engage baseline. The merge carries no such mark, so a hate of exactly the baseline is it.
     for (const e of m.entries || []) entries.set(String(e.name).toLowerCase(), { name: e.name, hate: Number(e.hate) || 0,
-      src: e.src === 'self' ? 'self' : 'seen', est: !!e.est, pet_owner: e.pet_owner || null });
+      src: e.src === 'self' ? 'self' : 'seen', est: !!e.est, base: (Number(e.hate) || 0) === HATE_BASELINE, pet_owner: e.pet_owner || null });
     byKey.set(key, { mob: m.mob, key, entries, rank: i, last: hm.at });
   });
   for (const [ck, bx] of builders) {
@@ -21521,7 +21602,7 @@ function _hateViewLive(activeCharacter) {
         // An observer's own count always wins; otherwise the higher estimate, but never over another observer's own count.
         if (own || !was || (was.src !== 'self' && e.hate > was.hate)) {
           m.entries.set(k, { name: e.name, hate: e.hate, src: own ? 'self' : 'local', est: !own && Array.isArray(e.est) && e.est.length > 0,
-            pet_owner: e.pet_owner || null });
+            base: Array.isArray(e.est) && e.est.indexOf('baseline') >= 0, pet_owner: e.pet_owner || null });
         }
       }
     }
@@ -21545,7 +21626,8 @@ function _hateViewLive(activeCharacter) {
   const mobs = [...byKey.values()].sort((a, b2) => (b2.key === tKey) - (a.key === tKey) || b2.last - a.last || a.rank - b2.rank)
     .slice(0, 12).map(m => {
       const entries = [...m.entries.values()].sort((a, b2) => b2.hate - a.hate || a.name.localeCompare(b2.name))
-        .map(e => ({ ...e, hate: Math.round(e.hate * 10) / 10 }));
+        // A baseline-only row carries est as ['baseline']: the shipped overlay reads exactly that to write "no hate yet".
+        .map(({ base, ...e }) => ({ ...e, est: base ? ['baseline'] : e.est, hate: Math.round(e.hate * 10) / 10 }));
       const out = { mob: m.mob, key: m.key, top: entries.length ? entries[0].name : null, age_ms: m.last ? Math.max(0, now - m.last) : null, entries };
       if (m.server_at) out.server_age_ms = Math.max(0, now - m.server_at);
       return out;
