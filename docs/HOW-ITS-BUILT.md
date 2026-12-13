@@ -62,6 +62,12 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
 - **Enforcement**: one allowlist in `requireAgentAuth` (`GUEST_ALLOWED_ROUTES`): the parse upload and the stream-less poll; everything else is
   403 `guest_scope`. `_handleAgentUpload` in `index.js` treats a guest like a replay for live side effects and skips the member-keyed writes.
 - **Ends** at `expires_at` (401), or on Revoke (within a minute). Tests: `test/guest-link.test.js`. Decision §474.
+- **Visitors' raid view (bot 4.1.42, 2026-12-13, §700)**: `flag_guest_raid_view = 1` on `/admin/overlays` (read in `_refreshOverlayTuningCache` →
+  `setGuestRaidView`) adds `GUEST_RAID_VIEW_ROUTES` (`utils/mimicLink.js`: guild triggers, recent fires, target casts, merged hate, mob ticks
+  (read), route, objectives, kite loops, catalogs) and the poll's `triggers` + `recent_fires` streams (`GUEST_RAID_VIEW_STREAMS`). Triggers reach a
+  guest without officer notes or authors (`_guestTriggerBundle`). Kept closed (Lashing trial, 2026-12-13): raid-roster and mob-ticks writes (spoofable
+  member names), extended-target and raid-buff-queue (`?character=` reads any member's zone), target-buffs (unescaped ilike), character live-state,
+  every other write, the tuning stream. `0` = pause all visitors.
 - **Extend and review (2026-10-30, §476)**: officer-only `GET /api/agent/guest-links` and `POST /api/agent/guest-links/extend` (`utils/guestLinks.js`;
   `forgetGuestSession` in `utils/mimicLink.js`). Extend is max(now, expiry) + 1 or 3 h; a key lapsed under 12 h can be revived, a revoked one never.
   Surfaces: the Command Center "Guests" card (agent `_guestLinksSnapshot` + `POST /api/guest-extend`, `apps/mimic/command.html`, beta only);

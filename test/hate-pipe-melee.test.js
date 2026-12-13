@@ -40,6 +40,10 @@ function pipe(b, sec, o) {
   clock = BASE + sec * 1000;
   return agent._pipeMeleeIngest([Object.assign({ character: b.character, at: clock, hand: 'primary', result: 'hit', damage: 0, skill_type: 1, target: MOB, anim: null }, o)]);
 }
+// The hate model's rules: a new entry starts at 20; a swing adds round(typical hit x 0.63 x scale). Until 3 normal hits are
+// in the window the first hit stands in as the typical hit, and every test here feeds fewer than 3, so typical = 100 (or 300).
+const START = 20, K = 0.63;
+const swing = (typical, scale = 1) => Math.round(typical * K * scale);   // 100 -> 63; off hand (0.5) -> 32 (31.5 rounds up)
 const snap = (b, sec) => b.hate.snapshot(BASE + sec * 1000);
 const me = (b, sec) => (snap(b, sec)[0] || { entries: [] }).entries.find(e => e.name === b.character);
 
@@ -47,10 +51,10 @@ describe('weapon swings from the pipe', () => {
   it('a primary hit and a primary miss each add the per-swing hate', () => {
     const b = mk();
     pipe(b, 0, { damage: 100 });
-    expect(me(b, 0).hate).toBe(50);
+    expect(me(b, 0).hate).toBe(START + swing(100));
     expect(me(b, 0).damage).toBe(100);
     pipe(b, 1, { result: 'miss', damage: 0 });
-    expect(me(b, 1).hate).toBe(100);
+    expect(me(b, 1).hate).toBe(START + 2 * swing(100));
     expect(me(b, 1).damage).toBe(100);
     expect(me(b, 1).est).toContain('swing');
   });
@@ -58,17 +62,18 @@ describe('weapon swings from the pipe', () => {
     const b = mk();
     pipe(b, 0, { damage: 100 });
     pipe(b, 1, { hand: 'secondary', result: 'miss' });
-    expect(me(b, 1).hate).toBe(50 + 25);
+    expect(me(b, 1).hate).toBe(START + swing(100) + swing(100, 0.5));
   });
   it('an off-hand swing with anim 6 is a weapon swing whatever the skill says, and without anim 6 skill 4 is a special', () => {
     const b = mk();
     pipe(b, 0, { damage: 100 });
     pipe(b, 1, { hand: 'secondary', skill_type: 4, anim: 6, result: 'miss' });
-    expect(me(b, 1).hate).toBe(50 + 25);
+    const afterMiss = START + swing(100) + swing(100, 0.5);
+    expect(me(b, 1).hate).toBe(afterMiss);
     pipe(b, 2, { hand: 'secondary', skill_type: 4, anim: null, result: 'miss' });
-    expect(me(b, 2).hate).toBe(75);   // a missed special adds nothing
+    expect(me(b, 2).hate).toBe(afterMiss);   // a missed special adds nothing
     pipe(b, 3, { hand: 'secondary', skill_type: 4, anim: 6, damage: 60 });
-    expect(me(b, 3).hate).toBe(75 + 25);   // a weapon hit adds the swing estimate (half of 0.5 x 100), not the damage
+    expect(me(b, 3).hate).toBe(afterMiss + swing(100, 0.5));   // a weapon hit adds the off-hand swing estimate (the first hit, 100, still stands in), not the 60 damage
   });
 });
 
@@ -77,20 +82,20 @@ describe('special attacks from the pipe', () => {
     const b = mk();
     pipe(b, 0, { damage: 100 });
     pipe(b, 1, { skill_type: 1, anim: 1, damage: 80 });
-    expect(me(b, 1).hate).toBe(50 + 80);
+    expect(me(b, 1).hate).toBe(START + swing(100) + 80);
     expect(me(b, 1).est).toContain('special');
     pipe(b, 2, { skill_type: 3, anim: 11, damage: 40 });
-    expect(me(b, 2).hate).toBe(50 + 80 + 40);
+    expect(me(b, 2).hate).toBe(START + swing(100) + 80 + 40);
   });
   it('backstab and bash are specials; a missed one adds nothing', () => {
     const b = mk();
     pipe(b, 0, { damage: 100 });
     pipe(b, 1, { skill_type: 8, damage: 300 });
-    expect(me(b, 1).hate).toBe(350);
+    expect(me(b, 1).hate).toBe(START + swing(100) + 300);
     pipe(b, 2, { skill_type: 10, damage: 50 });
-    expect(me(b, 2).hate).toBe(400);
+    expect(me(b, 2).hate).toBe(START + swing(100) + 350);
     pipe(b, 3, { skill_type: 10, result: 'dodge', damage: 0 });
-    expect(me(b, 3).hate).toBe(400);
+    expect(me(b, 3).hate).toBe(START + swing(100) + 350);
   });
 });
 
@@ -101,7 +106,7 @@ describe('the log path steps aside while the pipe is feeding', () => {
     feed(b, 1, `You slash ${MOB} for 100 points of damage.`);
     feed(b, 2, `You try to slash ${MOB}, but miss!`);
     feed(b, 3, `You bash ${MOB} for 80 points of damage.`);
-    expect(me(b, 3).hate).toBe(50);
+    expect(me(b, 3).hate).toBe(START + swing(100));
     expect(me(b, 3).damage).toBe(100);
   });
   it('a quiet gap between fights keeps the pipe in charge (no double count at the next pull)', () => {
@@ -109,9 +114,9 @@ describe('the log path steps aside while the pipe is feeding', () => {
     pipe(b, 0, { damage: 100 });
     // Five minutes later the next fight starts: the log shows the swing before Mimic's next batch of pipe records.
     feed(b, 300, `You slash ${MOB} for 100 points of damage.`);
-    expect(me(b, 300).hate).toBe(50);
+    expect(me(b, 300).hate).toBe(START + swing(100));
     pipe(b, 302, { damage: 100 });
-    expect(me(b, 302).hate).toBe(100);
+    expect(me(b, 302).hate).toBe(START + 2 * swing(100));
     expect(me(b, 302).damage).toBe(200);
   });
   it('the log takes back over after 15 seconds of own swings with no pipe message', () => {
@@ -119,9 +124,9 @@ describe('the log path steps aside while the pipe is feeding', () => {
     pipe(b, 0, { damage: 100 });
     feed(b, 300, `You slash ${MOB} for 100 points of damage.`);   // first own log swing since the pipe: skipped
     feed(b, 310, `You slash ${MOB} for 100 points of damage.`);   // 10 s into the run: still skipped
-    expect(me(b, 310).hate).toBe(50);
+    expect(me(b, 310).hate).toBe(START + swing(100));
     feed(b, 316, `You slash ${MOB} for 100 points of damage.`);   // 16 s with no pipe message: the log counts
-    expect(me(b, 316).hate).toBe(100);
+    expect(me(b, 316).hate).toBe(START + 2 * swing(100));
   });
   it('a pipe message inside the run starts it over', () => {
     const b = mk();
@@ -129,7 +134,7 @@ describe('the log path steps aside while the pipe is feeding', () => {
     feed(b, 300, `You slash ${MOB} for 100 points of damage.`);
     pipe(b, 310, { damage: 100 });
     feed(b, 320, `You slash ${MOB} for 100 points of damage.`);   // 20 s after the run began, but only 10 s since the pipe
-    expect(me(b, 320).hate).toBe(100);
+    expect(me(b, 320).hate).toBe(START + 2 * swing(100));   // two pipe swings only; the log swing at 320 is skipped
   });
   it('another player\'s swings stay on the log', () => {
     const b = mk();
@@ -137,7 +142,7 @@ describe('the log path steps aside while the pipe is feeding', () => {
     feed(b, 1, `Brackwyn hits ${MOB} for 300 points of damage.`);
     feed(b, 2, `Brackwyn tries to hit ${MOB}, but misses!`);
     const e = snap(b, 2)[0].entries.find(x => x.name === 'Brackwyn');
-    expect(e.hate).toBe(300);
+    expect(e.hate).toBe(START + 2 * swing(300));   // the hit and the miss each add round(300 x 0.63); the first hit stands in
     expect(e.damage).toBe(300);
   });
   it('a message with no usable target still stands the log down (nothing is credited twice)', () => {

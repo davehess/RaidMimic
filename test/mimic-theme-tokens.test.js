@@ -48,8 +48,10 @@ const THEMED = PAGES.filter((f) => !EXEMPT[f]);
 // Raw hex colour literals per file, comments stripped. Shrink-only: lower a number when a file loses hex, never raise.
 // What is left is not a theme slot's value (#8b949e, #e6edf3, #000, #fff, class and map colours, one-off tints) or must
 // stay a literal (canvas drawing, a value validated as hex, 8-digit alpha hex).
+// command.html was raised once, on purpose (2026-12-13, 165 → 179): it is the agent-served embed that cannot load
+// theme.css (EXEMPT above), so the officers' Visitors card (DECISIONS §699) had no slot to read its 14 colours from.
 const HEX_BASELINE = {
-  'buffqueue.html': 68, 'canvas.html': 25, 'charm.html': 56, 'chat.html': 66, 'chchain.html': 164, 'command.html': 165,
+  'buffqueue.html': 68, 'canvas.html': 25, 'charm.html': 56, 'chat.html': 66, 'chchain.html': 164, 'command.html': 179,
   'dock.html': 28, 'extarget.html': 81, 'loading.html': 78, 'map.html': 246, 'me.html': 46, 'melody.html': 48,
   'mobinfo.html': 140, 'models.html': 0, 'overlay.html': 47, 'parts.js': 35, 'pets.html': 34, 'popraid.html': 88, 'resources.html': 18,
   'settings.html': 203,'setup-share.html': 15, 'storage.html': 0, 'tank.html': 126, 'threatmeter.html': 27,

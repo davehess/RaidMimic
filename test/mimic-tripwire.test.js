@@ -95,7 +95,7 @@ describe('Mimic Tripwire', () => {
     const mob = s.hateView.mobs[0];
     expect(mob.key).toBe(MOB.toLowerCase());
     const by = Object.fromEntries(mob.entries.map(e => [e.name, e]));
-    expect(by.Aldenmar).toMatchObject({ hate: 1200, src: 'self' });   // the standard 1200 for a spell with no mob HP known
+    expect(by.Aldenmar).toMatchObject({ hate: 1220, src: 'self' });   // the standard 1200 for a spell with no mob HP known, plus the 20 baseline
     expect(by.Corvale.hate).toBeGreaterThan(0);                        // a different log, merged into the same list
     expect(mob.entries).toHaveLength(2);
 
@@ -113,7 +113,7 @@ describe('Mimic Tripwire', () => {
     await sim.pump();
     const s = JSON.parse((await get(port, '/api/state')).body);
     const by = Object.fromEntries(s.hateView.mobs[0].entries.map(e => [e.name, e]));
-    expect(by.Aldenmar).toMatchObject({ hate: 1200, server_hate: 1200 });
+    expect(by.Aldenmar).toMatchObject({ hate: 1220, server_hate: 1200 });
     expect(by.Corvale).toMatchObject({ server_hate: 220, server_bonus: 2250 });
     const st = JSON.parse((await get(port, '/api/sim')).body);
     expect(st.server_hate).toMatchObject({ lines_read: 2, taken: 1, bad: 1 });

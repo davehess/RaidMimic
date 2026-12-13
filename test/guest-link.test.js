@@ -9,7 +9,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BOT_INDEX, ROOT, readSource, sliceBlock, stripJs, stripSql } from './_source-slice.js';
+import { BOT_INDEX, ROOT, readSource, sliceBlock, evalBlock, stripJs, stripSql } from './_source-slice.js';
 import { guestExpiry, cleanGuestLabel } from '../web/lib/guestLink.ts';
 
 const nodeRequire = createRequire(BOT_INDEX);
@@ -126,6 +126,82 @@ describe('guest scope allowlist', () => {
   });
 });
 
+// The visitors' raid view (DECISIONS §700): `flag_guest_raid_view = 1` opens the raid-view routes; 0 is "pause all".
+describe('guest raid view switch', () => {
+  afterEach(() => mimicLink.setGuestRaidView(false));
+  const NEVER = [
+    ['POST', '/api/agent/chat'], ['POST', '/api/agent/tells'], ['GET', '/api/agent/reporter-poll'],
+    ['POST', '/api/agent/place-bid'], ['POST', '/api/agent/dkp-tick'], ['POST', '/api/agent/loot-post'],
+    ['GET', '/api/agent/my-history'], ['GET', '/api/agent/my-parses'], ['POST', '/api/agent/inventory'],
+    ['GET', '/api/agent/guest-links'], ['POST', '/api/agent/historical_chat'], ['POST', '/api/agent/bosskill'],
+    ['POST', '/api/agent/lockout'], ['POST', '/api/agent/pvp'], ['GET', '/api/me'],
+    // held by the Lashing trial (2026-12-13) until each handler has a guest branch
+    ['POST', '/api/agent/raid-roster'], ['POST', '/api/agent/mob-ticks'], ['GET', '/api/agent/extended-target'],
+    ['GET', '/api/agent/raid-buff-queue'], ['GET', '/api/agent/target-buffs'], ['GET', '/api/agent/character-live-state'],
+    ['POST', '/api/agent/live-state'], ['POST', '/api/agent/trigger-relay'], ['POST', '/api/agent/buff_casts'],
+    ['POST', '/api/agent/threat-snapshot'], ['POST', '/api/agent/hate-lists'], ['POST', '/api/agent/casting'],
+  ];
+
+  it('lists a real set of routes (a vacuous list would pass every check below)', () => {
+    expect(mimicLink.GUEST_RAID_VIEW_ROUTES.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('is off by default: every raid-view route answers 403 guest_scope', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    expect(mimicLink.guestRaidViewOn()).toBe(false);
+    for (const [m, p] of mimicLink.GUEST_RAID_VIEW_ROUTES) {
+      const r = await call(m, p);
+      expect(r.res.status, `${m} ${p}`).toBe(403);
+    }
+  });
+
+  it('on: the raid-view routes pass with the guest identity attached', async () => {
+    mimicLink.setGuestRaidView(true);
+    for (const [m, p] of mimicLink.GUEST_RAID_VIEW_ROUTES) {
+      const r = await call(m, p + '?x=1');
+      expect(r.res.status, `${m} ${p}`).toBeNull();
+      expect(r.identity).toMatchObject({ scope: 'guest' });
+    }
+  });
+
+  it('on: chat, tells, DKP, loot, history and the durable kill streams stay closed', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    mimicLink.setGuestRaidView(true);
+    for (const [m, p] of NEVER) {
+      expect(mimicLink.GUEST_RAID_VIEW_ROUTES.some(([rm, rp]) => rm === m && rp === p), `${m} ${p} listed`).toBe(false);
+      const r = await call(m, p);
+      expect(r.res.status, `${m} ${p}`).toBe(403);
+    }
+  });
+
+  it('a guest is served the triggers without officer notes or authors; a member gets them whole', () => {
+    const idx = readSource(BOT_INDEX);
+    const block = sliceBlock(idx, 'const _GUEST_TRIGGER_HIDDEN', '\n  return { ...bundle, triggers };\n}\n');
+    const { _guestTriggerBundle } = evalBlock(block, ['_guestTriggerBundle']);
+    const rows = [{ id: 1, name: 'Gravel Rain', pattern: 'x', actions: [{ type: 'tts' }], notes: 'officer note', created_by_discord_id: '111', created_by_name: 'Aldenmar' }];
+    const bundle = { version: 'v1', triggers: rows };
+    const g = _guestTriggerBundle({ scope: 'guest' }, bundle);
+    expect(g.triggers[0]).toEqual({ id: 1, name: 'Gravel Rain', pattern: 'x', actions: [{ type: 'tts' }] });
+    expect(g.version).toBe('v1');
+    expect(rows[0].notes).toBe('officer note');   // the cached rows are untouched
+    expect(_guestTriggerBundle({ discord_id: '111' }, bundle)).toBe(bundle);
+  });
+
+  it('the poll keeps only triggers and recent_fires for a guest, and only while the switch is on', () => {
+    expect(mimicLink.GUEST_RAID_VIEW_STREAMS).toEqual(['triggers', 'recent_fires']);
+    const poll = stripJs(sliceBlock(readSource(BOT_INDEX), 'async function _handleAgentPoll(req, res) {', '\n}\n'));
+    expect(poll).toMatch(/mimicLink\.guestRaidViewOn\(\) \? mimicLink\.GUEST_RAID_VIEW_STREAMS\.filter\(s => want\.has\(s\)\) : \[\]/);
+    expect(poll).toMatch(/_guestTriggerBundle\(identity, await _guildTriggersFor\(/);
+    const gt = stripJs(sliceBlock(readSource(BOT_INDEX), 'async function _handleAgentGuildTriggers(req, res) {', '\n}\n'));
+    expect(gt).toMatch(/_guestTriggerBundle\(identity, await _guildTriggersFor\(/);
+  });
+
+  it('only the exact value 1 opens it: the tuning wiring reads flag_guest_raid_view', () => {
+    const src = stripJs(sliceBlock(readSource(BOT_INDEX), 'async function _refreshOverlayTuningCache() {', '\n}\n'));
+    expect(src).toMatch(/setGuestRaidView\(Number\(_overlayTuningCache\.values\.flag_guest_raid_view\) === 1\)/);
+  });
+});
+
 describe('guest session expiry', () => {
   it('an expired guest session answers 401 like a revoked one', async () => {
     sessionRow.expires_at = new Date(Date.UTC(2026, 9, 31, 0, 59, 0)).toISOString();   // a minute ago
@@ -177,9 +253,9 @@ describe('bot wiring', () => {
     expect(upload).toMatch(/supabase\.recordParse\(/);
   });
 
-  it('the poll serves a guest no stream', () => {
+  it('the poll serves a guest no stream unless the raid view is on (then only triggers and recent_fires)', () => {
     const poll = stripJs(sliceBlock(idx, 'async function _handleAgentPoll(req, res) {', '\n}\n'));
-    expect(poll).toMatch(/if \(identity\.scope === 'guest'\) want\.clear\(\)/);
+    expect(poll).toMatch(/if \(identity\.scope === 'guest'\) \{\s*const keep = mimicLink\.guestRaidViewOn\(\)[^\n]*: \[\];\s*want\.clear\(\);\s*for \(const s of keep\) want\.add\(s\);/);
   });
 });
 

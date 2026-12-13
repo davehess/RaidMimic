@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.17": ["Threat meter: melee no longer reads about double. Each swing is now priced from your recent normal hits, not your biggest hit ever, and it resets each fight.", "Threat meter: everyone starts at the 20 hate the server gives on engage, pure casters count the 20% less spell hate most have at 65, and a healer now shows on the list.", "Officers: the Command Center's Guests card is now Visitors. Allow or deny a visitor who asks, pick what they see, see who is running, revoke one, or pause them all."],
   "4.1.16": ["Threat meter: heals now count the hate the server gives them for a high-level tank, and the top row's tooltip says it is Mimic's own count."],
   "4.1.15": ["Threat meter: if you play several characters on one PC, each one's hate now counts on every mob's list, even before the raid lists arrive.", "On a test server, a GM's hate list shows next to Mimic's own number on the meter, to check it against the server."],
   "4.1.14": ["Threat meter: each mob now has its own hate list. It shows your target's list first, with a tap to see any other mob, or every mob at once.", "The lists are shared across everyone running Mimic, so the meter shows the whole raid, not only what your log saw.", "Your spells now count the hate the server gives them, resisted casts included. The old fight-wide meter is still one tap away."],
@@ -11446,7 +11447,20 @@ const HT_PAIR_MS = 1500;
 // to the mob, which can outlive the builder's idle-timeout fight.
 const HATE_ENTRY_TIMEOUT_MS = 10 * 60 * 1000;   // an entry with no hate added for 10 minutes is dropped
 const HATE_FLAT_DETRIMENTAL = 120;               // the old flat value, when neither the catalog nor a mob HP is known
-const HATE_SWING_K_DEFAULT  = 0.5;               // swing hate = largest observed hit x k (tunable: hate_swing_k)
+// Swing hate = the MEAN of a player's recent normal hits x k (tunable: hate_swing_k). Measured 2026-12-13 against a test
+// server's own hate lists: a 30 s warrior fight had hate 1919 for 2647 damage (0.725 per damage); at a ~0.87 hit rate that is
+// ~0.63 per swing x the mean hit. The old "largest hit ever seen x 0.5" read 2.0-3.2x the server.
+const HATE_SWING_K_DEFAULT  = 0.63;
+const HATE_SWING_WINDOW     = 20;                // recent normal hits kept per player
+const HATE_SWING_MIN_N      = 3;                 // fewer hits than this: the first hit seen stands in for the mean
+const HATE_SWING_OUTLIER    = 2.5;               // a hit over this x the window mean is a crit/double hit: not a typical hit
+const HATE_CRIT_PAIR_MS     = 1500;              // a crit line and its damage line are one hit
+const HATE_BASELINE         = 20;                // the server gives every character near a mob an entry of 20 when it engages
+// The Spell Casting Subtlety AA (20% less spell hate) is held by most level-61+ pure casters (measured on a wizard and an
+// enchanter, 2026-12-13: model x 0.8 + the 20 baseline). Tunable: hate_caster_mult. Class unknown: 1.0.
+const HATE_CASTER_MULT_DEFAULT = 0.8;
+const HATE_CASTER_MULT_LEVEL   = 61;
+const HATE_CASTER_MULT_CLASSES = new Set(['wizard', 'magician', 'necromancer', 'enchanter']);
 const HATE_MAX_LISTS        = 120;               // prune idle lists past this many mobs
 const HATE_TAUNT_DEDUPE_MS  = 2000;              // the mob's say line and the taunter's own line are one taunt
 // The observer's own swings can come from Zeal's melee pipe message (type 11) instead of the log. Once one has arrived for a
@@ -11466,7 +11480,7 @@ class HateModel {
   // mobLevel(mob) -> number or null; swingK() -> number.
   constructor(opts = {}) {
     this.lists    = new Map();   // mobKey -> { key, mob, entries: Map(player -> entry), nextOrder }
-    this.maxHit   = new Map();   // player -> largest observed melee hit (the swing-hate estimate)
+    this.recentHits = new Map(); // player -> { hits: [recent normal melee hits], first, critAt } (the swing-hate estimate)
     this.notes    = [];          // [{ kind, mob, ms, est }] the last wipes the model could not pin to a mob for sure
     this._lastKey = null;        // the mob most recently damaged (Memory Blur names no mob)
     this._tauntAt = new Map();   // mobKey|player -> ms of the last counted taunt success
@@ -11475,6 +11489,9 @@ class HateModel {
     this.mobLevel  = opts.mobLevel  || _hateMobLevel;
     this.playerLevel = opts.playerLevel || _hatePlayerLevel;
     this.swingK    = opts.swingK    || (() => tuneNum('hate_swing_k', HATE_SWING_K_DEFAULT));
+    // The multiplier on a caster's SPELL hate (Spell Casting Subtlety): casterMult(player) -> number, default by class + level.
+    this.casterMult = opts.casterMult || ((player) => this._defaultCasterMult(player));
+    this.playerClass = opts.playerClass || _hatePlayerClass;
     this.now       = opts.now       || Date.now;   // wall clock for the pipe-activity window (injectable for tests)
     this._pipeAt   = new Map();  // player -> wall ms of the last melee pipe message for that player's own swings
     this._logAt    = new Map();  // player -> wall ms of the last own swing line the log showed for that player
@@ -11520,6 +11537,49 @@ class HateModel {
     if (weapon) this.onSwing(player, mob, { hit: hit && dmg > 0, amount: dmg, scale: secondary ? 0.5 : 1 }, ms);
     else if (hit && dmg > 0) this.onSpecial(player, mob, dmg, ms);
   }
+  _defaultCasterMult(player) {
+    try {
+      const cls = String(this.playerClass(player) || '').toLowerCase();
+      if (!HATE_CASTER_MULT_CLASSES.has(cls)) return 1;
+      const lvl = Number(this.playerLevel(player));
+      if (lvl > 0 && lvl < HATE_CASTER_MULT_LEVEL) return 1;
+      const m = tuneNum('hate_caster_mult', HATE_CASTER_MULT_DEFAULT);
+      return m > 0 && m <= 1 ? m : HATE_CASTER_MULT_DEFAULT;
+    } catch { return 1; }
+  }
+  // A "Scores a critical hit" line: that hit is not a typical hit. Drops the damage line just before it, or skips the one
+  // just after (the log order is not proven).
+  noteCrit(player, ms) {
+    if (!player) return;
+    ms = HateModel._t(ms);
+    const w = this._window(player);
+    w.critAt = ms;
+    const last = w.hits.length ? w.hitMs[w.hits.length - 1] : null;
+    if (last != null && ms - last >= 0 && ms - last <= HATE_CRIT_PAIR_MS) { w.hits.pop(); w.hitMs.pop(); }
+  }
+  _window(player) {
+    let w = this.recentHits.get(player);
+    if (!w) { w = { hits: [], hitMs: [], first: 0, critAt: -Infinity }; this.recentHits.set(player, w); }
+    return w;
+  }
+  // The per-swing amount (before k): the mean of the recent normal hits, or the first hit seen until there are enough.
+  _typicalHit(player) {
+    const w = this.recentHits.get(player);
+    if (!w) return 0;
+    if (w.hits.length >= HATE_SWING_MIN_N) return w.hits.reduce((a, b) => a + b, 0) / w.hits.length;
+    return w.first || 0;
+  }
+  _noteHit(player, amount, ms) {
+    const w = this._window(player);
+    if (ms - w.critAt >= 0 && ms - w.critAt <= HATE_CRIT_PAIR_MS) return;   // this hit is the crit's
+    if (!w.first) w.first = amount;
+    if (w.hits.length >= HATE_SWING_MIN_N) {
+      const mean = w.hits.reduce((a, b) => a + b, 0) / w.hits.length;
+      if (amount > mean * HATE_SWING_OUTLIER) return;   // a crit or double hit that no crit line flagged
+    }
+    w.hits.push(amount); w.hitMs.push(ms);
+    if (w.hits.length > HATE_SWING_WINDOW) { w.hits.shift(); w.hitMs.shift(); }
+  }
   static _t(ms) { return Number.isFinite(ms) ? ms : Date.now(); }
   static _key(mob) { return _normMobName(mob); }
   _expire(list, ms) {
@@ -11544,7 +11604,8 @@ class HateModel {
   _ensure(list, player, ms, petOwner) {
     let e = list.entries.get(player);
     if (!e) {
-      e = { name: player, hate: 0, damage: 0, lastHateMs: ms, firstMs: ms, addOrder: list.nextOrder++, pet_owner: null, est: new Set() };
+      // A new entry starts at the server's 20 baseline, marked 'baseline' until real hate lands on it (_add).
+      e = { name: player, hate: HATE_BASELINE, damage: 0, lastHateMs: ms, firstMs: ms, addOrder: list.nextOrder++, pet_owner: null, est: new Set(['baseline']) };
       list.entries.set(player, e);
     }
     if (petOwner && petOwner !== player) {
@@ -11555,6 +11616,7 @@ class HateModel {
   }
   // Every add floors the entry at 1 (hate_list.cpp); only a positive add counts as "hate seen" for the timeout.
   _add(e, amount, ms) {
+    if (amount !== 0) e.est.delete('baseline');
     e.hate += amount;
     if (e.hate < 1) e.hate = 1;
     if (amount > 0) e.lastHateMs = ms;
@@ -11568,11 +11630,11 @@ class HateModel {
     const e = this._ensure(list, player, ms, opts.petOwner);
     if (opts.hit && opts.amount > 0) {
       e.damage += opts.amount;
-      if (opts.amount > (this.maxHit.get(player) || 0)) this.maxHit.set(player, opts.amount);
+      this._noteHit(player, opts.amount, ms);
       this._lastKey = list.key;
     }
     e.est.add('swing');
-    const mh = this.maxHit.get(player) || 0;
+    const mh = this._typicalHit(player);
     const scale = opts.scale > 0 ? opts.scale : 1;   // the pipe's off-hand swings add half
     if (mh > 0) this._add(e, Math.max(1, Math.round(mh * this.swingK() * scale)), ms);   // a miss before any observed hit adds 0
   }
@@ -11627,9 +11689,12 @@ class HateModel {
     const e = this._ensure(list, player, ms, ctx.petOwner);
     const r = _hateSpellAmount(hx, { mobMaxHp: this.mobMaxHp(mob), mobLevel: this.mobLevel(mob), bard: !!ctx.bard, pet: !!ctx.petOwner });
     if (r.est) e.est.add('spell');
-    this._add(e, r.hate, ms);
+    // Spell Casting Subtlety: a negative amount (Jolt) is not scaled, only hate the cast adds.
+    let amt = r.hate;
+    if (amt > 0) { const cm = Number(this.casterMult(player)); if (cm > 0 && cm < 1) amt = Math.round(amt * cm); }
+    this._add(e, amt, ms);
     if (Number(hx.d) > 0) this._lastKey = list.key;
-    return r.hate;
+    return amt;
   }
   // Hand back a cast that fizzled or was interrupted inside its cast time.
   retract(player, mob, amount, ms) {
@@ -11658,14 +11723,13 @@ class HateModel {
     }
     return touched;
   }
-  // Any taunt attempt adds the taunter at 20 when absent.
+  // Any taunt attempt adds the taunter at 20 when absent: a new entry already starts at that 20 (_ensure), so adding it again
+  // here would double it.
   onTauntAttempt(player, mob, ms, opts) {
     ms = HateModel._t(ms); opts = opts || {};
     const list = this._list(mob, ms, true);
     if (!list || !player) return;
-    const had = list.entries.has(player);
-    const e = this._ensure(list, player, ms, opts.petOwner);
-    if (!had) this._add(e, 20, ms);
+    this._ensure(list, player, ms, opts.petOwner);
   }
   // A success sets hate to the top raw hate + 10, or +10 when the taunter is already on top. Seen by everyone as the mob's
   // "I'll teach you to interfere with me <name>." line; the taunter's own line for the same taunt is counted once.
@@ -11722,15 +11786,23 @@ class HateModel {
   hasMob(mob) { return this.lists.has(HateModel._key(mob)); }
   onPlayerDeath(player, ms) {
     ms = HateModel._t(ms);
+    this.recentHits.delete(player);
     for (const [k, list] of this.lists) {
       list.entries.delete(player);
       if (!this._expire(list, ms)) this.lists.delete(k);
     }
   }
-  onMobDeath(mob) { this.lists.delete(HateModel._key(mob)); }
+  // The mob's list ends, and so does its players' recent-hit window: the next mob is a new sample (a different weapon, a different fight).
+  onMobDeath(mob) {
+    const key = HateModel._key(mob);
+    const list = this.lists.get(key);
+    if (list) for (const name of list.entries.keys()) this.recentHits.delete(name);
+    this.lists.delete(key);
+  }
   // The observer zoned: every list in the zone is gone from their view (their pet is despawned with them).
   onSelfZone(selfName, petNames) {
     this.lists.clear();
+    this.recentHits.clear();
     this._lastKey = null;
     this.notes.push({ kind: 'zone', mob: null, ms: Date.now(), est: false, self: selfName || null, pets: Array.isArray(petNames) ? petNames.length : 0 });
     if (this.notes.length > 20) this.notes.shift();
@@ -11778,6 +11850,13 @@ function _hatePlayerLevel(name) {
     const w = whoData.get(String(name || '').toLowerCase());
     return w && Number(w.level) > 0 ? Number(w.level) : _assumedCasterLevel();
   } catch { return null; }
+}
+function _hateCoverKey(mob) {
+  return String(mob || '').trim().replace(/^#/, '').replace(/_/g, ' ').replace(/\d+$/, '').trim().toLowerCase();
+}
+// A player's class from Zeal / /who / the raid roster, or null when unknown (then no caster multiplier applies).
+function _hatePlayerClass(name) {
+  try { return _ownClassOf(name); } catch { return null; }
 }
 // The hate one cast adds to one mob, from the spell catalog's `hx` (the bot computes it from the server's rule for a
 // level-cap caster: utils/spellHate.js spellHateDescriptor). A copy of utils/spellHate.js spellHateAmount; the agent ships
@@ -11834,7 +11913,9 @@ class EncounterBuilder {
     // The per-mob hate model (HateModel above): this observer's view, kept across fights like petLeaders.
     this.hate = new HateModel();
     this._hateCastPending = null;     // { spell, mob, amount, atMs, windowMs } — own detrimental cast counted, to hand back on a fizzle
-    this._hateNukeCover   = null;     // { mob, atMs, untilMs } — own nuke counted at its cast; its one damage line adds nothing
+    // Own nukes counted at their cast, each waiting for its one damage line (which then adds nothing): [{ mob, atMs, untilMs }].
+    // One EncounterBuilder per watched character, so every slot here (and _hateSelfTarget) is already that character's own.
+    this._hateNukeCover   = [];
     this.reset();
   }
   reset() {
@@ -12205,6 +12286,7 @@ class EncounterBuilder {
       if (!/\]\s+LOADING, PLEASE WAIT/.test(line)) return;
       this._castHatePending = null;
       this._hateCastPending = null;
+      this._hateNukeCover = [];
       if (!this.silent) this.hate.onSelfZone(this.character, Object.keys(this.petLeaders));
       const me = this.character;
       for (const [name, t] of this.threatBy) {
@@ -12285,9 +12367,13 @@ class EncounterBuilder {
     if (attacker === this.character && !isSpell) this.hate.noteOwnLogSwing(attacker);
     const ownPipe = attacker === this.character && this.hate.pipeActive(attacker);
     // The observer's own nuke was counted at its cast with the server's spell hate; its damage line adds nothing.
-    const cover = this._hateNukeCover;
-    if (cover && attacker === this.character && event.nonMelee && cover.mob === String(def).toLowerCase()
-        && ms >= cover.atMs - 1000 && ms <= cover.untilMs) { this._hateNukeCover = null; return; }
+    // Back-to-back nukes each keep their own cover (the oldest matching one is used up), and the mob names compare without
+    // a trailing spawn number ("a_skeleton00" from Zeal's target vs "a skeleton" in the log).
+    if (attacker === this.character && event.nonMelee && this._hateNukeCover.length) {
+      const dk = _hateCoverKey(def);
+      const i = this._hateNukeCover.findIndex(c => c.mob === dk && ms >= c.atMs - 1000 && ms <= c.untilMs);
+      if (i !== -1) { this._hateNukeCover.splice(i, 1); return; }
+    }
     if (HATE_SPECIAL_ABILITIES.has(a)) {
       if (!ownPipe) this.hate.onSpecial(attacker, def, event.amount, ms, { petOwner });
     } else if (isSpell) {
@@ -13662,6 +13748,7 @@ class EncounterBuilder {
     // looking at the player's prior 1 second of activity (heuristic).
     if (event.type === 'critical' && event.attacker && event.amount > 0) {
       const attacker = /^you$/i.test(event.attacker) ? (this.character || 'You') : event.attacker;
+      if (!this.silent && event.kind === 'melee') this.hate.noteCrit(attacker, Date.parse(event.ts));   // not a typical hit for the swing estimate
       // Skip crits against other players (PvP / charm) same as damage events
       const critOnPlayer = event.defender && !/^you$/i.test(event.defender) && isConfirmedPlayer(event.defender);
       // Our OWN spell crit is logged twice, once in each voice (the guild lead, 2026-10-08, "double-messages for
@@ -13967,7 +14054,10 @@ class EncounterBuilder {
           const hAmt = this.hate.onSpellCast(this.character, hxMob, hce.hx, hMs, { bard });
           const win = _spellCastSecs(spell) * 1000 + 1500;
           this._hateCastPending = { spell, mob: hxMob, amount: Math.max(0, hAmt), atMs: hMs, windowMs: win };
-          this._hateNukeCover = Number(hce.hx.d) > 0 ? { mob: hxMob.toLowerCase(), atMs: hMs, untilMs: hMs + win + 3000 } : null;
+          if (Number(hce.hx.d) > 0) {
+            this._hateNukeCover = this._hateNukeCover.filter(c => c.untilMs >= hMs).slice(-3);
+            this._hateNukeCover.push({ mob: _hateCoverKey(hxMob), atMs: hMs, untilMs: hMs + win + 3000 });
+          }
         } else if (ch === undefined && this.character && !this.silent) {
           const ce = _spellByNameLower.get(sl);
           if (ce && ce.good === 0 && ((Array.isArray(ce.cc) && ce.cc.length) || Number(ce.hate) > 0)) {
@@ -21663,6 +21753,9 @@ function _serializeForDashboard() {
     // Officer-only: the guest Mimic links (label, expiry, fight count) for the Command Center's Guests card, read
     // lazily from the bot (fetchGuestLinks). null for a non-officer, or when the bot has no list to give.
     guests:             (_mimicIdentity && _mimicIdentity.is_officer) ? _guestLinksSnapshot() : null,
+    // Visitors card: visitors waiting for an officer, and the global raid-view switch (null = the bot did not say).
+    guestsAsking:       (_mimicIdentity && _mimicIdentity.is_officer) ? _guestAskingSnapshot() : null,
+    guestsRaidViewOn:   (_mimicIdentity && _mimicIdentity.is_officer) ? _guestRaidViewOnSnapshot() : null,
     // Zeal's "Export data on /camp" toggle, read straight from zeal.ini in
     // each known EQ folder (60s cache). true = every found zeal.ini has
     // ExportOnCamp=TRUE; false = at least one has it off; null = no zeal.ini
@@ -39153,9 +39246,31 @@ const COMMAND_HTML = `<!doctype html>
   .guest-row .gwhen.soon{color:#f0a52d}
   .guest-row .gwhen.out{color:#f87171}
   .guest-row .gn,.mgb-spell,.mgb-basis{flex-shrink:0;font-size:9px;color:#8b949e;font-variant-numeric:tabular-nums}
-  .guest-row .guestExt{cursor:pointer;flex-shrink:0;color:#e6edf3;font-size:9px;border:1px solid rgba(110,118,129,0.5);
-    border-radius:3px;padding:0 4px;opacity:0.85;user-select:none}
-  .guest-row .guestExt:hover{opacity:1;color:#f0c419;border-color:#f0c419}
+  /* Visitors: asking rows, running dots, real buttons (the hover handshake arms button tags on its own). */
+  .guests-card .head{display:flex;align-items:center;gap:6px}
+  .guests-card .gsum{margin-left:auto;font-size:10px;color:#9aa4ad;text-transform:none;letter-spacing:0}
+  .guest-row.vrow{flex-wrap:wrap;gap:4px 6px}
+  .guest-row .vwho{flex:1;min-width:112px;display:flex;flex-direction:column;overflow:hidden}
+  .guest-row .gsub{font-size:9px;color:#9aa4ad;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .vdot{flex-shrink:0;width:8px;height:8px;border-radius:50%;background:#6e7681}
+  .vdot.run{background:#3fb950}
+  .vdot.ask{background:#e3a008}
+  .vctl{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;margin-left:auto}
+  .vseg{display:inline-flex;flex-shrink:0;border:1px solid rgba(110,118,129,0.5);border-radius:3px;overflow:hidden}
+  .vopt{cursor:pointer;font:inherit;font-size:9px;color:#9aa4ad;background:transparent;border:0;padding:1px 5px}
+  .vopt.on{background:#30363d;color:#e6edf3}
+  .vbtn{cursor:pointer;flex-shrink:0;font:inherit;font-size:9px;line-height:1.4;color:#e6edf3;background:transparent;
+    border:1px solid rgba(110,118,129,0.5);border-radius:3px;padding:0 5px}
+  .vbtn.ext{color:#f0c419;border-color:rgba(240,196,25,0.5)}
+  .vbtn.allow{background:#238636;border-color:#2ea043;color:#fff}
+  .vbtn.danger{color:#f87171;border-color:rgba(248,113,113,0.6)}
+  .vbtn:hover{filter:brightness(1.25)}
+  .vbtn:disabled{opacity:0.45;cursor:default}
+  .verr{font-size:9px;color:#f87171;padding:0 0 2px 14px}
+  .vpause{display:flex;align-items:center;gap:6px;margin-top:5px;padding:4px 6px;border:1px solid rgba(248,113,113,0.4);
+    border-radius:4px;background:rgba(248,113,113,0.07)}
+  .vpause .vnote{flex:1;min-width:0;font-size:9px;color:#c9d1d9}
+  .vpause .vnote b{color:#f87171}
   .guest-row .gflash,.mgb-clock.ready{flex-shrink:0;font-size:9px;color:#56d364}
   .guest-row .gflash.bad{color:#f87171}
   /* MGB board: holders by class, a ready/down clock per row (painted each second, never in the HTML). */
@@ -39988,9 +40103,32 @@ const COMMAND_HTML = `<!doctype html>
     var h = Math.floor(m / 60), r = m % 60;
     return h + 'h' + (r < 10 ? '0' : '') + r + 'm';
   }
-  function guestsHtml(list){
+  // Visitors (2026-12-13): the same card now also lists visitors ASKING for a pass (s.guestsAsking, each { discord_id,
+  // name, requested_at }) with Allow / Deny and an Upload-only / + Raid view picker, shows a running dot per pass, a
+  // Revoke button, and one "Pause all visitors" switch (s.guestsRaidViewOn: true = raid view is on, false = paused,
+  // null = the bot did not say, so the switch is hidden). Every name is outside text and goes through esc().
+  var _visView = {};   // discord id -> 'raid' | 'upload' (the picker; absent = upload only)
+  var _visPend = {};   // action key -> true while its request is in flight
+  var _visErr  = {};   // action key -> { until }: a failed press, shown as one line for a few seconds
+  function guestClock(ms){
+    var d = new Date(ms), h = d.getHours(), m = d.getMinutes();
+    var ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12; if (h === 0) h = 12;
+    return h + (m ? ':' + (m < 10 ? '0' : '') + m : '') + ' ' + ap;
+  }
+  function visBtn(cls, act, attrs, label, key){
+    return '<button type="button" class="vbtn ' + cls + '" data-vact="' + act + '" ' + attrs
+         + (_visPend[key] ? ' disabled' : '') + '>' + esc(label) + '</button>';
+  }
+  function visErrLine(key, now){
+    var er = _visErr[key];
+    if (er && er.until <= now) { delete _visErr[key]; er = null; }
+    return er ? '<div class="verr">' + "Couldn't reach the bot. Try again." + '</div>' : '';
+  }
+  function guestsHtml(list, asking, rvOn){
     var now = Date.now();
     var rows = [];
+    list = Array.isArray(list) ? list : [];
     for (var gi = 0; gi < list.length; gi++) {
       var g = list[gi];
       if (!g || g.revoked || !g.id) continue;
@@ -39998,31 +40136,109 @@ const COMMAND_HTML = `<!doctype html>
       if (!isFinite(exp) || exp < now - GUEST_REVIVE_MS) continue;
       rows.push({ g: g, exp: exp });
     }
-    if (!rows.length) return '';
+    var ask = [];
+    asking = Array.isArray(asking) ? asking : [];
+    for (var ai = 0; ai < asking.length; ai++) {
+      var a = asking[ai];
+      if (a && a.discord_id) ask.push(a);
+    }
+    if (!rows.length && !ask.length) return '';
+    var running = 0;
+    for (var qi = 0; qi < rows.length; qi++) if (rows[qi].g.running === true) running++;
     var col = _isCollapsed('guests');
-    var h = '<div class="card guests-card"><div class="head">' + secToggle('guests', '🎟 Guests', rows.length) + '</div>';
+    var h = '<div class="card guests-card"><div class="head">' + secToggle('guests', '🎟 Visitors', rows.length + ask.length)
+          + '<span class="gsum">' + running + ' running · ' + ask.length + ' asking</span></div>';
     if (!col) {
       h += '<div class="list">';
+      for (var si = 0; si < ask.length; si++) {
+        var as = ask[si], aid = String(as.discord_id);
+        var am = Math.floor((now - Date.parse(as.requested_at)) / 60000);
+        var asub = isFinite(am) ? (am < 1 ? 'asking · just now' : 'asking · ' + am + ' min ago') : 'asking';
+        var raid = _visView[aid] === 'raid';
+        var kd = 'd:' + aid;
+        h += '<div class="row guest-row vrow"><span class="vdot ask"></span>'
+           +   '<span class="vwho"><span class="nm" title="' + esc(as.name || 'Visitor') + '">' + esc(as.name || 'Visitor') + '</span><span class="gsub">' + esc(asub) + '</span></span>'
+           +   '<span class="vctl"><span class="vseg">'
+           +     '<button type="button" class="vopt' + (raid ? '' : ' on') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="upload">Upload only</button>'
+           +     '<button type="button" class="vopt' + (raid ? ' on' : '') + '" data-vact="view" data-vid="' + esc(aid) + '" data-vval="raid">+ Raid view</button>'
+           +   '</span>'
+           +   visBtn('allow', 'allow', 'data-vid="' + esc(aid) + '"', 'Allow', kd)
+           +   visBtn('danger', 'deny', 'data-vid="' + esc(aid) + '"', 'Deny', kd)
+           +   '</span></div>' + visErrLine(kd, now);
+      }
       for (var ri = 0; ri < rows.length; ri++) {
         var gg = rows[ri].g, left = rows[ri].exp - now;
-        var when = left > 0 ? 'expires in ' + guestSpan(left) : 'expired ' + guestSpan(-left) + ' ago';
+        var isRun = gg.running === true;
+        var seen = Date.parse(gg.last_used_at);
+        var when;
+        if (left <= 0) when = 'expired ' + guestSpan(-left) + ' ago';
+        else if (isRun) when = 'running · until ' + guestClock(rows[ri].exp);
+        else when = 'not running · ' + (isFinite(seen) ? 'seen ' + guestSpan(Math.max(0, now - seen)) + ' ago' : 'not used yet');
         var cls = left <= 0 ? 'out' : (left < 600000 ? 'soon' : '');
         var n = Number(gg.fights) || 0;
+        var viewOn = gg.raid_view === true || (gg.raid_view == null && rvOn === true);
+        var vtxt = (viewOn && rvOn !== false) ? 'Raid view' : 'Upload only';
         var fl = _guestFlash[gg.id];
         if (fl && fl.until <= now) { delete _guestFlash[gg.id]; fl = null; }
+        var kr = 'r:' + gg.id;
         var ctl;
         if (_guestPend[gg.id]) ctl = '<span class="gflash">…</span>';
         else if (fl) ctl = '<span class="gflash' + (fl.bad ? ' bad' : '') + '">' + esc(fl.txt) + '</span>';
-        else ctl = '<span class="guestExt" data-wp-interact data-guest-id="' + esc(gg.id) + '" data-guest-h="1" title="Keep this guest link open one more hour">+1h</span>'
-                 + '<span class="guestExt" data-wp-interact data-guest-id="' + esc(gg.id) + '" data-guest-h="3" title="Keep this guest link open three more hours">+3h</span>';
-        h += '<div class="row guest-row"><span class="nm" title="' + esc((gg.label || 'Guest') + (gg.approved_by ? ' - approved by ' + gg.approved_by : '')) + '">' + esc(gg.label || 'Guest') + '</span>'
-           +   '<span class="gwhen ' + cls + '">' + esc(when) + '</span>'
-           +   '<span class="gn">' + n + (n === 1 ? ' fight' : ' fights') + '</span>'
-           +   ctl + '</div>';
+        else ctl = '<button type="button" class="vbtn ext guestExt" data-vact="extend" data-guest-id="' + esc(gg.id) + '" data-guest-h="1" title="Keep this pass open one more hour">+1h</button>'
+                 + '<button type="button" class="vbtn ext guestExt" data-vact="extend" data-guest-id="' + esc(gg.id) + '" data-guest-h="3" title="Keep this pass open three more hours">+3h</button>';
+        h += '<div class="row guest-row vrow"><span class="vdot' + (isRun ? ' run' : '') + '"></span>'
+           +   '<span class="vwho"><span class="nm" title="' + esc((gg.label || 'Guest') + (gg.approved_by ? ' - approved by ' + gg.approved_by : '')) + '">' + esc(gg.label || 'Guest') + '</span>'
+           +   '<span class="gsub gwhen ' + cls + '">' + esc(when) + '</span>'
+           +   '<span class="gsub gn">' + esc(vtxt) + ' · ' + n + (n === 1 ? ' fight' : ' fights') + '</span></span>'
+           +   ctl
+           +   visBtn('danger', 'revoke', 'data-guest-id="' + esc(gg.id) + '"', 'Revoke', kr)
+           +   '</div>' + visErrLine(kr, now);
       }
       h += '</div>';
+      if (rvOn === true || rvOn === false) {
+        var paused = rvOn === false, kp = 'p:all';
+        h += '<div class="vpause"><span class="vnote">' + (paused ? 'Raid view is hidden from every visitor' : '<b>PvP or private pull?</b> Hide the raid view from every visitor') + '</span>'
+           +   visBtn('danger', 'pause', 'data-vpaused="' + (paused ? '0' : '1') + '"', paused ? 'Resume visitors' : 'Pause all visitors', kp)
+           +   '</div>' + visErrLine(kp, now);
+      }
     }
     return h + '</div>';
+  }
+  // POST a Visitors action to the local agent, which forwards it to the bot. The button stays disabled while it is in
+  // flight; a failure leaves one short line under the row.
+  function visitorPost(kind, key, body){
+    if (_visPend[key]) return;
+    _visPend[key] = true;
+    delete _visErr[key];
+    if (_lastState) render(_lastState);
+    var finish = function(ok){
+      delete _visPend[key];
+      if (!ok) _visErr[key] = { until: Date.now() + 5000 };
+      tick();
+    };
+    try {
+      fetch('http://127.0.0.1:' + PORT + '/api/guest-' + kind, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      }).then(function(r){
+        return r.json().then(function(j){ return !!(r.ok && j && j.ok); }, function(){ return false; });
+      }).then(finish, function(){ finish(false); });
+    } catch (e) { finish(false); }
+  }
+  function visitorPress(btn){
+    var act = btn.getAttribute('data-vact');
+    var vid = btn.getAttribute('data-vid');
+    if (act === 'view') {
+      if (vid) { _visView[vid] = btn.getAttribute('data-vval') === 'raid' ? 'raid' : 'upload'; if (_lastState) render(_lastState); }
+    } else if (act === 'allow' || act === 'deny') {
+      if (vid) visitorPost('decide', 'd:' + vid, { discord_id: vid, decision: act, raid_view: act === 'allow' && _visView[vid] === 'raid' });
+    } else if (act === 'revoke') {
+      var rid = btn.getAttribute('data-guest-id');
+      if (rid) visitorPost('revoke', 'r:' + rid, { id: rid });
+    } else if (act === 'pause') {
+      visitorPost('pause', 'p:all', { paused: btn.getAttribute('data-vpaused') === '1' });
+    } else if (act === 'extend') {
+      guestExtend(btn.getAttribute('data-guest-id'), Number(btn.getAttribute('data-guest-h')));
+    }
   }
   function guestExtend(id, hours){
     if (!id || _guestPend[id] || (hours !== 1 && hours !== 3)) return;
@@ -40500,7 +40716,7 @@ const COMMAND_HTML = `<!doctype html>
     }
 
     // 🎟 Guests (officers only): s.guests is null for everyone else, and an empty list draws nothing.
-    if (s.guests && s.guests.length) html += guestsHtml(s.guests);
+    if ((s.guests && s.guests.length) || (s.guestsAsking && s.guestsAsking.length)) html += guestsHtml(s.guests, s.guestsAsking, s.guestsRaidViewOn);
 
     // Curse/Cure alerts — reuses the buff queue's real observed-debuff
     // tracking (not chat parsing) so it stays accurate even when nobody's
@@ -40653,10 +40869,10 @@ const COMMAND_HTML = `<!doctype html>
     // Guests card: +1h / +3h act on the press too (the card repaints as the clock moves).
     contentEl.addEventListener('mousedown', function(e){
       if (e.button !== 0) return;
-      var ext = e.target && e.target.closest ? e.target.closest('.guestExt') : null;
+      var ext = e.target && e.target.closest ? e.target.closest('[data-vact]') : null;
       if (!ext) return;
       e.preventDefault(); e.stopPropagation();
-      guestExtend(ext.getAttribute('data-guest-id'), Number(ext.getAttribute('data-guest-h')));
+      visitorPress(ext);
     });
     contentEl.addEventListener('click', function(e){
       var hmore = e.target && e.target.closest ? e.target.closest('.hail-more') : null;
@@ -41253,6 +41469,33 @@ function startWebDashboard(port) {
         const gr = await extendGuestLink(gid, ghours);
         res.writeHead(gr.status, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(gr.body));
+      }
+      // Visitors card: decide (allow / deny an asking visitor), revoke one pass, pause every visitor's raid view.
+      // Same officer gate and body cap as extend; the bot re-checks and owns the effects.
+      if ((req.url === '/api/guest-decide' || req.url === '/api/guest-revoke' || req.url === '/api/guest-pause') && req.method === 'POST') {
+        if (!(_mimicIdentity && _mimicIdentity.is_officer)) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end('{"error":"officers only"}'); }
+        let vp;
+        try { vp = JSON.parse(await _readBody(req, 2 * 1024) || '{}') || {}; }
+        catch { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end('{"error":"bad json"}'); }
+        let vkind, vbody = null;
+        if (req.url === '/api/guest-decide') {
+          vkind = 'decide';
+          const did = String(vp.discord_id || '');
+          if (/^[0-9]{5,25}$/.test(did) && (vp.decision === 'allow' || vp.decision === 'deny')) {
+            vbody = { discord_id: did, decision: vp.decision, raid_view: vp.raid_view === true };
+          }
+        } else if (req.url === '/api/guest-revoke') {
+          vkind = 'revoke';
+          const rid = String(vp.id || '');
+          if (/^[0-9a-f-]{36}$/i.test(rid)) vbody = { id: rid };
+        } else {
+          vkind = 'pause';
+          if (typeof vp.paused === 'boolean') vbody = { paused: vp.paused };
+        }
+        if (!vbody) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end('{"error":"bad request"}'); }
+        const vr = await forwardGuestAction(vkind, vbody);
+        res.writeHead(vr.status, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify(vr.body));
       }
       // Command Center tap on a name in the hail board — marks (or unmarks) it hailed for the whole raid.
       if (req.url === '/api/hail-mark' && req.method === 'POST') return _handleHailMark(req, res);
@@ -62917,7 +63160,9 @@ function fetchRaidBuffQueue(bufferClass, bufferCharacter) {
 // and the card is simply absent. A bot that predates the route (404) or a refusal (403) backs off for 5 minutes.
 const GUEST_LINKS_TTL_MS     = 30 * 1000;
 const GUEST_LINKS_BACKOFF_MS = 5 * 60 * 1000;
-let _guestLinks = { at: 0, guests: null, retryAt: 0, inflight: false, logged: false };
+// `asking` (visitors waiting for an officer) and `raidViewOn` (the global raid-view switch) ride the same answer; a bot
+// that predates them answers without, which reads as an empty list and null.
+let _guestLinks = { at: 0, guests: null, asking: [], raidViewOn: null, retryAt: 0, inflight: false, logged: false };
 function _guestLinksUrl(suffix) {
   const opts = _uploadOpts;
   if (!opts || !opts.botUrl || !opts.token) return null;
@@ -62934,10 +63179,14 @@ function fetchGuestLinks() {
   if (!url) return;
   _guestLinks.inflight = true;
   // A refusal (403/404) drops the list; a blip (timeout, 5xx) keeps the last good one so the card does not flicker off.
-  const done = (guests, retryMs, why) => {
+  const done = (guests, retryMs, why, extra) => {
     _guestLinks.inflight = false;
     _guestLinks.at = Date.now();
-    if (guests || retryMs) _guestLinks.guests = guests;
+    if (guests || retryMs) {
+      _guestLinks.guests = guests;
+      _guestLinks.asking = (extra && extra.asking) || [];
+      _guestLinks.raidViewOn = extra ? extra.raidViewOn : null;
+    }
     _guestLinks.retryAt = retryMs ? Date.now() + retryMs : 0;
     if (!guests && why) _guestLinksQuiet(why);
   };
@@ -62956,7 +63205,10 @@ function fetchGuestLinks() {
         if (res.statusCode !== 200) return done(null, 0, 'bot answered ' + res.statusCode);
         try {
           const j = JSON.parse(body);
-          done(Array.isArray(j.guests) ? j.guests : null, 0, 'unreadable answer');
+          done(Array.isArray(j.guests) ? j.guests : null, 0, 'unreadable answer', {
+            asking: Array.isArray(j.asking) ? j.asking.filter(a => a && typeof a === 'object') : [],
+            raidViewOn: typeof j.raid_view_on === 'boolean' ? j.raid_view_on : null,
+          });
         } catch { done(null, 0, 'unreadable answer'); }
       });
     });
@@ -62969,6 +63221,13 @@ function fetchGuestLinks() {
 function _guestLinksSnapshot() {
   fetchGuestLinks();
   return Array.isArray(_guestLinks.guests) ? _guestLinks.guests : null;
+}
+// The asking visitors and the global raid-view switch, for the Visitors card: [] / null until the bot has answered.
+function _guestAskingSnapshot() {
+  return Array.isArray(_guestLinks.guests) && Array.isArray(_guestLinks.asking) ? _guestLinks.asking : [];
+}
+function _guestRaidViewOnSnapshot() {
+  return Array.isArray(_guestLinks.guests) && typeof _guestLinks.raidViewOn === 'boolean' ? _guestLinks.raidViewOn : null;
 }
 // POST /api/guest-extend { id, hours: 1 | 3 } -> the bot's reply, passed through. On success the cached row takes the
 // new expiry at once and the list is refetched on the next poll, so the card never flips back to the old time.
@@ -63001,6 +63260,46 @@ function extendGuestLink(id, hours) {
       req.on('error',   () => resolve({ status: 502, body: { ok: false, error: 'bot unreachable' } }));
       req.on('timeout', () => { req.destroy(); resolve({ status: 504, body: { ok: false, error: 'bot timed out' } }); });
       req.end(payload);
+    } catch { resolve({ status: 502, body: { ok: false, error: 'bad bot url' } }); }
+  });
+}
+// The Visitors card's three other actions (decide / revoke / pause), forwarded the same way as extend. `kind` picks the
+// bot route and the optimistic edit made to the cached list after a 200, so the card never flips back for a poll.
+function forwardGuestAction(kind, payload) {
+  return new Promise((resolve) => {
+    const url = _guestLinksUrl('/guest-links/' + kind);
+    if (!url) return resolve({ status: 503, body: { ok: false, error: 'not connected to the bot' } });
+    const data = JSON.stringify(payload);
+    try {
+      const u = new URL(url);
+      const mod = u.protocol === 'https:' ? https : http;
+      const req = mod.request({
+        method: 'POST', hostname: u.hostname, port: u.port, path: u.pathname + u.search,
+        headers: {
+          'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data),
+          'Authorization': 'Bearer ' + _uploadOpts.token, 'User-Agent': `wolfpack-logsync/${AGENT_VERSION}`,
+        }, timeout: 10000,
+      }, (res) => {
+        let body = '';
+        res.on('data', c => { if (body.length < 64 * 1024) body += c; });
+        res.on('end', () => {
+          let j = null; try { j = JSON.parse(body); } catch { j = null; }
+          if (res.statusCode === 200 && j && j.ok) {
+            if (kind === 'decide' && Array.isArray(_guestLinks.asking)) {
+              _guestLinks.asking = _guestLinks.asking.filter(a => !(a && a.discord_id === payload.discord_id));
+            } else if (kind === 'revoke' && Array.isArray(_guestLinks.guests)) {
+              _guestLinks.guests = _guestLinks.guests.map(g => (g && g.id === payload.id ? { ...g, revoked: true } : g));
+            } else if (kind === 'pause') {
+              _guestLinks.raidViewOn = typeof j.raid_view_on === 'boolean' ? j.raid_view_on : !payload.paused;
+            }
+            _guestLinks.at = 0;   // refetch on the next poll
+          }
+          resolve({ status: res.statusCode || 502, body: j || { ok: false, error: 'unreadable answer' } });
+        });
+      });
+      req.on('error',   () => resolve({ status: 502, body: { ok: false, error: 'bot unreachable' } }));
+      req.on('timeout', () => { req.destroy(); resolve({ status: 504, body: { ok: false, error: 'bot timed out' } }); });
+      req.end(data);
     } catch { resolve({ status: 502, body: { ok: false, error: 'bad bot url' } }); }
   });
 }

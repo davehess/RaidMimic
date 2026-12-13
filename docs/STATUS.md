@@ -422,6 +422,20 @@ next touch one rather than assuming a missing row means a missing doc.
     - the top-row tooltip says it is Mimic's count;
     - the raid-sync requests time out after 5 s.
     - Bot 4.1.41 adds Harm Touch's level bonus.
+  - **After the first graded run (agent 4.1.17, 2026-12-13; `docs/REPORT-tripwire-threat-test-2026-12-13.md`):**
+    - melee: a swing is priced at K x the mean of the player's last 20 normal hits (crits, specials and hits over 2.5x the
+      mean stay out; the window resets on mob death, zone and player death), K default 0.63, tunable live as `hate_swing_k`.
+      The old price was 0.5 x the largest hit ever seen, which read 2.0 to 3.2x the server;
+    - every new entry starts at the server's 20 engage baseline;
+    - spell hate from Wizard, Magician, Necromancer and Enchanter at 61+ is x0.8 (Spell Casting Subtlety), tunable as
+      `hate_caster_mult`: the test's resisted nuke (2212) and mez + Tash (1948) now match exactly;
+    - the nuke cover holds up to four casts and ignores a trailing spawn number, so a second cast no longer loses its cover;
+    - a healer with no entry gets one when the healed player is on the list.
+    - **Open:** K rests on one 30 s warrior sample; pets have no entry of their own; the doubled normal nuke (8712 vs 4404)
+      was not reproduced from code; Feign Death, evade and bard songs are ungraded. A second graded run decides K.
+  - **Officer Visitors card (agent 4.1.17, `apps/mimic/command.html`; DECISIONS §699):** the Guests card shows who is
+    asking (Allow / Deny, Upload only or + Raid view), who is running, Revoke, +1h / +3h and Pause all visitors. It needs
+    bot 4.1.43 for the asking rows and the three new actions; on an older bot it is the old card plus Revoke.
   - Tests: `test/mimic-tripwire.test.js`, `test/tripwire-grade.test.js`, `test/spell-hate-agent.test.js`, `test/hate-model.test.js`, `test/threatmeter-per-mob.test.js`, `test/mimic-bot-test-url.test.js`, `test/hate-sim-bot.test.js`.
   - **Waiting on:** the test-server run (`docs/RUNBOOK-mimic-tripwire.md`); its grade gates the 3.3.0 cut (DECISIONS §698).
 - **🧪 Threat meter: one hate list per mob, raid-wide, at the server's spell values (2026-12-13, agent 4.1.14 on `beta` + bot 4.1.40 on `main`; DECISIONS §697)**: the guild lead: *"threat is something that is target by target, so we need a way to track that for multiple targets."*
@@ -1419,6 +1433,15 @@ next touch one rather than assuming a missing row means a missing doc.
   `/admin/guests` (every guest link and each fight, linking to the parse page). Agent (beta): the officer's agent reads the list while the Command Center
   polls and `POST /api/guest-extend` forwards; `command.html` draws the "Guests" card. Open: not run end to end against a live guest (decision §476 item 6).
   Tests `test/guest-extend.test.js`, `test/guest-extend-web.test.js`, `test/command-guests.test.js`.
+
+- **✅ Visitors' raid view behind a switch (bot 4.1.42, main, 2026-12-13, §700).** The guild lead: "this creates an attack surface unfortunately but it's
+  one that we will have to put up with at least in the short term. we're going to have visitors tonight and we need them to be in on the action".
+  `flag_guest_raid_view = 1` (/admin/overlays) opens the guild triggers, other raiders' callouts, target casts, merged hate, mob ticks, the route,
+  objectives, kite loops and catalogs, plus the triggers + recent_fires poll streams, to guest sessions; officer notes and trigger authors are
+  stripped; `0` drops every visitor to upload-only within ~2 min. No Mimic update: the stable agent already calls these routes. The Lashing trial held
+  five more (raid-roster and mob-ticks writes, extended-target, raid-buff-queue, target-buffs) until each gets a guest branch: name ownership on the
+  writes, no `?character=` zone lookup, an escaped name match. Open: those branches, and the per-visitor Allow/Deny + running dot + view picker in
+  Mimic (§699, Desk card "visitor-control"). Tests `test/guest-link.test.js`.
 
 - **🧪 Guest Mimic links: an officer-approved, time-limited key that uploads parses only (bot 4.0.35 + web 2.1.70, `draft/guest-link`; 2026-10-30; first
   draft, not pushed; migration `20261030150000_mimic_guest_sessions.sql` NOT yet applied, and it must be applied before the bot deploys).** The guild lead:

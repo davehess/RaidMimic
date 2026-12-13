@@ -671,7 +671,8 @@ describe('index.js treats a hub session like a guest where another guild\'s data
 
   it('the poll serves a hub session no stream, as it does a guest', () => {
     expect(poll).toMatch(/if \(identity\.hub_guild\) want\.clear\(\);/);
-    expect(poll).toMatch(/if \(identity\.scope === 'guest'\) want\.clear\(\)/);
+    // A guest keeps only the visitors' raid-view streams, and only while that switch is on (DECISIONS §700).
+    expect(poll).toMatch(/if \(identity\.scope === 'guest'\) \{\s*const keep = mimicLink\.guestRaidViewOn\(\)[^\n]*: \[\];\s*want\.clear\(\);/);
   });
 
   it('the upload keeps a hub session\'s parse but runs no member-keyed write or live side effect for it', () => {
