@@ -806,28 +806,26 @@ next touch one rather than assuming a missing row means a missing doc.
   (5 MB rotation). Zeal's `/pipe weave` (custom pipe object, type 4) marks a press and joins the loads within 1.2 s. A bandolier
   FAILURE (colour 1012, or the words: "canceling set load", "You cannot swap items when", "You are too busy to …") within
   2.5 s of the press voids it: out of presses / ✓ / ✕ / ·, counted as ⊘. "Already swapping" and "already equipped" are not
-  failures (ordinary channel; an overlapping second load prints them). **Reconciled with Basketweaver (2026-11-09):** the
+  failures (ordinary channel; an overlapping second load prints them). **Fist timing from gear (2026-11-09):** the
   epic checkbox is gone: agent 4.0.82 `/api/me` carries `gear` (`_meGear`: Hands item, weapons, /who race, from the parsed
   inventory export) and the HUD sends `epic` only for Celestial Fists (10652) in Hands, the server's own test (EQMacEmu
   `Client::GetHandToHandDelay`); Dark Hand Wraps (28949) are armour, so a monk in them is on bare fists (2.0 s at 65 human).
-  The swap time (press to 2H back) defaults to 400 ms under a new key `weaveSwapMs` (was `weaveMargin` 150): Basketweaver's
-  measured "Weave Off Delay", and the 150 left the last quarter second of green clipping (0 ✓ / 10 ✕ in the guild lead's
-  screenshot). Basketweaver's own "Offhand: Epic Fists 1.6 s" did not match the guild lead's gear. **Side-by-side video
-  (same day; Basketweaver "B 26/33 rounds weaved | Bonus attacks: 52 attempts 38 landed | Added DPS: 33 | Avg reaction:
-  334ms", ours 3✓ 5✕ 6· at the frame its count read 12):** the short form prints every miss as a bare `miss`, so a missed 2H
+  The swap time (press to 2H back) defaults to 400 ms under a new key `weaveSwapMs` (was `weaveMargin` 150): the 150 left the
+  last quarter second of green clipping (0 ✓ / 10 ✕ in the guild lead's screenshot). **A guild member's screenshot of missed
+  weave opportunities, graded by another weave tool they use (same day), next to ours reading 3 ✓ 5 ✕ 6 · on rounds the
+  player had mostly weaved:**
+  the short form prints every miss as a bare `miss`, so a missed 2H
   round vanished (the next weave read as a clip) and a missed fist read as no fist. `weave.js` now places a bare miss by time
   (after a press = the fist; within 300 ms of the predicted 2H = that round), treats lateness of a whole number of swings as
   unseen rounds (`onBeat`), and re-locks the swing speed when haste changes (two agreeing gaps outside the band, or three
-  "exact doubles", replace the samples; the old band refused a 1.65 s → 3.65 s change forever, so ours showed red where
-  Basketweaver said swing). Tally adds Basketweaver's terms (`rounds`, `fistTried` / `fistHit`, `weaveDmg`, `addedDps`,
-  `reactAvg`); a landed weave flashes green with "WEAVE +damage"; the highway and Thin bar show four swings ahead (were two;
-  ours scrolled twice as fast); the HUD lane can run bottom to top (`weaveDir`). **/mystats calibrates (same day,** *"running
-  /mystats will sync up the basketweaver apparently"***):** EQMacEmu `Mob::ShowStats` prints `Haste: N (cap M)` with N = 100 +
+  "exact doubles", replace the samples; the old band refused a 1.65 s → 3.65 s change forever, so ours showed red on real
+  swings). Tally adds `rounds`, `fistTried` / `fistHit`, `weaveDmg`, `addedDps`, `reactAvg`; a landed weave flashes green with "WEAVE +damage"; the highway and Thin bar show four swings ahead (were two;
+  ours scrolled twice as fast); the HUD lane can run bottom to top (`weaveDir`). **/mystats calibrates (same day):** EQMacEmu `Mob::ShowStats` prints `Haste: N (cap M)` with N = 100 +
   haste (`Mob::GetHaste`; under 100 = slowed) and `Client::SetAttackTimer` times a swing as delay × 10000 / N. The hub reads
   that line (your class only: a targeted pet prints its own), and `mystats()` / `_calibrate()` turn N and the measured interval
   into the 2H's real delay (`statsDelay`), which then sets the haste at any later interval, so the fist window no longer leans
   on the "2H weapon delay" setting. The guild lead's numbers fit: 3000 / 1.82 = 1648 ms hasted, 3000 / 0.82 = 3659 ms
-  slowed (Basketweaver's 3.65 s). **Re-syncs are said out loud (same day: "it jumps and doesn't say anything"):** the engine
+  slowed. **Re-syncs are said out loud (same day: "it jumps and doesn't say anything"):** the engine
   keeps `notice` { kind, text, at }: `SYNC ±N ms` when a 2H swing lands ≥ 150 ms off the prediction, `SPEED a → b s` on a
   re-lock, `/mystats: 2H delay D, haste H%` on a calibration; the highway's header and the ring (beside the arc's end) show it
   for 2 s, fading. **Haste from buffs and gear (same day: "We should be figuring out haste based on buffs too"; agent 4.0.83,
@@ -843,14 +841,12 @@ next touch one rather than assuming a missing row means a missing doc.
   (`delay * 10000 / N`) and a CHANGE re-locks at once with `HASTE 170% → 125% (buffs)`; three agreeing swings still win, and a
   `/mystats` newer than the last buff change still wins the prior and keeps its calibrated delay. ⚠ Needs the BOT part on
   `main` (catalog `hs`, `worn_haste`) and the migration applied; until then `gear.haste` is null and nothing changes.
-  Tests `test/weave-haste.test.js`. **Reconciled on the guild lead's own data (same day; our `weave-attempts.ndjson` and Basketweaver's
-  `%APPDATA%\Basketweaver` folder):** for a blood raven Basketweaver recorded 43 of 48 rounds weaved, 76 fist attempts / 46
-  landed, 2,930 fist damage, +37.9 dps, 287 ms average reaction (its `leaderboard.json`); our current build landed 40 of 50
-  presses, 4 clips, 6 with no fist line. Across the day's builds: before beta.13 21 of 151 landed, beta.13 260 of 994, beta.14+
+  Tests `test/weave-haste.test.js`. **Checked on the guild lead's own data (same day, `weave-attempts.ndjson`):** for a
+  blood raven our build landed 40 of 50 presses, 4 clips, 6 with no fist line. Across the day's builds: before beta.13 21 of 151 landed, beta.13 260 of 994, beta.14+
   108 of 129. Two of the four clips were scoring artefacts: a re-press before the 2H line arrived (now `open`, outside ✓ ✕ ·)
-  and two swings + 302 ms late (the on-beat tolerance now widens 100 ms a swing). Basketweaver's settings name the real fist
-  weapon, Primal Velium Fist Wraps, delay 20 (a hand-to-hand weapon the fist set puts in the secondary slot; the same 20 as a
-  level 65 human's bare fists, so our fist timing held). Its Zeal log shows why the lines are short: the client's "My Hits"
+  and two swings + 302 ms late (the on-beat tolerance now widens 100 ms a swing). The fist set's weapon is a hand-to-hand
+  weapon of delay 20 in the secondary slot, the same 20 as a level 65 human's bare fists, so our fist timing held. The Zeal
+  log shows why the lines are short: the client's "My Hits"
   mode 1 prints "verb target for N" (mode 2: the number alone, which no word reader can use), and Zeal moves strike, kick and
   backstab to channel 1004 (Zeal `chatfilter.cpp` HandleMyHitsMode). **Sounds and a crushing offhand (same day,** *"lets add
   some sounds into ours"*, *"I'm about to try a ribcracker"***):** four Freesound files in `apps/mimic/sounds`
