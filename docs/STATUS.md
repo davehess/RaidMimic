@@ -541,6 +541,27 @@ next touch one rather than assuming a missing row means a missing doc.
   `test/ring-marks.test.js`, `test/ring-marks-web.test.js`. Open: the agent half has to reach Mimic beta before any of this
   fills; the bot and web halves are inert until then. A Mimic release note for the shared memory is still to write.
 
+- **✅ 2026-12-13 — Mimic 3.3.0 stable (agent 4.1.19), cut the same day visitors first raid with us (DECISIONS §701).**
+  The guild lead: *"I want all of this rolled into this 3.3 release for mimic because it's imperative that it works …
+  even though it shouts beta and needs testing."* File-level graduation of beta's `apps/mimic` and
+  `packages/wolfpack-logsync` (beta at `9f6c67cd`), the Tripwire scripts, and the beta tests that cover them. Now stable:
+  the per-mob threat meter (raid-wide, server spell hate, scripted hate drops followed), the officers' Visitors card,
+  the CH chain from any channel with Watch and Test metronome, the Extended Target tab-through list and tick bar, spread
+  rings and the Spread out card, Target Info's "reaches you in", chat item links, the parse link and report button
+  (`web/local/app/parses/LocalParses.tsx` goes with it), "Why Windows warns" in Settings; FB-143, FB-144.
+  **Stays on beta:** My replay's 3D water, textures and dye colours (`web/local/app/replay`, which needs the website's
+  beta replay parts; the agent's routes for them ship and nothing on main calls them), the route planner and web
+  previews, the generated PoP guide copy (`apps/mimic/pop-quests.js` follows the web guide on beta), and 42 web tests.
+  **Tribunal (DECISIONS §680), all six trials on the whole 3.2.4 to 3.3.0 change:** Execution, Stoning and Hanging not
+  guilty. **Lashing guilty**: a taunt success on a mob with no list threw and stopped the log reader until a restart,
+  and a chat line could wipe a hate list (both answered in agent 4.1.19). **Flame guilty**: the Target view swapped
+  mobs about once a second for anyone not targeting one, and a scripted hate drop was invisible (both answered in
+  4.1.19); same-named mobs sharing one list is disclosed, not fixed. **Torture guilty**: no-hate rows read as a guess,
+  the chip and source tag were unexplained, an armed Visitors button looked idle (answered in 4.1.19); text under 11px
+  in the Visitors card and the Extended Target keep bar is open. **Untested live:** a real visitor's sign-in end to
+  end, the Visitors card inside Mimic, and every threat number since the first graded run. Web 2.2.65 for the roadmap
+  entry. Beta re-parks at 3.3.1.
+
 - **✅ 2026-12-10 — Mimic 3.2.4 stable (agent 4.1.0).** The guild lead: *"agent to 4.1, raid mimic push to main, repark at
   3.3"*. File-level graduation of beta's `apps/mimic` and `packages/wolfpack-logsync` (beta at `0a72fd82`) with the beta
   tests that cover them: the AE rampage range card, the folding engaged-boss card with the real slow, the Map's safe melee
