@@ -145,7 +145,8 @@ describe('main.js wires the guild into the link flow, the agent and the session'
 
   it('starts the agent with the hub\'s bot address: --bot-url is cfg.botUrl, which the picker writes', () => {
     const launch = block('const args = [agentPath', 'env.WOLFPACK_TOKEN = uploadToken');
-    expect(launch).toMatch(/args\.push\('--bot-url', cfg\.botUrl\)/);
+    // cfg.botUrl through _effectiveBotUrl, which only a test run's localhost MIMIC_BOT_URL changes (test/mimic-bot-test-url.test.js).
+    expect(launch).toMatch(/args\.push\('--bot-url', _effectiveBotUrl\(cfg\)\)/);
     expect(block('async function setHub', 'const CHAT_CACHE_GRACE_MS')).toMatch(/hubs\.applyHub\(after, next\)/);
   });
 

@@ -139,6 +139,30 @@ describe("the threat meter's per-mob view", () => {
     expect(v.source).toBe('local');
     expect(v.mobs[0].entries[0]).toMatchObject({ name: 'Aldenmar', hate: 1200 });
   });
+  it("merges this PC's characters: each one's own count wins, others take the higher estimate", () => {
+    const a = mk();                                   // Aldenmar's log
+    const c = new agent.EncounterBuilder({ character: 'Corvale' });
+    c._hateSelfTarget = () => MOB; c.hate.mobMaxHp = () => null;
+    feed(a, 0, 'You begin casting Word of Morell.');  // Aldenmar's own: 1200
+    feed(c, 1, `Aldenmar hits ${MOB} for 4000 points of damage.`);   // Corvale's estimate of Aldenmar: higher, but not his own
+    feed(c, 2, `You hit ${MOB} for 300 points of damage.`);          // Corvale's own swing
+    const now = Date.now();
+    for (const b of [a, c]) b.hate.lists.forEach(l => l.entries.forEach(e => { e.lastHateMs = now; }));
+    const v = agent._hateViewLive('Aldenmar');
+    const e = Object.fromEntries(v.mobs[0].entries.map(x => [x.name, x]));
+    expect(e.Aldenmar).toMatchObject({ hate: 1200, src: 'self' });
+    expect(e.Corvale).toMatchObject({ src: 'self' });
+    expect(v.source).toBe('local');
+  });
+  it('sends every watched character, not only the first', () => {
+    const a = mk();
+    const c = new agent.EncounterBuilder({ character: 'Corvale' });
+    stats().watchedLogs = [{ character: 'Aldenmar' }, { character: 'Corvale' }];
+    const got = agent._hateUploaderBuilders();
+    expect(got).toContain(a);
+    expect(got).toContain(c);
+    stats().watchedLogs = [];
+  });
   it('trims what it uploads to 12 mobs of 40 entries, newest first', () => {
     const snap = Array.from({ length: 15 }, (_, i) => ({ mob: 'mob ' + i, last_ms: i,
       entries: Array.from({ length: 45 }, (_, j) => ({ name: 'P' + j, hate: j, est: [], pet_owner: null })) }));
@@ -146,5 +170,38 @@ describe("the threat meter's per-mob view", () => {
     expect(out).toHaveLength(12);
     expect(out[0].mob).toBe('mob 14');
     expect(out[0].entries).toHaveLength(40);
+  });
+});
+
+describe("a GM's #hatelist on a test server is the answer key", () => {
+  const fs = req('node:fs');
+  afterEach(() => { agent._hateTruthForTest().clear(); try { fs.unlinkSync(agent.HATE_TRUTH_FILE); } catch { /* none */ } });
+  it('reads the block for the GM target, shows it next to the model, and writes both for grading', () => {
+    const b = mk();
+    feed(b, 0, 'You begin casting Word of Morell.');
+    b.hate.lists.forEach(l => l.entries.forEach(e => { e.lastHateMs = Date.now(); }));
+    feed(b, 5, '- name: Brackwyn (Warrior), timer: 1, damage: 9000 (9000), hate: 15000 (2250)');
+    feed(b, 5, '- name: Aldenmar (Enchanter), timer: 4, damage: 0, hate: 1200');
+    feed(b, 5, '- name: Rex00 (Warrior), timer: 2, damage: 300, hate: 600 (feigned)');
+    const truth = agent._hateTruthForTest().get(MOB.toLowerCase());
+    expect(truth.entries).toHaveLength(3);
+    expect(truth.entries[0]).toMatchObject({ name: 'Brackwyn', hate: 15000, bonus: 2250, damage: 9000 });
+    expect(truth.entries[2]).toMatchObject({ feigned: true, bonus: 0 });
+    const v = agent._hateViewLive('Aldenmar');
+    const e = Object.fromEntries(v.mobs[0].entries.map(x => [x.name, x]));
+    expect(e.Aldenmar).toMatchObject({ hate: 1200, server_hate: 1200, src: 'self' });   // the model and the server agree
+    expect(e.Brackwyn).toMatchObject({ server_hate: 15000, server_bonus: 2250 });     // the model never saw him: a server-only row
+    agent._hateTruthFinish();
+    const rec = JSON.parse(fs.readFileSync(agent.HATE_TRUTH_FILE, 'utf8').trim().split('\n').pop());
+    expect(rec.mob.toLowerCase()).toBe(MOB.toLowerCase());
+    expect(rec.server).toHaveLength(3);
+    expect(rec.model.find(x => x.name === 'Aldenmar').hate).toBe(1200);
+  });
+  it('ignores lines that are not a hate list, and a block with no target', () => {
+    const b = mk();
+    b._hateSelfTarget = () => null;
+    feed(b, 0, '- name: Brackwyn (Warrior), timer: 1, damage: 9000, hate: 15000');
+    feed(b, 1, `Brackwyn says, '- name: is not a hate list'`);
+    expect(agent._hateTruthForTest().size).toBe(0);
   });
 });

@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.15": ["Threat meter: if you play several characters on one PC, each one's hate now counts on every mob's list, even before the raid lists arrive.", "On a test server, a GM's hate list shows next to Mimic's own number on the meter, to check it against the server."],
   "4.1.14": ["Threat meter: each mob now has its own hate list. It shows your target's list first, with a tap to see any other mob, or every mob at once.", "The lists are shared across everyone running Mimic, so the meter shows the whole raid, not only what your log saw.", "Your spells now count the hate the server gives them, resisted casts included. The old fight-wide meter is still one tap away."],
   "4.1.13": ["Set up for me now also turns on Zeal's melee messages (needs a Zeal that has them; older Zeal ignores the setting).", "Behind the scenes: when those messages arrive, Mimic counts your own swings from them, off-hand and misses included, instead of from the log."],
   "4.1.12": ["Behind the scenes: Mimic now keeps a separate hate list for each mob using the server's own rules (taunts, heals, Evade, deaths, zoning).", "Nothing you see changes yet: it is being tested before it replaces the threat meter."],
@@ -12188,6 +12189,8 @@ class EncounterBuilder {
   //     damage dealt stays on the damage meter.
   _threatLine(line) {
     if (!line || !this.character) return;
+    // A GM's #hatelist on a test server: the server's own list for the GM's target (_hateTruthLine).
+    if (line.indexOf('- name: ') !== -1 && !this.silent && _hateTruthLine(line, this._hateSelfTarget(), this.character)) return;
     if (line.indexOf('LOADING, PLEASE WAIT') !== -1) {
       if (!/\]\s+LOADING, PLEASE WAIT/.test(line)) return;
       this._castHatePending = null;
@@ -21277,17 +21280,19 @@ function _hateSnapshotLive() {
   }
   return first || [];
 }
-// The builder whose lists this agent sends to the bot: the snapshot uploader's (the first watched character that is
-// not a guest). null when only a guest's log is open.
-function _hateUploaderBuilder() {
-  let who = null;
+// The builders whose lists this agent sends to the bot: one per watched character that is not a guest (the newest
+// builder for each, since a reopened log makes a new one). [] when only a guest's log is open.
+function _hateUploaderBuilders() {
+  const want = new Set();
   for (const w of stats.watchedLogs || []) {
-    if (w && w.character && !_isGuestChar(w.character)) { who = String(w.character).toLowerCase(); break; }
+    if (w && w.character && !_isGuestChar(w.character)) want.add(String(w.character).toLowerCase());
   }
-  if (!who) return null;
-  let found = null;   // the newest builder for that character
-  for (const b of _liveBuilders) if (b && b.hate && String(b.character || '').toLowerCase() === who) found = b;
-  return found;
+  const byChar = new Map();
+  for (const b of _liveBuilders) {
+    const k = b && b.hate ? String(b.character || '').toLowerCase() : '';
+    if (k && want.has(k)) byChar.set(k, b);
+  }
+  return [...byChar.values()];
 }
 // A model snapshot trimmed to what the bot keeps (utils/hateMerge.js): the 12 most recently active mobs, 40 entries each.
 function _hateUploadLists(snap) {
@@ -21302,17 +21307,13 @@ const HATE_MERGED_FRESH_MS = 10_000;
 // character's current target first, then the most recently active. { at, source, me, target, mobs } or null.
 function _hateViewLive(activeCharacter) {
   const now = Date.now();
-  const meL = activeCharacter ? String(activeCharacter).toLowerCase() : '';
-  let b = null, anyB = null;   // the newest builder for the character (a reopened log makes a new one)
-  for (const x of _liveBuilders) {
-    if (!x || !x.hate) continue;
-    if (meL && String(x.character || '').toLowerCase() === meL) b = x;
-    if (!anyB) anyB = x;
-  }
-  if (!b) b = anyB;
-  const me = activeCharacter || (b && b.character) || null;
+  // Every character this agent watches is an observer, and each one's own row (and its pets') is that character's own
+  // count: so a player boxing several characters gets them merged here even with no bot. The newest builder per
+  // character wins (a reopened log makes a new one).
+  const builders = new Map();
+  for (const x of _liveBuilders) if (x && x.hate && x.character) builders.set(String(x.character).toLowerCase(), x);
+  const me = activeCharacter || (builders.size ? [...builders.values()][0].character : null);
   const meKey = me ? String(me).toLowerCase() : '';
-  const local = b ? b.hate.snapshot(now) : [];
   const hm = stats.hateMerged;
   const merged = hm && !hm.shed && now - hm.at < HATE_MERGED_FRESH_MS ? hm.mobs : null;
   const byKey = new Map();
@@ -21324,20 +21325,36 @@ function _hateViewLive(activeCharacter) {
       src: e.src === 'self' ? 'self' : 'seen', est: !!e.est, pet_owner: e.pet_owner || null });
     byKey.set(key, { mob: m.mob, key, entries, rank: i, last: hm.at });
   });
-  for (const l of local) {
-    const key = _normMobName(l.mob);
-    if (!key) continue;
-    let m = byKey.get(key);
-    if (!m) { m = { mob: l.mob, key, entries: new Map(), rank: 1000, last: 0 }; byKey.set(key, m); }
-    if ((l.last_ms || 0) > m.last) m.last = l.last_ms || 0;
-    for (const e of l.entries || []) {
-      const k = String(e.name).toLowerCase();
-      const mine = k === meKey || String(e.pet_owner || '').toLowerCase() === meKey;
-      const was = m.entries.get(k);
-      if (mine || !was || e.hate > was.hate) {
-        m.entries.set(k, { name: e.name, hate: e.hate, src: mine ? 'self' : 'local', est: !mine && Array.isArray(e.est) && e.est.length > 0,
-          pet_owner: e.pet_owner || null });
+  for (const [ck, bx] of builders) {
+    for (const l of bx.hate.snapshot(now)) {
+      const key = _normMobName(l.mob);
+      if (!key) continue;
+      let m = byKey.get(key);
+      if (!m) { m = { mob: l.mob, key, entries: new Map(), rank: 1000, last: 0 }; byKey.set(key, m); }
+      if ((l.last_ms || 0) > m.last) m.last = l.last_ms || 0;
+      for (const e of l.entries || []) {
+        const k = String(e.name).toLowerCase();
+        const own = k === ck || String(e.pet_owner || '').toLowerCase() === ck;   // this observer's own character or pet
+        const was = m.entries.get(k);
+        // An observer's own count always wins; otherwise the higher estimate, but never over another observer's own count.
+        if (own || !was || (was.src !== 'self' && e.hate > was.hate)) {
+          m.entries.set(k, { name: e.name, hate: e.hate, src: own ? 'self' : 'local', est: !own && Array.isArray(e.est) && e.est.length > 0,
+            pet_owner: e.pet_owner || null });
+        }
       }
+    }
+  }
+  // The server's own list, where a GM's #hatelist printed it (a test server: players cannot run it), for grading.
+  for (const [key, t] of _hateTruth) {
+    if (now - t.at > HATE_TRUTH_FRESH_MS) continue;
+    let m = byKey.get(key);
+    if (!m) { m = { mob: t.mob, key, entries: new Map(), rank: 2000, last: t.at }; byKey.set(key, m); }
+    m.server_at = t.at;
+    for (const s of t.entries) {
+      const k = _hateTruthName(s.name);
+      let e = m.entries.get(k);
+      if (!e) { e = { name: s.name, hate: 0, src: 'server', est: false, pet_owner: null }; m.entries.set(k, e); }
+      e.server_hate = s.hate; e.server_bonus = s.bonus; if (s.feigned) e.server_feigned = true;
     }
   }
   let target = null;
@@ -21347,9 +21364,65 @@ function _hateViewLive(activeCharacter) {
     .slice(0, 12).map(m => {
       const entries = [...m.entries.values()].sort((a, b2) => b2.hate - a.hate || a.name.localeCompare(b2.name))
         .map(e => ({ ...e, hate: Math.round(e.hate * 10) / 10 }));
-      return { mob: m.mob, key: m.key, top: entries.length ? entries[0].name : null, age_ms: m.last ? Math.max(0, now - m.last) : null, entries };
+      const out = { mob: m.mob, key: m.key, top: entries.length ? entries[0].name : null, age_ms: m.last ? Math.max(0, now - m.last) : null, entries };
+      if (m.server_at) out.server_age_ms = Math.max(0, now - m.server_at);
+      return out;
     });
   return { at: now, source: merged ? 'merged' : 'local', me, target: target ? String(target).replace(/^#/, '').replace(/_/g, ' ') : null, mobs };
+}
+
+// ── The server's own hate list, read from a GM's #hatelist (test servers only) ─────────────────────────────
+// EQMacEmu's #hatelist (zone/hate_list.cpp HateList::PrintToClient) prints one line per entry, highest hate first:
+//   "- name: Aldenmar (Warrior), timer: 3, damage: 1200 (1300), hate: 4500 (2250)"
+// where the damage's "(n)" adds the entity's pets and the hate's "(n)" is the melee-range bonus the server adds when it
+// picks whom to attack (or "(feigned)"). Only a GM can run it, so this never fires on the live server. The lines name no
+// mob: the block belongs to the GM's current target. Each block replaces that mob's list, and each finished block is
+// written with the model's view of the same mob to logsync.hate-truth.jsonl next to the agent, for grading the model.
+const HATE_TRUTH_FRESH_MS = 120 * 1000;
+const HATE_TRUTH_FILE = path.join(__dirname, 'logsync.hate-truth.jsonl');
+const HATE_TRUTH_MAX_BYTES = 20 * 1024 * 1024;
+const HATE_TRUTH_RX = /\]\s+- name: (.+?) \(([A-Za-z ]+)\), timer: (-?\d+), damage: (-?\d+)(?: \((-?\d+)\))?, hate: (-?\d+)(?: \((feigned|-?\d+)\))?\s*$/;
+const _hateTruth = new Map();   // mob key -> { mob, at, entries: [{ name, cls, damage, hate, bonus, feigned }] }
+let _hateTruthBlock = null;     // { key, mob, lastMs, entries, by }
+// "Aldenmar" stays "aldenmar"; an NPC or pet name loses the server's underscores and trailing digits ("a_wolf00" -> "a wolf").
+function _hateTruthName(n) { return String(n || '').replace(/_/g, ' ').replace(/\d+$/, '').trim().toLowerCase(); }
+function _hateTruthLine(line, mob, observer) {
+  const m = HATE_TRUTH_RX.exec(line);
+  if (!m || !mob) return false;
+  const ts = parseEqTimestamp(line);
+  const ms = ts ? ts.getTime() : Date.now();
+  const key = _normMobName(mob);
+  const b = _hateTruthBlock;
+  if (!b || b.key !== key || b.by !== observer || ms - b.lastMs > 2000) {
+    _hateTruthFinish();
+    _hateTruthBlock = { key, mob: String(mob).replace(/^#/, '').replace(/_/g, ' '), lastMs: ms, entries: [], by: observer };
+  }
+  const blk = _hateTruthBlock;
+  blk.lastMs = ms;
+  const bonusRaw = m[7];
+  blk.entries.push({ name: m[1].trim(), cls: m[2].trim(), damage: Number(m[4]), hate: Number(m[6]),
+    bonus: bonusRaw && bonusRaw !== 'feigned' ? Number(bonusRaw) : 0, feigned: bonusRaw === 'feigned' });
+  _hateTruth.set(key, { mob: blk.mob, at: Date.now(), entries: blk.entries });
+  clearTimeout(_hateTruthFinish._t);
+  _hateTruthFinish._t = setTimeout(_hateTruthFinish, 1500);
+  if (_hateTruthFinish._t.unref) _hateTruthFinish._t.unref();
+  return true;
+}
+// Writes the finished block with the model's own view of the same mob, then forgets the block.
+function _hateTruthFinish() {
+  const b = _hateTruthBlock;
+  _hateTruthBlock = null;
+  if (!b || !b.entries.length) return;
+  try {
+    let size = 0;
+    try { size = fs.statSync(HATE_TRUTH_FILE).size; } catch { size = 0; }
+    if (size > HATE_TRUTH_MAX_BYTES) return;
+    const view = _hateViewLive(b.by);
+    const vm = (view.mobs || []).find(x => x.key === b.key);
+    const model = vm ? vm.entries.filter(e => e.src !== 'server').map(e => ({ name: e.name, hate: e.hate, src: e.src, est: e.est })) : [];
+    fs.appendFileSync(HATE_TRUTH_FILE, JSON.stringify({ at: new Date(b.lastMs).toISOString(), mob: b.mob, gm: b.by,
+      agent: AGENT_VERSION, server: b.entries, model, merged: view.source === 'merged' }) + '\n');
+  } catch { /* grading is a test aid; never let it break the agent */ }
 }
 function _serializeForDashboard() {
   const healersOut = {};
@@ -49763,16 +49836,17 @@ function startChatRelay() {
     const now = Date.now();
     if (now - _hateSyncAt < HATE_SYNC_MS) return;
     _hateSyncAt = now;
-    const b = _hateUploaderBuilder();
-    if (!b) return;
-    const lists = _hateUploadLists(b.hate.snapshot(now));
+    // Every character this agent watches sends its own lists (a player boxing several characters is several observers).
+    const sends = _hateUploaderBuilders().map(b => ({ uploader: b.character, hate: _hateUploadLists(b.hate.snapshot(now)) }))
+      .filter(x => x.hate.length);
+    if (!sends.length && !stats.hateMerged) return;
     _hateSyncBusy = true;
     (async () => {
       try {
         const base = _uploadOpts.botUrl.replace(/\/encounter(\?.*)?$/, '');
         const headers = { Authorization: `Bearer ${_uploadOpts.token}`, 'Content-Type': 'application/json' };
-        if (lists.length) {
-          const p = await fetch(`${base}/hate-lists`, { method: 'POST', headers, body: JSON.stringify({ uploader: b.character, hate: lists }) });
+        for (const body of sends) {
+          const p = await fetch(`${base}/hate-lists`, { method: 'POST', headers, body: JSON.stringify(body) });
           if (p.status === 404) return;   // an older bot: the meter stays on this agent's own lists
         }
         const r = await fetch(`${base}/hate-merged`, { headers: { Authorization: headers.Authorization } });
@@ -77795,7 +77869,8 @@ module.exports = {
   buffDurationFactorFor,
   _durationWithExtensions, _reinforcementPct, _setDurationFociCatalog, _castingKit, _ownDurTicks, _statsForTest: () => stats,
   SOURCELESS_SPELLS, BARD_SONGS,
-  EncounterBuilder, HateModel, _hateSnapshotLive, _hateSpellAmount, _hateViewLive, _hateUploadLists, _pipeMeleeIngest,characterFromFilename, isBackupLogFile, _splitBackupSuffix,
+  EncounterBuilder, HateModel, _hateSnapshotLive, _hateSpellAmount, _hateViewLive, _hateUploadLists, _hateUploaderBuilders,
+  _hateTruthLine, _hateTruthFinish, _hateTruthForTest: () => _hateTruth, HATE_TRUTH_FILE, _pipeMeleeIngest,characterFromFilename, isBackupLogFile, _splitBackupSuffix,
   trackChChainLine, chChainSnapshot, chChainOwnKind, _serializeCommandCenterState, removeChChainSlot, chChainLettersSnapshot, chParseLetters,
   _parseSntpReply,
   // Roll-call item labels — pure parser, tested against real captured chat.
