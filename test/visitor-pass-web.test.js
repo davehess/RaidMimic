@@ -4,7 +4,66 @@
 import { describe, it, expect } from 'vitest';
 import path from 'node:path';
 import { ROOT, readSource, stripJs } from './_source-slice.js';
-import { mimicCodeFromNext, visitorDecision, guestStampFields, isVisitorRoles } from '../web/lib/visitorPass.ts';
+import { mimicCodeFromNext, joinFromNext, markJoinRequest, askForPass, visitorDecision, guestStampFields, isVisitorRoles } from '../web/lib/visitorPass.ts';
+
+describe('join request in next', () => {
+  // The officer line reads the asking row; the join mark must land in that same write or the line can miss it.
+  it('askForPass carries join_requested_at in its one upsert only when the visitor asked to join', async () => {
+    const rows = [];
+    const admin = { from: () => ({ upsert: (row) => { rows.push(row); return Promise.resolve({ error: null }); } }) };
+    expect(await askForPass(admin, { discordId: '111111111111111111', displayName: 'Aldenmar', code: 'ABCD23', wantsJoin: true })).toBe(true);
+    expect(await askForPass(admin, { discordId: '111111111111111111', displayName: 'Aldenmar', code: 'ABCD23' })).toBe(true);
+    expect(rows[0].join_requested_at).toBe(rows[0].requested_at);
+    expect('join_requested_at' in rows[1]).toBe(false);
+  });
+  it('mimicCodeFromNext still returns the code with exactly &join=1 after it', () => {
+    expect(mimicCodeFromNext('/auth/mimic-link?code=7KQ2WV&join=1')).toBe('7KQ2WV');
+    expect(mimicCodeFromNext('/auth/mimic-link?code=7KQ2WV')).toBe('7KQ2WV');
+  });
+  it('rejects any other suffix', () => {
+    for (const bad of [
+      '/auth/mimic-link?code=7KQ2WV&join=2',
+      '/auth/mimic-link?code=7KQ2WV&join=1&x=1',
+      '/auth/mimic-link?code=7KQ2WV&x=1&join=1',
+      '/auth/mimic-link?code=7KQ2WV&join=',
+      '/auth/mimic-link?code=7KQ2WV&join=11',
+      '/auth/mimic-link?code=7KQ2WV&JOIN=1',
+    ]) expect(mimicCodeFromNext(bad)).toBeNull();
+  });
+  it('joinFromNext is true only for a valid next that ends in &join=1', () => {
+    expect(joinFromNext('/auth/mimic-link?code=7KQ2WV&join=1')).toBe(true);
+    expect(joinFromNext('/auth/mimic-link?code=7KQ2WV')).toBe(false);
+    expect(joinFromNext('/auth/mimic-link?code=7KQ2WV&join=2')).toBe(false);
+    expect(joinFromNext('/me&join=1')).toBe(false);
+    expect(joinFromNext('/auth/mimic-link?join=1')).toBe(false);
+    expect(joinFromNext(null)).toBe(false);
+    expect(joinFromNext(1)).toBe(false);
+  });
+  it('markJoinRequest writes only join_requested_at, on that visitor, and reports whether a row changed', async () => {
+    const calls = [];
+    const fake = (rows, err) => ({
+      from: (t) => ({
+        update: (v) => {
+          const q = { t, v, eq: [] };
+          calls.push(q);
+          const chain = {
+            eq: (k, val) => { q.eq.push([k, val]); return chain; },
+            select: async () => ({ data: rows, error: err || null }),
+          };
+          return chain;
+        },
+      }),
+    });
+    expect(await markJoinRequest(fake([{ discord_id: '222222222222222222' }]), '222222222222222222')).toBe(true);
+    expect(calls[0].t).toBe('visitor_passes');
+    expect(Object.keys(calls[0].v)).toEqual(['join_requested_at']);
+    expect(Date.parse(calls[0].v.join_requested_at)).toBeGreaterThan(0);
+    expect(calls[0].eq).toContainEqual(['discord_id', '222222222222222222']);
+    expect(calls[0].eq.map(e => e[0])).toContain('guild_id');
+    expect(await markJoinRequest(fake([]), '1')).toBe(false);
+    expect(await markJoinRequest(fake(null, { message: 'x' }), '1')).toBe(false);
+  });
+});
 
 describe('mimicCodeFromNext', () => {
   it('accepts exactly /auth/mimic-link?code=<CODE>', () => {
@@ -101,6 +160,12 @@ describe('callback visitor branch (source)', () => {
       const sinceSignOut = before.slice(before.lastIndexOf('supabase.auth.signOut()'));
       expect(sinceSignOut).not.toMatch(/return NextResponse/);
     }
+  });
+  it('marks a join request only once a visit is decided, and tells the result page', () => {
+    expect(branch).toContain('wantsJoin');
+    expect(branch).toMatch(/askForPass\(admin, \{[^}]*wantsJoin \}\)/);
+    expect(branch.indexOf('markJoinRequest(')).toBeGreaterThan(branch.indexOf('askForPass('));
+    expect(branch).toContain("joinMarked ? '&join=1' : ''");
   });
   it('never writes wolfpack_members in the branch', () => {
     expect(branch).not.toContain('wolfpack_members');

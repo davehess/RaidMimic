@@ -162,7 +162,7 @@ const VISIT_LABELS: Record<string, string> = {
 export default async function MimicLinkPage({
   searchParams,
 }: {
-  searchParams: { code?: string; error?: string; ok?: string; visit?: string };
+  searchParams: { code?: string; error?: string; ok?: string; visit?: string; join?: string };
 }) {
   const { data: { user } } = await supabaseServer().auth.getUser();
   const prefilled = cleanCode(searchParams.code);   // shown as context only, never put into the form
@@ -177,6 +177,9 @@ export default async function MimicLinkPage({
           <section className="bg-panel border border-border rounded-lg p-6">
             <h2 className="text-xl text-gold mb-2">Visitor pass</h2>
             <p className="text-sm text-text">{visitMsg}</p>
+            {searchParams.join === '1' && (
+              <p className="text-sm text-text mt-3">You also asked to join Wolf Pack. An officer will message you in Discord.</p>
+            )}
           </section>
         </div>
       );
@@ -197,6 +200,11 @@ export default async function MimicLinkPage({
           <Link href={`/auth/signin?next=${encodeURIComponent(next)}`}
             className="inline-block bg-blue text-white rounded px-4 py-2 text-sm font-bold hover:bg-blue/90">
             Sign in with Discord
+          </Link>
+          <p className="text-sm text-dim mt-4">Visiting, and want to join Wolf Pack?</p>
+          <Link href={`/auth/signin?next=${encodeURIComponent(next + '&join=1')}`}
+            className="mt-2 inline-block border border-blue text-blue rounded px-4 py-2 text-sm font-bold hover:bg-blue/10">
+            Sign in and ask to join
           </Link>
         </section>
         <section className="bg-panel border border-border rounded-lg p-6">

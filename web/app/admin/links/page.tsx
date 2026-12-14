@@ -30,7 +30,7 @@ import { authorizeMimicForMember } from './mimic-link-actions';
 import { authorizeMimicForGuest, revokeGuestSession, extendGuestSession } from './guest-link-actions';
 import { canExtendGuest, GUEST_EXTEND_HOURS } from '@/lib/guestLink';
 import { ASKING_WINDOW_MIN } from '@/lib/visitorPass';
-import { allowVisitorAction, denyVisitorAction } from './visitor-actions';
+import { allowVisitorAction, denyVisitorAction, doneJoinRequestAction } from './visitor-actions';
 import { createSiteAccessInvite } from './site-access-actions';
 import { loadAgentUploadStats, loadWhoForNames } from '@/lib/adminReads';
 import { GUILD_TAG } from '@/lib/guild';
@@ -889,6 +889,14 @@ export default async function AdminLinksPage({
     .order('requested_at', { ascending: false })
     .limit(20);
   const visitorsAsking = (askingRaw ?? []) as { discord_id: string; display_name: string | null; requested_at: string }[];
+  // Visitors who asked to join the guild in the last 30 days. A read error (the column not applied yet) shows nothing.
+  const { data: joinRaw } = await admin
+    .from('visitor_passes')
+    .select('discord_id, display_name, join_requested_at, status')
+    .gt('join_requested_at', new Date(guestNowMs - 30 * 86_400_000).toISOString())
+    .order('join_requested_at', { ascending: false })
+    .limit(20);
+  const joinRequests = (joinRaw ?? []) as { discord_id: string; display_name: string | null; join_requested_at: string; status: string }[];
   const guestActive  = guestSessions.filter(g => !g.revoked_at && g.expires_at && new Date(g.expires_at).getTime() > guestNowMs);
   const guestExpired = guestSessions.filter(g => !guestActive.includes(g));
   const guestApproverName = (id: string | null) => {
@@ -1014,6 +1022,24 @@ export default async function AdminLinksPage({
               );
             })}
           </ul>
+        )}
+        {joinRequests.length > 0 && (
+          <>
+            <h3 className="mt-5 text-sm font-bold text-text">Wants to join Wolf Pack</h3>
+            <ul className="mt-2 space-y-2">
+              {joinRequests.map(v => (
+                <li key={v.discord_id} className="flex flex-wrap items-center gap-3 border-t border-border pt-2 text-sm">
+                  <span className="w-40">{v.display_name || 'Visitor'}</span>
+                  <span className="text-dim">asked {guestWhen(v.join_requested_at)}</span>
+                  <span className="text-dim">pass {({ asking: 'waiting', allowed: 'allowed', denied: 'denied' } as Record<string, string>)[v.status] ?? v.status}</span>
+                  <form action={doneJoinRequestAction} className="ml-auto">
+                    <input type="hidden" name="discord_id" value={v.discord_id} />
+                    <button type="submit" className="text-dim hover:underline text-sm">Answered</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </section>
 
