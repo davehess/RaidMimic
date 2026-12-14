@@ -32,6 +32,7 @@ const ALLOWED = [
   [/'🐺 Wolf Pack Zeal'/g, 'the guild\'s own Zeal build label, shown only on a crash from that build (genuinely about Wolf Pack)'],
   [/wolfpack-mimic/g, 'the install\'s folder name in a path'],
   [/wolfpackparse\.up\.railway\.app(\/api\/agent\/encounter)?/g, 'the built-in guild\'s bot address: a default config value, not wording'],
+  [/new Set\(\['https:\/\/b\.wolfpack\.quest'\]\)/g, 'the web bridge\'s allowed origin (WEB_BRIDGE_ORIGINS): config, not wording; the page names it from there'],
 ];
 // Whole lines that stay: the setup page's stand-in answers for a browser preview without Mimic (sample data, never shown to a player).
 const LINES = [/^\s*hubList: ok\(/];

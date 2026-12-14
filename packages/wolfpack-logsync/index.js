@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.25": ["Try it: the beta website's Live page shows your character's health, mana, target and spells read straight from Mimic on this PC. Nothing goes through a server.", "It stays off until you press Allow on Mimic's own page, 127.0.0.1:7777/bridge."],
   "4.1.24": ["Map: a mob pulled away and held (a Rathe councilman at the camp) no longer gets its aggro ring drawn back at its spawn point after a minute.", "That spawn point stays without a ring for up to 15 minutes, or until someone sees the mob back home."],
   "4.1.23": ["Rathe Council card: ↺ reset now takes two presses, and keeps councilmen that died in the last 7 minutes, since the server still counts them.", "Map: the \"port\" labels are larger and sit at the top of each box."],
   "4.1.22": ["CH chain: when your chain caller's macro gives the beat as \"3.0 seconds\", Mimic now reads it."],
@@ -41254,6 +41255,7 @@ function startWebDashboard(port) {
       if (_localQuestScriptedRoute(req, res)) return;
       if (req.url && req.url.split('?')[0] === '/api/local/pop-flags') return _handleLocalPopFlags(req, res);
       if (req.url && req.url.split('?')[0] === '/api/local/account-list') return _handleLocalAccountList(req, res);
+      if (await _webBridgeRoute(req, res)) return;
       // What changed in each agent version, and which one this PC last acknowledged. Local page only.
       if (req.url === '/api/notes' && req.method === 'GET') {
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -69854,6 +69856,7 @@ function _localOriginOk(req) { return _localRequestGuard(req, _LOCAL_SECRET) ===
 // The router's use of the guard: 403 + log each reason at most once a minute (a hostile page can loop).
 const _localGuardLoggedAt = {};
 function _localGuardBlock(req, res) {
+  if (_webBridgeOriginOk(req)) return false;
   const why = _localRequestGuard(req, _LOCAL_SECRET);
   if (!why) return false;
   const now = Date.now();
@@ -69863,6 +69866,97 @@ function _localGuardBlock(req, res) {
   }
   res.writeHead(403, { 'Content-Type': 'application/json' });
   res.end('{"error":"forbidden"}');
+  return true;
+}
+// The web bridge (the guild lead, 2026-12-14: "C is the differentiator"): ONE read-only route a page on our own site may
+// read cross-origin, so a web page can show this PC's live Zeal-fed state with nothing going through our servers. The
+// guard lets through only GET/OPTIONS on exactly /api/web-bridge, from an origin in WEB_BRIDGE_ORIGINS, with a loopback
+// Host; the route still answers 403 until the player allows that origin on http://127.0.0.1:<port>/bridge (a local page,
+// so the allow POST is local-origin only and the guard refuses it from any website). Proof of concept: the beta site only.
+const WEB_BRIDGE_ORIGINS = new Set(['https://b.wolfpack.quest']);
+const WEB_BRIDGE_FILE = (typeof path !== 'undefined' && typeof __dirname !== 'undefined') ? path.join(__dirname, 'logsync.web-bridge.json') : null;
+let _webBridgeAllowed = null;
+function _webBridgeAllowedSet() {
+  if (_webBridgeAllowed) return _webBridgeAllowed;
+  _webBridgeAllowed = new Set();
+  try {
+    if (WEB_BRIDGE_FILE && fs.existsSync(WEB_BRIDGE_FILE)) {
+      const j = JSON.parse(fs.readFileSync(WEB_BRIDGE_FILE, 'utf8'));
+      for (const o of (j && Array.isArray(j.allowed) ? j.allowed : [])) if (WEB_BRIDGE_ORIGINS.has(o)) _webBridgeAllowed.add(o);
+    }
+  } catch { void 0; }
+  return _webBridgeAllowed;
+}
+function _webBridgeSave() {
+  try {
+    if (!WEB_BRIDGE_FILE) return false;
+    fs.writeFileSync(WEB_BRIDGE_FILE + '.tmp', JSON.stringify({ allowed: [..._webBridgeAllowedSet()], at: Date.now() }));
+    fs.renameSync(WEB_BRIDGE_FILE + '.tmp', WEB_BRIDGE_FILE);
+    return true;
+  } catch { return false; }
+}
+function _webBridgePath(req) { return String((req && req.url) || '').split('?')[0]; }
+function _webBridgeOriginOk(req) {
+  if (_webBridgePath(req) !== '/api/web-bridge') return false;
+  if (!req || (req.method !== 'GET' && req.method !== 'OPTIONS')) return false;
+  const h = req.headers || {};
+  if (h.host !== undefined && !_LOCAL_HOST_RX.test(String(h.host))) return false;
+  return WEB_BRIDGE_ORIGINS.has(String(h.origin || ''));
+}
+const _webBridgeSite = () => [...WEB_BRIDGE_ORIGINS][0];
+const _webBridgePage = () => '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+  + '<title>Raid Mimic — web pages</title><style>body{margin:0;background:#0d1117;color:#c9d1d9;font:15px/1.5 system-ui,sans-serif}'
+  + 'main{max-width:34rem;margin:3rem auto;padding:0 16px}h1{font-size:20px;color:#e6edf3}b{color:#e6edf3}'
+  + 'button{font:inherit;padding:8px 16px;border-radius:6px;border:1px solid #30363d;background:#1f6feb;color:#fff;cursor:pointer;margin-right:8px}'
+  + 'button.off{background:#21262d;color:#c9d1d9}#st{margin-top:14px;color:#8b949e}</style></head><body><main>'
+  + '<h1>Let a web page read your live game data?</h1>'
+  + '<p><b>' + new URL(_webBridgeSite()).host + '</b> asks to read, from Raid Mimic on this PC: your character, health, mana, target, casting, spell gems and timers.</p>'
+  + '<p>Read-only. The page talks to this PC directly; nothing is sent to any server.</p>'
+  + '<button id="on" type="button">Allow</button><button id="off" class="off" type="button">Turn off</button><p id="st"></p>'
+  + '<script>const st=document.getElementById("st");function go(on){fetch("/api/web-bridge/allow",{method:"POST",headers:{"Content-Type":"application/json"},'
+  + 'body:JSON.stringify({origin:' + JSON.stringify(_webBridgeSite()) + ',on:on})}).then(r=>r.json()).then(j=>{st.textContent=j.ok?(j.on?"Allowed. Go back to the page.":"Turned off."):"Could not save."})'
+  + '.catch(()=>{st.textContent="Could not save."})}document.getElementById("on").onclick=()=>go(true);document.getElementById("off").onclick=()=>go(false);</script>'
+  + '</main></body></html>';
+async function _webBridgeRoute(req, res) {
+  const p = _webBridgePath(req);
+  if (p === '/bridge' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "frame-ancestors 'none'" });
+    res.end(_webBridgePage());
+    return true;
+  }
+  if (p === '/api/web-bridge/allow' && req.method === 'POST') {
+    if (!_localOriginOk(req)) { res.writeHead(403, { 'Content-Type': 'application/json' }); res.end('{"error":"forbidden origin"}'); return true; }
+    let b = null;
+    try { b = JSON.parse((await _readBody(req, 1024)) || '{}'); } catch { b = null; }
+    const o = String((b && b.origin) || '');
+    if (!WEB_BRIDGE_ORIGINS.has(o) || typeof b.on !== 'boolean') { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end('{"error":"bad body"}'); return true; }
+    if (b.on) _webBridgeAllowedSet().add(o); else _webBridgeAllowedSet().delete(o);
+    const ok = _webBridgeSave();
+    res.writeHead(ok ? 200 : 500, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok, on: _webBridgeAllowedSet().has(o) }));
+    return true;
+  }
+  if (p !== '/api/web-bridge') return false;
+  const origin = String((req.headers && req.headers.origin) || '');
+  const remote = WEB_BRIDGE_ORIGINS.has(origin);
+  const cors = remote ? { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin' } : {};
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, { ...cors, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Allow-Private-Network': 'true', 'Access-Control-Max-Age': '600' });
+    res.end();
+    return true;
+  }
+  if (req.method !== 'GET') { res.writeHead(405, { 'Content-Type': 'application/json' }); res.end('{"error":"GET only"}'); return true; }
+  if (remote && !_webBridgeAllowedSet().has(origin)) {
+    const host = _LOCAL_HOST_RX.test(String(req.headers.host || '')) ? String(req.headers.host) : '127.0.0.1:7777';
+    res.writeHead(403, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ error: 'not_allowed', allow_url: `http://${host}/bridge` }));
+    return true;
+  }
+  let me = null;
+  try { me = _serializeMeState(); } catch { me = null; }
+  res.writeHead(200, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify({ v: 1, agent: AGENT_VERSION, me }));
   return true;
 }
 // Every 30 s, every 5 s while a window is open, ten minutes after a 404. Nothing without a token, and
