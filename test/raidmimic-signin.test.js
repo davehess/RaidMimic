@@ -164,6 +164,15 @@ describe('profileOf (what identify already put in the session)', () => {
     expect(profileOf({ user_metadata: { full_name: 'Brackwyn', avatar_url: 'javascript:alert(1)' } })).toEqual({ displayName: 'Brackwyn', avatarUrl: null });
     expect(profileOf(null)).toEqual({ displayName: null, avatarUrl: null });
   });
+  // 2026-12-13: an animated avatar's address (~99 characters) was cut to 80 with the names, and Discord refused it.
+  it('keeps a long avatar address whole; only names are cut to 80 characters', () => {
+    const gif = 'https://cdn.discordapp.com/avatars/189746785214791681/a_5e742713ced0d8b20807ca74f0f1a2b3.gif';
+    expect(gif.length).toBeGreaterThan(80);
+    expect(profileOf({ user_metadata: { full_name: 'x'.repeat(100), avatar_url: gif } }))
+      .toEqual({ displayName: 'x'.repeat(80), avatarUrl: gif });
+    expect(profileOf({ user_metadata: { avatar_url: 'https://e.example/' + 'a'.repeat(600) } }).avatarUrl).toBeNull();
+    expect(profileOf({ user_metadata: { avatar_url: 'http://cdn.example/a.png' } }).avatarUrl).toBeNull();
+  });
 });
 
 describe('splitMatchesByOpenJoin', () => {
