@@ -37,6 +37,23 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'mimic-3-3-1-2026-12-14',
+    title: 'Mimic 3.3.1',
+    version: 'Mimic 3.3.1 · Agent 4.1.23',
+    date: '2026-12-14',
+    headline: 'Fixes asked for during Sunday\'s Rathe Council attempt: a reset after a wipe, the teleport boxes on the Map, and both CH chains at once.',
+    features: [
+      { name: 'Rathe Council reset', blurb: 'The Command Center\'s Rathe Council card has a ↺ reset for after a wipe. Press it twice: it clears the councilmen\'s health and mez clocks, and keeps the deaths the server still counts. Target them again to refill it.' },
+      { name: 'Teleport boxes on the Map', blurb: 'In Plane of Earth B the Map draws the four boxes the councilmen teleport raiders into, straight from the server\'s script.' },
+      { name: 'Both CH chains', blurb: 'Click the chip under the CH overlay\'s header to cycle Auto, Both, Numbers and Letters. Both shows the number chain and the letter chain in full.' },
+      { name: 'Threat meter', blurb: 'Player mounts no longer show up as mobs, and every mob chip except your target has a ✕ to hide it until it is hit again.' },
+      { name: 'Rathe Council notes', blurb: 'Tank with your back off the walls: a councilman knocked into the east wall warped back to his spawn and pulled the ring. The notes also explain the teleport.' },
+    ],
+    fixes: [
+      'CH chain: when a chain caller\'s macro gives the beat as "3.0 seconds", Mimic now reads it.',
+    ],
+  },
+  {
     key: 'mimic-3-3-0-2026-12-13',
     title: 'Mimic 3.3.0',
     version: 'Mimic 3.3.0 · Agent 4.1.20',
