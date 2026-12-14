@@ -10,7 +10,7 @@ import { readSource, sliceBlock, evalBlock, stripJs, ROOT } from './_source-slic
 
 const HTML = readSource(path.join(ROOT, 'apps', 'mimic', 'threatmeter.html'));
 const block = sliceBlock(HTML, 'function esc(s)', '// ── hate view END');
-const { buildBody, pickMob } = evalBlock(block, ['buildBody', 'pickMob']);
+const { buildBody, pickMob, hideMob } = evalBlock(block, ['buildBody', 'pickMob', 'hideMob']);
 
 const e = (name, hate, extra) => Object.assign({ name, hate, src: 'self', est: false, pet_owner: null }, extra || {});
 
@@ -207,5 +207,40 @@ describe('threat meter markup', () => {
     expect(js).toMatch(/localStorage\.setItem\([^)]*\)/);
     expect(js).toMatch(/try \{ localStorage\.setItem/);
     expect(js).toMatch(/try \{ var _sv = localStorage\.getItem/);
+  });
+});
+
+// The guild lead, 2026-12-13, mid-raid: "threat shows mounts and needs to have an X on rows".
+describe('mounts and the chip ✕', () => {
+  const MOUNT = { mob: 'Thebob`s Mount', key: 'thebob`s mount', top: 'Dafeet', age_ms: 500, entries: [e('Dafeet', 900)] };
+  it('a player\'s mount never shows: not as a chip, not in All, not as the picked list', () => {
+    const s = state({ mobs: [MOUNT, ADD1, BOSS, ADD2], target: null });
+    const t = buildBody(s, 'target', null);
+    expect(t.chips).not.toContain('Mount');
+    expect(t.boss).not.toBe('Thebob`s Mount');
+    expect(buildBody(s, 'all', null).html).not.toContain('Mount');
+    const apos = { ...MOUNT, mob: "Thebob's Mount", key: "thebob's mount" };
+    expect(buildBody(state({ mobs: [apos, ADD1] }), 'target', null).chips).not.toContain('Mount');
+  });
+  it('every chip but your target has a ✕; pressing it hides that mob until it is hit again', () => {
+    const t = buildBody(state(), 'target', null);
+    expect(t.chips).toContain('data-x="a frenzied shik`nar"');
+    // Your target: no ✕. Pin another mob so the target is drawn as a chip at all (Execution trial, 2026-12-14: unpinned,
+    // the target is the shown list and never a chip, so this line could not fail).
+    const pinned = buildBody(state(), 'target', 'a frenzied shik`nar');
+    expect(pinned.chips).toContain('data-mob="a shik`nar guard"');
+    expect(pinned.chips).not.toContain('data-x="a shik`nar guard"');
+    expect(pinned.chips).toContain('data-x="a shik`nar scout"');
+    const now = Date.now();
+    hideMob('a frenzied shik`nar', now);
+    expect(buildBody(state(), 'target', null).chips).not.toContain('frenzied');
+    // hit again after the press (its list is younger than the press): back on the strip
+    const hitAgain = { ...BOSS, age_ms: 0 };
+    hideMob('a frenzied shik`nar', now - 5000);
+    expect(buildBody(state({ mobs: [ADD1, hitAgain, ADD2] }), 'target', null).chips).toContain('frenzied');
+  });
+  it('a hidden mob you then target is shown anyway', () => {
+    hideMob('a shik`nar scout', Date.now());
+    expect(buildBody(state({ target: 'a shik`nar scout' }), 'target', null).boss).toBe('a shik`nar scout');
   });
 });
