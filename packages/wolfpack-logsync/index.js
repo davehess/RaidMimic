@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.22": ["CH chain: a chain tool's set_chain line that ends \"set_delay: 3.0 seconds.\" now sets the 3-second beat; before, the healers seated but the beat was dropped."],
   "4.1.21": ["Rathe Council card: a ↺ reset button clears every councilman's health, deaths and mez clocks after a wipe. Target them again to refill it."],
   "4.1.20": ["Threat meter: healers on Mimic now get heal hate. Each heal you cast on a player counts for the mobs that player is on, the moment the cast lands, at the spell's full heal.", "A heal on a player who is already at 95% health or more counts nothing, and a heal you were casting when you died is dropped.", "Threat meter: a raider with no hate yet now really reads \"no hate yet\" instead of a bare 20."],
   "4.1.19": ["Fixed: a taunt on a mob Mimic was not yet tracking could stop Mimic reading your log until a restart. No single log line can stop the reader now.", "Threat meter: on a boss whose script drops its target's hate (Warlord Gintolaken), the meter follows the drop when the boss turns to someone else.", "Threat meter: a row with no hate yet says so, the view stays on one mob when you are not targeting one, and the tag reads whole raid or my log only.", "Officers: an armed Deny, Revoke or Hide raid view button turns solid red."],
@@ -8107,8 +8108,10 @@ function chChainOwnKind() {
 // measured beat still wins once it has one; until then the countdown and the PIVOT warning use the declared one.
 // ponytail: the original roster path wants 3+ clerics numbered 1..N, so a 2-cleric or gapped set_chain seats no
 // one; give the roster block its own entry point if a raid ever runs one.
-const _CH_SET_CHAIN_RX = /\bset_chain\s*[:=]\s*(.+?)(?:[\s,;]+set_delay\s*[:=]\s*(\d{1,2}(?:\.\d+)?))?\s*$/i;
-const _CH_SET_DELAY_RX = /\bset_delay\s*[:=]\s*(\d{1,2}(?:\.\d+)?)\s*$/i;
+// The tool also prints the delay with its unit and a full stop ("set_delay: 3.0 seconds."; the guild lead's screenshot,
+// 2026-12-13): before that ending was allowed the names still seated but the beat was dropped.
+const _CH_SET_CHAIN_RX = /\bset_chain\s*[:=]\s*(.+?)(?:[\s,;]+set_delay\s*[:=]\s*(\d{1,2}(?:\.\d+)?)(?:\s*(?:s|secs?|seconds?))?\.?)?\s*$/i;
+const _CH_SET_DELAY_RX = /\bset_delay\s*[:=]\s*(\d{1,2}(?:\.\d+)?)(?:\s*(?:s|secs?|seconds?))?\.?\s*$/i;
 function chParseSetChain(text) {
   const t = String(text || '');
   const m = t.match(_CH_SET_CHAIN_RX);

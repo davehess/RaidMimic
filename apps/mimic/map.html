@@ -4139,6 +4139,34 @@
     }
     ctx.restore();
   }
+  // The Rathe Council's teleport boxes (the guild lead, 2026-12-13, raid night: "draw the teleport boxes on the map"). From the
+  // server script poearthb/A_Rathe_Councilman.lua (SecretsOTheP/quests 05a3ec0) TELEPORT_BOUNDS, lines 5-10, and TeleportClient
+  // (17-23): every 60 s an engaged councilman that is not mezzed and at 11% or more moves a random client on its hate list
+  // within 600 units to a random point in one of these four boxes. Server frame, the frame wpt() takes: x runs e..w, y s..n.
+  var COUNCIL_PORT_BOXES = [
+    { n: 957, s: 861, w: 2248, e: 1925 },
+    { n: 564, s: 238, w: 2600, e: 2521 },
+    { n: 569, s: 236, w: 1595, e: 1511 },
+    { n: -55, s: -132, w: 2180, e: 1855 },
+  ];
+  function drawCouncilPorts(I, CO) {
+    if (S.zone !== 'poearthb') return;
+    var px = Math.round(10 * (S.cfg.text || 1)), i, b, c, q, k, cx, cy;
+    ctx.save();
+    ctx.lineJoin = 'round'; ctx.globalAlpha = 1;
+    ctx.font = 'bold ' + px + 'px ui-monospace,Consolas,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (i = 0; i < COUNCIL_PORT_BOXES.length; i++) {
+      b = COUNCIL_PORT_BOXES[i];
+      c = [[b.e, b.s], [b.w, b.s], [b.w, b.n], [b.e, b.n]];
+      ctx.beginPath(); cx = 0; cy = 0;
+      for (k = 0; k < 4; k++) { q = wpt(c[k][0], c[k][1]); cx += q[0] / 4; cy += q[1] / 4; if (k) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
+      ctx.closePath();
+      ctx.fillStyle = hexA(CO.trap, 0.14); ctx.fill();
+      ctx.setLineDash([4 * I.line, 3 * I.line]); ctx.lineWidth = 1.5 * I.line; ctx.strokeStyle = hexA(CO.trap, 0.9); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = CO.trap; ctx.fillText('port', cx, cy);
+    }
+    ctx.restore();
+  }
   function drawRoutes(sz, range, srange, targetGrid, onlyTarget) {
     if (!S.grids) return;
     var list = routeList(S.points, sz, range, srange, targetGrid);
@@ -4642,6 +4670,7 @@
     if (SH.raidRoute) drawRaidRoute(I, CO);
     var planOn = SH.plannedRoute && planModeOf(PLAN_DATA, C) !== 'off';   // ⚙ → Route plan: Off draws neither the line nor the stops
     if (planOn) drawPlannedRoute(I, CO);
+    drawCouncilPorts(I, CO);   // Plane of Earth B only: where a councilman's teleport drops a raider
     // Spawn dots, and first the pather routes (under the dots; every route in range, not only visible points').
     var bossC = [], corpseVis = [];
     var vis = [], flashOn =Math.floor(now / 450) % 2 === 0, anyFlash = false, kiteDots = false, srange = spawnRange();
