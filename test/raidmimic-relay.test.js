@@ -681,6 +681,42 @@ describe('the ownership migration', () => {
   });
 });
 
+describe('viewer mode (1.3.0): the hello and the party', () => {
+  it('accepts {viewer:true, party} and normalises the code', () => {
+    expect(lib.validateHello({ type: 'hello', viewer: true, party: 'abc234' })).toEqual({ ok: true, hello: { viewer: true, party: 'ABC234' } });
+  });
+  const reject = {
+    'a token': [{ token: TOKEN('a') }, 'bad_hello'],
+    'a character': [{ character: 'Aldenmar' }, 'bad_hello'],
+    'create': [{ create: true }, 'bad_hello'],
+    'auto': [{ auto: true }, 'bad_hello'],
+    'a bad code': [{ party: 'ABCO23' }, 'bad_party'],
+    'no code': [{ party: undefined }, 'bad_party'],
+  };
+  for (const [name, [extra, code]] of Object.entries(reject)) {
+    it(`rejects a viewer hello with ${name}`, () => {
+      expect(lib.validateHello({ type: 'hello', viewer: true, party: 'ABC234', ...extra })).toEqual({ ok: false, code });
+    });
+  }
+  it('a non-viewer hello is validated as before (viewer:false is not a viewer)', () => {
+    expect(lib.validateHello({ type: 'hello', viewer: false, party: 'ABC234' }).code).toBe('bad_token');
+  });
+  it('viewers are counted in the view but never in members, and never keep the party alive', () => {
+    const p = new lib.Party('ABC234', T0);
+    p.add(member('a'));
+    p.viewers.add({}); p.viewers.add({});
+    expect(p.view(T0)).toMatchObject({ members: 1, viewers: 2 });
+    p.remove('a', T0 + 1000);
+    expect(p.expired(T0 + 1000 + lib.PARTY_GRACE_MS)).toBe(true);          // two viewers, still dies
+  });
+  it('a viewer copy of the view hides the trial date; the tier is the party\'s', () => {
+    const p = new lib.Party('ABC234', T0);
+    p.add(member('a', 'trial', { trialEndsAt: new Date(T0 + 5e6).toISOString() }));
+    expect(p.view(T0).trial_ends_at).toBe(new Date(T0 + 5e6).toISOString());
+    expect(p.view(T0, true)).toMatchObject({ trial_ends_at: null, tier: 'trial' });
+  });
+});
+
 // ── End to end: a real ws client against the real server on an ephemeral port, the RPC stubbed ───────────────
 let ws;
 try { ws = require('../apps/raidmimic-relay/node_modules/ws'); } catch { ws = null; }
@@ -981,6 +1017,98 @@ e2e('end to end', () => {
       expect((await next(b, 'error')).code).toBe('not_your_character');
       expect(asked).toEqual(['Nyssara']);
       delete identities[TOKEN('8')];
+    });
+  });
+
+  describe('viewer mode', () => {
+    const makeParty = async (port, character = 'Aldenmar') => {
+      const a = client(port); await a.opened;
+      hello(a, { token: TOKEN('a'), create: true, character });
+      const w = await next(a, 'welcome');
+      return { a, code: w.party };
+    };
+    const viewerHello = (c, party) => c.send(JSON.stringify({ type: 'hello', viewer: true, party }));
+
+    it('an unknown code fails no_party (4404) and counts against the IP limiter', async () => {
+      const port = await boot();
+      for (let i = 0; i < lib.FAILED_HELLOS_PER_MIN; i++) {
+        const v = client(port); await v.opened; viewerHello(v, 'ZZZZZZ');
+        expect((await next(v, 'error')).code).toBe('no_party');
+        expect(await v.closed).toBe(4404);
+      }
+      const blocked = client(port); await blocked.opened;
+      expect((await next(blocked, 'error')).code).toBe('slow_down');
+    });
+
+    it('a viewer gets a welcome and the party\'s views with a viewers count; members see it too', async () => {
+      const port = await boot();
+      const { a, code } = await makeParty(port);
+      const v = client(port); await v.opened; viewerHello(v, code.toLowerCase());
+      expect(await next(v, 'welcome')).toEqual({ type: 'welcome', viewer: true, party: code });
+      a.send(JSON.stringify({ type: 'pub', perPlayer: { Corvale: { dmg: 500, heal: 0, took: 0, threat: 0 } } }));
+      const vv = await until(() => [...v.inbox].reverse().find((m) => m.type === 'view' && m.players.length));
+      expect(vv).toMatchObject({ party: code, members: 1, viewers: 1, trial_ends_at: null });
+      expect(vv.players[0]).toMatchObject({ name: 'Corvale', dmg: 500 });
+      const va = await until(() => [...a.inbox].reverse().find((m) => m.type === 'view' && m.viewers === 1));
+      expect(va.members).toBe(1);
+      expect(JSON.stringify(v.inbox)).not.toContain('wpms_');
+      v.close();
+      await until(() => relay.parties.get(code).viewers.size === 0);
+      await until(() => [...a.inbox].reverse().find((m) => m.type === 'view' && m.viewers === 0));
+    });
+
+    it('a viewer cannot publish, and is not closed or counted as a failure for trying', async () => {
+      const port = await boot();
+      const { a, code } = await makeParty(port);
+      const v = client(port); await v.opened; viewerHello(v, code); await next(v, 'welcome');
+      v.send(JSON.stringify({ type: 'bye' }));          // ignored too: a member's bye closes, a viewer's does nothing
+      for (let i = 0; i < 15; i++) v.send(JSON.stringify({ type: 'pub', perPlayer: { Evil: { dmg: 9, heal: 0, took: 0, threat: 0 } }, timers: [] }));
+      v.send(JSON.stringify({ type: 'history' })); v.send('not json');
+      a.send(JSON.stringify({ type: 'pub', perPlayer: { Corvale: { dmg: 5, heal: 0, took: 0, threat: 0 } } }));
+      const view = await until(() => [...a.inbox].reverse().find((m) => m.type === 'view' && m.players.some((p) => p.name === 'Corvale')));
+      expect(view.players.map((p) => p.name)).toEqual(['Corvale']);
+      expect([...relay.parties.get(code).members.values()].every((m) => !m.pub.perPlayer.has('Evil'))).toBe(true);
+      expect(v.readyState).toBe(1);
+      expect(v.inbox.some((m) => m.type === 'error' || m.type === 'history')).toBe(false);
+      const other = client(port); await other.opened; viewerHello(other, code);       // the IP was never blocked
+      await next(other, 'welcome');
+    });
+
+    it('enforces the per-party cap and the global cap with busy (1013)', async () => {
+      const port = await boot({ maxViewersPerParty: 2, maxViewers: 3 });
+      const p1 = await makeParty(port);
+      const vs = [];
+      for (let i = 0; i < 2; i++) { const v = client(port); await v.opened; viewerHello(v, p1.code); await next(v, 'welcome'); vs.push(v); }
+      const over = client(port); await over.opened; viewerHello(over, p1.code);
+      expect((await next(over, 'error')).code).toBe('busy');
+      expect(await over.closed).toBe(1013);
+      expect(relay.parties.get(p1.code).viewers.size).toBe(2);
+      const b = client(port); await b.opened;
+      hello(b, { token: TOKEN('b'), create: true, character: 'Brackwyn' });
+      const p2 = (await next(b, 'welcome')).party;
+      const g1 = client(port); await g1.opened; viewerHello(g1, p2); await next(g1, 'welcome');       // third viewer overall: fine
+      const g2 = client(port); await g2.opened; viewerHello(g2, p2);
+      expect((await next(g2, 'error')).code).toBe('busy');                                            // fourth: over the global cap
+      vs[0].close();
+      await until(() => relay.parties.get(p1.code).viewers.size === 1);
+      const g3 = client(port); await g3.opened; viewerHello(g3, p2); await next(g3, 'welcome');       // a leave frees a global slot
+    });
+
+    it('a party with only viewers still dies on the member-empty timer, and its viewers are closed', async () => {
+      let clock = Date.now();
+      const port = await boot({ now: () => clock });
+      const { a, code } = await makeParty(port);
+      const v = client(port); await v.opened; viewerHello(v, code); await next(v, 'welcome');
+      a.close();
+      await until(() => relay.parties.get(code).members.size === 0);
+      clock += lib.PARTY_GRACE_MS - 60000;
+      await new Promise((r) => setTimeout(r, 150));
+      expect(relay.parties.has(code)).toBe(true);                                // viewers do not push the end later or earlier
+      expect(v.readyState).toBe(1);
+      clock += 61000;
+      expect((await next(v, 'error')).code).toBe('party_ended');
+      expect(await v.closed).toBe(4410);
+      expect(relay.parties.has(code)).toBe(false);
     });
   });
 

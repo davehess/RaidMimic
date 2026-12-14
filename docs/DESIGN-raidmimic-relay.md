@@ -168,6 +168,30 @@ Built in `packages/wolfpack-logsync/index.js` (block "Raid Mimic party"), the DP
 - **Not in the client yet:** the `history` request (hosted replays are the paid part), a trial-ending notice, and the party's target /
   casting / fires on the HUD (they are in `partyView` for the next overlay to use).
 
+## Viewer mode (1.3.0)
+
+A web browser with no Mimic and no account can WATCH a code party.
+
+- **Hello:** `{type:'hello', viewer:true, party:'<code>'}` and nothing else. A token, character, `create` or `auto` alongside
+  `viewer:true` is `bad_hello`; a missing or malformed code is `bad_party`. A non-viewer hello validates exactly as before.
+  The relay skips the session RPC entirely. Welcome is `{type:'welcome', viewer:true, party}`.
+- **What a viewer gets:** the same `view` a member gets every 2 s (players, roster, fires, target/casting, timers, `stale`), plus
+  `viewers` (the number of watchers) which members receive too, so a party can see it is being watched. `tier` is the party's.
+  `trial_ends_at` is always `null` for a viewer (it is a member's account detail). No history replay, no `history` request: a
+  viewer sees the next tick's view and nothing older. A viewer's own `members` count never includes viewers.
+- **What a viewer cannot do:** publish, request history, create or join as a member. Every message after the hello is ignored
+  (not an error, not a failure count, not a close). A viewer is never in `members`, never counts toward the party's size cap and
+  never keeps a party alive: the 15-minute empty rule counts members only. When a party ends its viewers get
+  `error {code:'party_ended'}` and close 4410.
+- **Caps:** 20 viewers per party (`RELAY_MAX_VIEWERS_PER_PARTY`) and 500 overall (`RELAY_MAX_VIEWERS`); over either is
+  `error {code:'busy'}`, close 1013. Viewers also count toward the overall connection cap. A viewer with more than 256 KB
+  still queued skips that tick's view (views replace each other, so nothing is lost by skipping), and a viewer's messages are
+  dropped before they are parsed.
+- **The code is the only key.** A code is 31^6 (about 887 million) possibilities, and an unknown code is `no_party` (4404) and counts
+  as a failed hello: 10 per minute per IP, then `slow_down`. Anyone holding the code sees the party's live numbers by character
+  name (damage, healing, roster HP, trigger-fire text, timers). Treat a code like a link to the party's overlay, share it
+  accordingly. `/health` is unchanged.
+
 ## Not built
 
 The Railway project's own domain beyond the default, applying the migration if not yet applied, and a way for an operator to grant
