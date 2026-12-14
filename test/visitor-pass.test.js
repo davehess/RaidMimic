@@ -340,6 +340,36 @@ describe('POST /api/agent/guest-links/decide', () => {
   });
 });
 
+// The officer-channel buttons decide through the same function, with onlyIfAsking (bot 4.1.46; Flame trial 2026-12-13).
+describe('decideVisitor, as the buttons call it', () => {
+  const officer = { discord_id: '900', display_name: 'Officer Olwen' };
+  it('writes only while the pass is still asking, says so when it was already decided, and stamps/audits nothing then', async () => {
+    const r = await guestLinks.decideVisitor(officer, VID, true, true, 'discord_button', { onlyIfAsking: true });
+    expect(r).toMatchObject({ code: 200, body: { ok: true, status: 'allowed' }, stamped: true });
+    expect(writes('visitor_passes')[0][2]).toBe(`guild_id=eq.${supabase.guildId()}&discord_id=eq.${VID}&status=eq.asking`);
+    expect(audits()[0].payload).toMatchObject({ via: 'discord_button', raid_view: true });
+    // someone decided first: the conditional write matches no row
+    calls = [];
+    const upd = supabase.update;
+    supabase.update = async (table, q, body) => (table === 'visitor_passes' ? (calls.push(['update', table, q, body]), []) : upd(table, q, body));
+    pass = { ...pass, status: 'denied' };
+    const r2 = await guestLinks.decideVisitor(officer, VID, true, false, 'discord_button', { onlyIfAsking: true });
+    expect(r2).toEqual({ code: 409, body: { error: 'already decided', status: 'denied' } });
+    expect(writes('mimic_link_codes')).toEqual([]);
+    expect(audits()).toEqual([]);
+  });
+  it('the Command Center route stays unconditional, audited as command_center, with the same answer as before', async () => {
+    const res = await decide({ discord_id: VID, decision: 'deny' });
+    expect(json(res)).toEqual({ ok: true, status: 'denied' });
+    expect(writes('visitor_passes')[0][2]).not.toContain('status=eq.asking');
+    expect(audits()[0].payload.via).toBe('command_center');
+  });
+  it('a deny never sets the raid view, whatever the caller passes', async () => {
+    await guestLinks.decideVisitor(officer, VID, false, true, 'discord_button', { onlyIfAsking: true });
+    expect(writes('visitor_passes')[0][3]).toMatchObject({ status: 'denied', raid_view: false });
+  });
+});
+
 describe('POST /api/agent/guest-links/revoke', () => {
   it('sets revoked_at, drops the cached identity and writes guest_link_revoked', async () => {
     mimicLink._sessionCache.set(tokens.guest, { resolvedAt: Date.now(), value: { discord_id: `guest:${SID}`, scope: 'guest' } });

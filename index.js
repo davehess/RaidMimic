@@ -583,10 +583,17 @@ client.once(Events.ClientReady, async (readyClient) => {
         select: (t, q) => _sb.select(t, q, { quiet: true }),
         upsert: (t, rows, on) => _sb.upsert(t, rows, on, { quiet: true }),
         log: (msg) => console.log(msg),
-        send: async (text) => {
+        send: async (text, visitorId) => {
           const ch = await readyClient.channels.fetch(_visitorPingCh).catch(() => null);
           if (!ch) throw new Error('no channel');
-          const msg = { content: text, allowedMentions: { parse: [] } };
+          // Allow / Allow + raid view / Deny under the line (handleVisitorButton below decides; officers only).
+          const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+          const vp = require('./utils/visitorPing');
+          const styles = { allow: ButtonStyle.Success, allow_rv: ButtonStyle.Primary, deny: ButtonStyle.Danger };
+          const components = visitorId ? [new ActionRowBuilder().addComponents(
+            ...vp.BUTTONS.map(b => new ButtonBuilder().setCustomId(vp.buttonId(b.decision, visitorId)).setLabel(b.label).setStyle(styles[b.decision])),
+          )] : [];
+          const msg = { content: text, components, allowedMentions: { parse: [] } };
           const targets = await require('./utils/visitorPing').postTargets(ch, !!_visitorPingExplicit,
             (id) => readyClient.channels.fetch(id).catch(() => null));
           let lastErr = null;
@@ -598,6 +605,35 @@ client.once(Events.ClientReady, async (readyClient) => {
       });
       setTimeout(() => _visitorPing(), 40_000);
       setInterval(() => _visitorPing(), 30_000);
+      // Passes running low -> one line listing every live guest with "+1h" buttons (utils/visitorExpiry.js). Same
+      // channel and fallback as the ask line. Every minute, one small read; never throws.
+      const _visitorExpiry = require('./utils/visitorExpiry').createNotifier({
+        guildId: _sb.guildId(),
+        select: (t, q) => _sb.select(t, q, { quiet: true }),
+        upsert: (t, rows, on) => _sb.upsert(t, rows, on, { quiet: true }),
+        log: (msg) => console.log(msg),
+        send: async (text, specs) => {
+          const ch = await readyClient.channels.fetch(_visitorPingCh).catch(() => null);
+          if (!ch) throw new Error('no channel');
+          const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+          const rows = [];
+          for (let i = 0; i < specs.length && rows.length < 5; i += 5) {
+            rows.push(new ActionRowBuilder().addComponents(...specs.slice(i, i + 5).map(s =>
+              new ButtonBuilder().setCustomId(s.id).setLabel(s.label)
+                .setStyle(s.id.endsWith(':all') ? ButtonStyle.Primary : ButtonStyle.Secondary))));
+          }
+          const msg = { content: text, components: rows, allowedMentions: { parse: [] } };
+          const targets = await require('./utils/visitorPing').postTargets(ch, !!_visitorPingExplicit,
+            (id) => readyClient.channels.fetch(id).catch(() => null));
+          let lastErr = null;
+          for (const t of targets) {
+            try { await t.send(msg); return; } catch (e) { lastErr = e; }
+          }
+          throw lastErr || new Error('no channel');
+        },
+      });
+      setTimeout(() => _visitorExpiry(), 70_000);
+      setInterval(() => _visitorExpiry(), 60_000);
     }
   }
   // Quarm patch notes mirror (it never throws): a minute after boot, then every 6 hours.
@@ -1281,6 +1317,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     return;
   }
   if (interaction.isButton()) {
+    if (interaction.customId.startsWith('visitor_decide:'))     { await handleVisitorButton(interaction); return; }
+    if (interaction.customId.startsWith('visitor_extend:'))     { await handleVisitorExtendButton(interaction); return; }
     if (interaction.customId.startsWith('kill:'))               { await handleBoardButton(interaction); return; }
     if (interaction.customId.startsWith('loot_rm:'))            { await handleLootRemove(interaction); return; }
     if (interaction.customId === 'loot_post')                   { await handleLootPost(interaction); return; }
@@ -1632,6 +1670,39 @@ async function handleConfirmKillAnnounce(interaction) {
     }).catch(() => {});
   }
   await postKillUpdate(interaction.client, process.env.TIMER_CHANNEL_ID, bossId).catch(console.warn);
+}
+
+// ── Visitor pass buttons (the officer-channel line from utils/visitorPing.js) ──
+// Allow / Allow + raid view / Deny, decided through utils/guestLinks.js decideVisitor: the same writes, audit row and
+// session revocation as the Command Center's Visitors card. Officers only: the line sits in a channel other members
+// may read, and the button id carries nothing but the decision and the visitor's Discord id.
+// The press itself is utils/visitorPing.js handleButton (tested there with fake interactions); this wires in the role
+// check and the decision. onlyIfAsking: a button decides only a pass still asking, so a second press or an old line
+// cannot overturn a decision already made.
+async function handleVisitorButton(interaction) {
+  return require('./utils/visitorPing').handleButton(interaction, {
+    isOfficer: (m) => hasOfficerRole(m),
+    rolesText: () => officerRolesList(),
+    decide: (identity, id, allow, raidView) => require('./utils/guestLinks').decideVisitor(identity, id, allow, raidView,
+      'discord_button', { onlyIfAsking: true }),
+  });
+}
+
+// The "+1h" buttons on the passes-running-low line (utils/visitorExpiry.js handleButton; officers only).
+async function handleVisitorExtendButton(interaction) {
+  const sb = require('./utils/supabase');
+  const ve = require('./utils/visitorExpiry');
+  return ve.handleButton(interaction, {
+    isOfficer: (m) => hasOfficerRole(m),
+    rolesText: () => officerRolesList(),
+    extend: (identity, target) => ve.extend({
+      guildId: sb.guildId(),
+      select: (t, q) => sb.select(t, q),
+      update: (t, q, body) => sb.update(t, q, body).catch(() => null),
+      insert: (t, rows) => sb.insert(t, rows),
+      forget: (id, token, hash) => require('./utils/mimicLink').forgetGuestSession(id, token, hash),
+    }, identity, target),
+  });
 }
 
 // ── Audit undo button ──────────────────────────────────────────────────────

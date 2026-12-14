@@ -108,6 +108,8 @@
   .chips button i{font-style:normal;color:var(--wp-red);margin-left:4px}
   .chips button.tgt{border-color:var(--wp-gold)}
   .chips button.unpin{color:var(--wp-gold)}
+  .chips button b.x{font-weight:400;color:var(--wp-dim);margin-left:6px;padding:0 2px}
+  .chips button b.x:hover{color:var(--wp-red)}
   .row.hv .rank{font-size:11px}
   .row.dim .nm,.row.dim .total{opacity:0.7}
   .row.base .total{opacity:0.75}
@@ -327,6 +329,22 @@
       .sort(function(a, b){ return (+b.hate || 0) - (+a.hate || 0); });
   }
   // Which mob a Target view shows: the pinned one, else your target's list, else the first mob.
+  // Mobs the meter does not list (the guild lead, 2026-12-13, mid-raid: "threat shows mounts and needs to have an X on
+  // rows"): a player's mount ("Thebob`s Mount") is never a threat list; and a chip's ✕ hides that mob until it sees new
+  // activity (its list's age is younger than the press) — the mob you are targeting always shows.
+  var MOUNT_RX = /[`'’]s mount$/i;
+  var _hidden = {};   // mob key -> time its ✕ was pressed
+  function hideMob(k, at){ _hidden[k] = at != null ? at : Date.now(); }
+  function shownMobs(hv){
+    var now = Date.now();
+    return (hv.mobs || []).filter(function(m){
+      if (!m || MOUNT_RX.test(String(m.mob || ''))) return false;
+      var k = m.key || m.mob, at = _hidden[k];
+      if (at == null || sameName(m.mob, hv.target)) return true;
+      if (m.age_ms != null && now - (+m.age_ms || 0) > at) { delete _hidden[k]; return true; }   // hit again since the ✕
+      return false;
+    });
+  }
   function pickMob(hv, pin){
     var mobs = hv.mobs || [];
     if (pin) {
@@ -369,6 +387,7 @@
   // The body for a view. Falls back to the fight table whenever there is no per-mob list.
   function buildBody(s, view, pin){
     var hv = s && s.hateView;
+    if (hv && Array.isArray(hv.mobs)) hv = Object.assign({}, hv, { mobs: shownMobs(hv) });
     var hasHate = !!(hv && Array.isArray(hv.mobs) && hv.mobs.length);
     // The fleet-wide way back (tuning flag_threat_fight_view, carried as hateViewOff): Fight, whatever was remembered.
     var off = !!(s && s.hateViewOff === true);
@@ -395,7 +414,9 @@
       for (var o = 0; o < others.length; o++) {
         var x = others[o];
         c += '<button type="button" class="' + (sameName(x.mob, hv.target) ? 'tgt' : '') + '" data-mob="' + esc(x.key || x.mob) + '">'
-          +  esc(shortMob(x.mob)) + (x.top ? '<i>→ ' + esc(x.top) + '</i>' : '') + '</button>';
+          +  esc(shortMob(x.mob)) + (x.top ? '<i>→ ' + esc(x.top) + '</i>' : '')
+          +  (sameName(x.mob, hv.target) ? '' : '<b class="x" data-x="' + esc(x.key || x.mob) + '" title="Hide this mob until it is hit again">✕</b>')
+          +  '</button>';
       }
       out.view = 'target'; out.html = h; out.chips = c; out.boss = m.mob;
       return out;
@@ -490,6 +511,14 @@
     if (t) setView(t.getAttribute('data-v'));
   });
   document.getElementById('chips').addEventListener('click', function(e){
+    var x = e.target.closest ? e.target.closest('[data-x]') : null;
+    if (x) {
+      var k = x.getAttribute('data-x');
+      hideMob(k);
+      if (_pin === k) _pin = null;
+      if (_lastS) render(_lastS);
+      return;
+    }
     var t = e.target.closest ? e.target.closest('button[data-mob]') : null;
     if (!t) return;
     _pin = t.getAttribute('data-mob') || null;

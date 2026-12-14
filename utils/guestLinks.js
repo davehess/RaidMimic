@@ -245,13 +245,13 @@ async function _postBody(req, res) {
   return payload;
 }
 
-function _audit(identity, action, payload) {
+function _audit(identity, action, payload, via) {
   return supabase.insert('audit_log', [{
     guild_id: supabase.guildId(),
     action,
     actor_discord_id: identity.discord_id,
     actor_name: identity.display_name || null,
-    payload: { ...payload, via: 'command_center' },
+    payload: { ...payload, via: via || 'command_center' },
   }]).catch(() => null);
 }
 
@@ -268,23 +268,36 @@ async function handleDecide(req, res) {
   if (payload.decision !== 'allow' && payload.decision !== 'deny') return _json(res, 400, { error: 'decision must be allow or deny' });
   if (payload.raid_view !== undefined && typeof payload.raid_view !== 'boolean') return _json(res, 400, { error: 'raid_view must be true or false' });
   const allow = payload.decision === 'allow';
-  const raidView = allow && payload.raid_view === true;
+  const r = await decideVisitor(identity, discordId, allow, allow && payload.raid_view === true, 'command_center');
+  return _json(res, r.code, r.body);
+}
 
+// The one place a visitor's pass is decided: the Command Center's route above and the officer-channel buttons
+// (index.js handleVisitorButton) both call it, so an Allow does the same thing wherever it is pressed.
+// identity: { discord_id, display_name } of the officer (the caller has already checked they are one).
+// Returns { code, body, stamped? }: 200 { ok, status } (+ stamped: a waiting Mimic sign-in was let in) · 404 no such
+// visitor · 409 already decided (opts.onlyIfAsking only) · 503 the store did not answer.
+async function decideVisitor(identity, discordId, allow, raidView, via, opts) {
+  raidView = !!(allow && raidView);
   const guildId = supabase.guildId();
   const passQuery = `guild_id=eq.${encodeURIComponent(guildId)}&discord_id=eq.${encodeURIComponent(discordId)}`;
   const found = await supabase.select('visitor_passes', `${passQuery}&select=*&limit=1`).catch(() => null);
-  if (!Array.isArray(found)) return _json(res, 503, { error: 'store unavailable, retry' });
+  if (!Array.isArray(found)) return { code: 503, body: { error: 'store unavailable, retry' } };
   const pass = found[0];
-  if (!pass) return _json(res, 404, { error: 'no such visitor' });
+  if (!pass) return { code: 404, body: { error: 'no such visitor' } };
 
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
   const expiresAt = tonightExpiry(nowMs);
   const status = allow ? 'allowed' : 'denied';
-  const decided = await supabase.update('visitor_passes', passQuery, {
+  // onlyIfAsking (the officer-channel buttons): the write lands only while the pass is still asking, so a second press,
+  // or a press on an old line after someone else decided, changes nothing and says so (Flame trial, 2026-12-13).
+  const onlyIfAsking = !!(opts && opts.onlyIfAsking);
+  const decided = await supabase.update('visitor_passes', onlyIfAsking ? `${passQuery}&status=eq.asking` : passQuery, {
     status, raid_view: raidView, decided_at: nowIso, decided_by_discord_id: identity.discord_id, expires_at: expiresAt,
   }).catch(() => null);
-  if (!Array.isArray(decided)) return _json(res, 503, { error: 'store unavailable, retry' });
+  if (!Array.isArray(decided)) return { code: 503, body: { error: 'store unavailable, retry' } };
+  if (onlyIfAsking && decided.length === 0) return { code: 409, body: { error: 'already decided', status: pass.status || null } };
 
   let stamped = false;
   let revoked = 0;
@@ -323,8 +336,8 @@ async function handleDecide(req, res) {
   await _audit(identity, allow ? 'visitor_allowed' : 'visitor_denied', {
     discord_id: discordId, display_name: pass.display_name || null, raid_view: raidView, expires_at: expiresAt,
     ...(allow ? { code_stamped: stamped } : { sessions_revoked: revoked }),
-  });
-  return _json(res, 200, { ok: true, status });
+  }, via);
+  return { code: 200, body: { ok: true, status }, stamped };
 }
 
 // POST /api/agent/guest-links/revoke  { id }   a guest mimic_sessions id; dead at once, never revived by an extend.
@@ -389,7 +402,7 @@ async function handlePause(req, res) {
 }
 
 module.exports = {
-  handleList, handleExtend, handleDecide, handleRevoke, handlePause,
+  handleList, handleExtend, handleDecide, handleRevoke, handlePause, decideVisitor,
   tonightExpiry, setTuningInvalidator,
   extendedExpiry, canRevive, EXTEND_HOURS, REVIVE_WINDOW_MS, LIST_WINDOW_MS,
   _forgetListCache,
