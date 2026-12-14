@@ -68,6 +68,13 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   guest without officer notes or authors (`_guestTriggerBundle`). Kept closed (Lashing trial, 2026-12-13): raid-roster and mob-ticks writes (spoofable
   member names), extended-target and raid-buff-queue (`?character=` reads any member's zone), target-buffs (unescaped ilike), character live-state,
   every other write, the tuning stream. `0` = pause all visitors.
+- **Live from your PC: a web page reading the agent directly, `https://b.wolfpack.quest/live` (agent 4.1.25 + web 2.2.71, beta only, proof of concept, 2026-12-14, §708)**.
+  The page (`web/app/live/`, client `LiveFromPc.tsx`) polls `http://127.0.0.1:7777/api/web-bridge` once a second while visible and
+  never calls our servers; "Pop out" opens a Document Picture-in-Picture window. The agent's local guard lets exactly that GET/OPTIONS
+  through for origins in `WEB_BRIDGE_ORIGINS` (`https://b.wolfpack.quest` only) with a loopback Host (`_webBridgeOriginOk`, first line of
+  `_localGuardBlock`); `_webBridgeRoute` still answers 403 `not_allowed` until the player presses Allow on the local page `/bridge`
+  (frame-denied; the allow POST is local-origin only). Allowed origins persist in `logsync.web-bridge.json`. The body is
+  `{ v, agent, me: _serializeMeState() }`, the HUD's own state. `test/agent-web-bridge.test.js`, `test/live-from-pc.test.js`.
 - **Visitor passes: ask, then an officer allows or denies (bot 4.1.43 + web 2.2.64, 2026-12-13, §699/§701)**. Table `visitor_passes`
   (migration `20261213180000_visitor_passes.sql`; service role only). A Discord member holding a role in `VISITOR_ROLE_IDS` who signs in from
   Mimic's link page fails the role gate in `web/app/auth/callback/route.ts` and lands in the visitor branch (`web/lib/visitorPass.ts`): it
@@ -5764,6 +5771,10 @@ attempt; the overlay replay link waits for the replay overlay (§555 follow-up).
   `raidRoutes.ts` `analyzeNight`: `ZONE_EVENTS[zone]` re-keys a home-id kill whose raid centre (at its end) is in the zone's event box
   to the event npc (Plane of Tactics: Tallon 214026 to 214313, Vallon 214316 to 214320), keeping the last row. Test:
   `test/route-compare-event.test.js`.
+- **Another group's raids on the spectator replay** (web 2.2.70, beta, 2026-12-14; DECISIONS §692): the night list also reads
+  `raid_track_minutes_other` and lists those raids as "Another group" sessions of the same night (`mergeOtherNights` in
+  `web/lib/raidReplay.ts`); never the default session; a window of one reads that table (`&src=other` on
+  `/api/spectator/replay`); no "Review this session" link. Kept 7 days by the recorder. `test/replay-other-group.test.js`.
 - **Raid path on the spectator replay and shared raids** (`/spectator/replay`, `/share/raid/<token>`): the raid centre per frame
   (median of the raiders placed in the zone, median z kept; the route pages' rule) is computed in the browser by
   `web/lib/replayPath.ts` from the frames `ReplayBoard.tsx` already decodes; drawn in 2D by `drawRoute*` there and in 3D by

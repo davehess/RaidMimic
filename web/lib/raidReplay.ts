@@ -282,6 +282,7 @@ export type ReplaySession = {
   zones: string[];
   runs: ZoneRun[];
   spans: Span[];
+  other?: boolean;               // another group's raid a member was in (the other-group track table, DECISIONS §692)
 };
 export type NightSummary = {
   night_key: string;
@@ -292,7 +293,30 @@ export type NightSummary = {
   runs: ZoneRun[];               // visit order
   spans: Span[];                 // stretches with data, so the scrubber can show (and skip) the breaks
   sessions: ReplaySession[];     // oldest first
+  src?: 'other';                 // the board's played night is another group's session: read its frames from that table
 };
+
+/**
+ * Another group's raids (the other-group track table, kept 7 days, DECISIONS §692) as sessions of the same nights as ours
+ * (the guild lead, 2026-12-14: a cross-guild Quarm raid "isn't showing up in the list"). Each such session carries
+ * `other: true`; a night only they recorded is added. Our sessions and nights are untouched otherwise. Pure.
+ */
+export function mergeOtherNights(ours: readonly NightSummary[], other: readonly NightSummary[]): NightSummary[] {
+  const out = ours.map(n => ({ ...n, sessions: [...n.sessions] }));
+  for (const o of other) {
+    const marked = o.sessions.map(s => ({ ...s, other: true }));
+    const n = out.find(x => x.night_key === o.night_key);
+    if (!n) { out.push({ ...o, sessions: marked }); continue; }
+    n.sessions = [...n.sessions, ...marked].sort((a, b) => a.from - b.from);
+    if (Date.parse(o.first) < Date.parse(n.first)) n.first = o.first;
+    if (Date.parse(o.last) > Date.parse(n.last)) n.last = o.last;
+    n.minutes += o.minutes;
+    n.zones = [...n.zones, ...o.zones.filter(z => !n.zones.includes(z))];
+    n.runs = [...n.runs, ...o.runs].sort((a, b) => a.from - b.from);
+    n.spans = [...n.spans, ...o.spans].sort((a, b) => a.from - b.from);
+  }
+  return out.sort((a, b) => Date.parse(b.last) - Date.parse(a.last));
+}
 
 export type NightMinute = { night_key: string | null; minute_at: string; zones?: string[] | null; raiders?: number | null };
 
@@ -360,11 +384,13 @@ export function overlapsRaidWindow(from: number, to: number): boolean {
 }
 
 /** Which session opens first? The raid session with the most minutes; with no raid session, the biggest of all. -1 with none. */
-export function defaultSessionIndex(sessions: readonly Pick<ReplaySession, 'raid' | 'minutes' | 'from'>[]): number {
+export function defaultSessionIndex(sessions: readonly Pick<ReplaySession, 'raid' | 'minutes' | 'from' | 'other'>[]): number {
   let best = -1;
   for (let i = 0; i < sessions.length; i++) {
     const s = sessions[i];
     const b = best >= 0 ? sessions[best] : null;
+    // Our own sessions first: another group's raid is listed, never opened by default (DECISIONS §692).
+    if (b && !!s.other !== !!b.other) { if (b.other) best = i; continue; }
     if (!b || (s.raid && !b.raid)
       || (s.raid === b.raid && (s.minutes > b.minutes || (s.minutes === b.minutes && s.from > b.from)))) best = i;
   }
@@ -382,9 +408,9 @@ export function sessionRange(from: number, to: number): string {
 }
 
 /** The picker's text: "Raid · 8:00–11:42 PM", "Daytime · 9:08–11:20 AM · 6 raiders". */
-export function sessionLabel(s: Pick<ReplaySession, 'from' | 'to' | 'raid' | 'peak'>): string {
+export function sessionLabel(s: Pick<ReplaySession, 'from' | 'to' | 'raid' | 'peak' | 'other'>): string {
   const h = etWall(s.from).h;
-  const kind = s.raid ? 'Raid' : h >= 5 && h < 19 ? 'Daytime' : 'Late night';
+  const kind = s.other ? 'Another group' : s.raid ? 'Raid' : h >= 5 && h < 19 ? 'Daytime' : 'Late night';
   const who = s.peak != null && s.peak > 0 ? ` · ${s.peak} ${s.peak === 1 ? 'raider' : 'raiders'}` : '';
   return `${kind} · ${sessionRange(s.from, s.to)}${who}`;
 }
@@ -564,7 +590,9 @@ export function mergeNights(prev: NightSummary[] | null, fresh: NightSummary[]):
 /** The newest session of the newest night (the list is newest first), or null with none. */
 export function newestSession(nights: readonly NightSummary[]): ReplaySession | null {
   const n = nights[0];
-  return n ? n.sessions[n.sessions.length - 1] ?? null : null;
+  if (!n) return null;
+  const ours = n.sessions.filter(s => !s.other);   // another group's raid is never the default (DECISIONS §692)
+  return (ours.length ? ours : n.sessions)[(ours.length ? ours : n.sessions).length - 1] ?? null;
 }
 
 /**

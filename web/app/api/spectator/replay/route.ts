@@ -25,7 +25,7 @@ import { isGuildMember } from '@/lib/member';
 import { supabaseAdmin } from '@/lib/supabase';
 import { selectAll } from '@/lib/selectAll';
 import { GUILD_TAG } from '@/lib/guild';
-import { REPLAY_WINDOW_MS, decodeRows, summarizeNights, type MinuteRow, type NightMinute } from '@/lib/raidReplay';
+import { REPLAY_WINDOW_MS, decodeRows, mergeOtherNights, summarizeNights, type MinuteRow, type NightMinute } from '@/lib/raidReplay';
 import { loadReplayExtras } from '@/lib/replayHealsLoad';
 import { loadRaidCuts } from '@/lib/raidCuts';
 
@@ -62,7 +62,16 @@ export async function GET(req: Request) {
         .range(from, to));
       // A session is cut where the raid changed too, not only at a 20-minute silence (lib/raidCuts.ts).
       const cuts = await loadRaidCuts(admin, rows).catch(() => []);
-      return NextResponse.json({ nights: summarizeNights(rows, cuts) }, { headers: { 'Cache-Control': 'private, max-age=60' } });
+      // Another group's raids a member was in (raid_track_minutes_other, kept 7 days, DECISIONS §692), listed as
+      // "Another group" sessions of the same nights. A failed read only leaves them out.
+      const otherRows = await selectAll<NightMinute>((from, to) => admin.from('raid_track_minutes_other')
+        .select('night_key, minute_at, zones, raiders')
+        .eq('guild_id', GUILD)
+        .gte('minute_at', since)
+        .order('minute_at')
+        .range(from, to)).catch(() => [] as NightMinute[]);
+      const nights = mergeOtherNights(summarizeNights(rows, cuts), summarizeNights(otherRows));
+      return NextResponse.json({ nights }, { headers: { 'Cache-Control': 'private, max-age=60' } });
     }
 
     const night = q.get('night') ?? '';
@@ -73,7 +82,9 @@ export async function GET(req: Request) {
     }
     const end = Math.min(toMs, fromMs + REPLAY_WINDOW_MS);
 
-    const { data, error } = await admin.from('raid_track_minutes')
+    // &src=other: an "Another group" session's frames (DECISIONS §692); anything else reads our own raids.
+    const table = q.get('src') === 'other' ? 'raid_track_minutes_other' : 'raid_track_minutes';
+    const { data, error } = await admin.from(table)
       .select('minute_at, zones, data')
       .eq('guild_id', GUILD)
       .eq('night_key', night)
