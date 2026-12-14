@@ -551,7 +551,7 @@
       <span class="tgt" id="tgt">CH chain</span>
       <span class="beat" id="beat"></span>
     </div>
-    <div class="kindrow"><span class="kindchip" id="kindchip" data-wp-interact style="display:none" title="Which chain this overlay follows: Auto picks the one you call on. Click to cycle Auto / Numbers / Letters."></span></div>
+    <div class="kindrow"><span class="kindchip" id="kindchip" data-wp-interact style="display:none" title="Which chain this overlay follows: Auto picks the one you call on, Both shows both in full. Click to cycle Auto / Both / Numbers / Letters."></span></div>
     <div id="cfg-panel">
       <div class="row">
         <label for="leadAuto"><input id="leadAuto" type="checkbox" checked /> Auto</label>
@@ -1763,21 +1763,29 @@
     if (want === 'numbers' && !haveN && haveL) return 'letters';
     return want;
   }
+  // Both (the guild lead, 2026-12-13, raid night: "ch overlay should be able to show both chains"): neither chain collapses.
+  // chKindShrink -> which body class to set ('numbers' = letters collapse, 'letters' = numbers collapse) or '' for none.
+  function chKindShrink(pref, own, haveN, haveL) {
+    if (!(haveN && haveL) || pref === 'both') return '';
+    return chKindPick(pref, own, haveN, haveL);
+  }
+  var CH_KIND_NEXT = { auto: 'both', both: 'numbers', numbers: 'letters', letters: 'auto' };
   var _kindPref = 'auto', _chOwn = null;
-  try { var _kp = localStorage.getItem('chchain_kind'); if (_kp === 'numbers' || _kp === 'letters') _kindPref = _kp; } catch (e) {}
+  try { var _kp = localStorage.getItem('chchain_kind'); if (_kp === 'numbers' || _kp === 'letters' || _kp === 'both') _kindPref = _kp; } catch (e) {}
   function chKindSet(p) { _kindPref = p; try { localStorage.setItem('chchain_kind', p); } catch (e) {} applyKind(); }
   function primaryChain() { return chKindPick(_kindPref, _chOwn, !!_last, !!_lastLetters) === 'letters' ? _lastLetters : _last; }
   function applyKind() {
     var haveN = !!(_last && _last.slots), haveL = !!(_lastLetters && _lastLetters.slots);
     var eff = chKindPick(_kindPref, _chOwn, haveN, haveL);
-    var both = haveN && haveL;
-    document.body.classList.toggle('kind-letters', both && eff === 'letters');
-    document.body.classList.toggle('kind-numbers', both && eff === 'numbers');
+    var shrink = chKindShrink(_kindPref, _chOwn, haveN, haveL);
+    var both = !!shrink;
+    document.body.classList.toggle('kind-letters', shrink === 'letters');
+    document.body.classList.toggle('kind-numbers', shrink === 'numbers');
     var chan = ((eff === 'letters' ? _lastLetters : _last) || {}).channel || (_last && _last.channel) || (_lastLetters && _lastLetters.channel) || '';
     var chip = document.getElementById('kindchip');
     if (chip) {
-      chip.style.display = (both || chan) ? '' : 'none';
-      chip.textContent = (chan ? chan + ' · ' : '') + (_kindPref === 'auto' ? 'Auto' + (both ? ': ' + eff : '') : _kindPref);
+      chip.style.display = ((haveN && haveL) || chan) ? '' : 'none';
+      chip.textContent = (chan ? chan + ' · ' : '') + (_kindPref === 'auto' ? 'Auto' + (both ? ': ' + eff : '') : _kindPref === 'both' ? 'Both' : _kindPref);
     }
     var lt = document.getElementById('letters');
     if (lt) { if (both && eff === 'numbers') lt.setAttribute('data-wp-interact', ''); else lt.removeAttribute('data-wp-interact'); }
@@ -1790,7 +1798,7 @@
     if (chip) {
       chip.addEventListener('mouseenter', function () { try { window.mimic.overlayHoverInteractive(true); } catch (e) {} });
       chip.addEventListener('mouseleave', function () { try { window.mimic.overlayHoverInteractive(false); } catch (e) {} });
-      chip.addEventListener('click', function () { chKindSet(_kindPref === 'auto' ? 'numbers' : _kindPref === 'numbers' ? 'letters' : 'auto'); });
+      chip.addEventListener('click', function () { chKindSet(CH_KIND_NEXT[_kindPref] || 'auto'); });
     }
     if (other) other.addEventListener('click', function () { chKindSet('numbers'); });
     if (lets) lets.addEventListener('click', function () { if (document.body.classList.contains('kind-numbers')) chKindSet('letters'); });
