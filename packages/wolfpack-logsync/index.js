@@ -41083,7 +41083,7 @@ const COMMAND_HTML = `<!doctype html>
         _visArm = null;
         creset.textContent = 'resetting…';
         fetch('http://127.0.0.1:' + PORT + '/api/council/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-          .then(function(){ tick(); }, function(){ creset.textContent = '↺ failed'; });
+          .then(function(r){ if (!r.ok) throw new Error('reset ' + r.status); tick(); }).catch(function(){ creset.textContent = '↺ failed'; });
         return;
       }
       var hmore = e.target && e.target.closest ? e.target.closest('.hail-more') : null;
