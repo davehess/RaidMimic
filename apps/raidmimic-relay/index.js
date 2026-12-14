@@ -30,6 +30,7 @@ const VIEW_EVERY_MS = 2000;
 const PING_EVERY_MS = 30000;
 const HELLO_WITHIN_MS = 10000;
 const SWEEP_EVERY_MS = 60000;
+const VIEWER_BACKLOG_MAX = 256 * 1024;       // bytes queued to one viewer before its views are skipped
 
 // One-line structured logs. Never a token, never a frame, never a character: counts, codes and party codes only.
 function log(ev, fields = {}) { process.stdout.write(JSON.stringify({ t: new Date().toISOString(), ev, ...fields }) + '\n'); }
@@ -158,6 +159,7 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
   }
 
   function onMessage(ws, data, ip) {
+    if (ws.isViewer) return;                      // a viewer only watches: every message is ignored (not even parsed), none is a failure
     const msg = lib.parseFrame(data);
     if (!ws.helloed) {
       if (ws.helloing) return;                                  // a second message while the first resolves is ignored
@@ -166,8 +168,7 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
       onHello(ws, msg, ip).catch(() => { try { ws.close(1011); } catch { /* gone */ } });
       return;
     }
-    if (ws.isViewer) return;                      // a viewer only watches: every message is ignored, none is a failure
-    if (!msg) return;                                           // a bad frame is dropped, not echoed, not fatal
+    if (!msg) return;                                          // a bad frame is dropped, not echoed, not fatal
     const t = now();
     if (msg.type === 'pub') {
       const v = lib.validatePub(msg, t, ws.auto ? ws.auto.character : ws.party.members.get(ws.memberKey)?.character);
@@ -207,14 +208,17 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
     const t = now();
     for (const [code, p] of parties) {
       if (p.expired(t)) { endParty(code, p); continue; }
+      if (!p.members.size && !p.viewers.size) continue;
+      if (p.members.size) p.sampleHistory(t);
+      const view = p.view(t);                                   // built once; a viewer's copy only drops the trial date
       if (p.members.size) {
-        p.sampleHistory(t);
-        const body = JSON.stringify(p.view(t));
+        const body = JSON.stringify(view);
         for (const m of p.members.values()) if (m.ws.readyState === 1) m.ws.send(body);
       }
       if (p.viewers.size) {
-        const body = JSON.stringify(p.view(t, true));
-        for (const v of p.viewers) if (v.readyState === 1) v.send(body);
+        const body = JSON.stringify({ ...view, trial_ends_at: null });
+        // A browser that stops reading is skipped, not queued for: views are replaced every tick anyway.
+        for (const v of p.viewers) if (v.readyState === 1 && v.bufferedAmount < VIEWER_BACKLOG_MAX) v.send(body);
       }
     }
     // Auto members: a view per member (each one's mutual set differs), computed from the one index.

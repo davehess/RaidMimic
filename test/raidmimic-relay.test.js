@@ -1061,6 +1061,7 @@ e2e('end to end', () => {
       const port = await boot();
       const { a, code } = await makeParty(port);
       const v = client(port); await v.opened; viewerHello(v, code); await next(v, 'welcome');
+      v.send(JSON.stringify({ type: 'bye' }));          // ignored too: a member's bye closes, a viewer's does nothing
       for (let i = 0; i < 15; i++) v.send(JSON.stringify({ type: 'pub', perPlayer: { Evil: { dmg: 9, heal: 0, took: 0, threat: 0 } }, timers: [] }));
       v.send(JSON.stringify({ type: 'history' })); v.send('not json');
       a.send(JSON.stringify({ type: 'pub', perPlayer: { Corvale: { dmg: 5, heal: 0, took: 0, threat: 0 } } }));

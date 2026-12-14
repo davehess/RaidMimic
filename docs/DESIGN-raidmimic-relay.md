@@ -184,7 +184,9 @@ A web browser with no Mimic and no account can WATCH a code party.
   never keeps a party alive: the 15-minute empty rule counts members only. When a party ends its viewers get
   `error {code:'party_ended'}` and close 4410.
 - **Caps:** 20 viewers per party (`RELAY_MAX_VIEWERS_PER_PARTY`) and 500 overall (`RELAY_MAX_VIEWERS`); over either is
-  `error {code:'busy'}`, close 1013. Viewers also count toward the overall connection cap.
+  `error {code:'busy'}`, close 1013. Viewers also count toward the overall connection cap. A viewer with more than 256 KB
+  still queued skips that tick's view (views replace each other, so nothing is lost by skipping), and a viewer's messages are
+  dropped before they are parsed.
 - **The code is the only key.** A code is 31^6 (about 887 million) possibilities, and an unknown code is `no_party` (4404) and counts
   as a failed hello: 10 per minute per IP, then `slow_down`. Anyone holding the code sees the party's live numbers by character
   name (damage, healing, roster HP, trigger-fire text, timers). Treat a code like a link to the party's overlay, share it
