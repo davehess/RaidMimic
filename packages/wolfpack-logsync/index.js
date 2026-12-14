@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.24": ["Map: a mob pulled away and held (a Rathe councilman at the camp) no longer gets its aggro ring drawn back at its spawn point after a minute.", "That spawn point stays without a ring for up to 15 minutes, or until someone sees the mob back home."],
   "4.1.23": ["Rathe Council card: ↺ reset now takes two presses, and keeps councilmen that died in the last 7 minutes, since the server still counts them.", "Map: the \"port\" labels are larger and sit at the top of each box."],
   "4.1.22": ["CH chain: when your chain caller's macro gives the beat as \"3.0 seconds\", Mimic now reads it."],
   "4.1.21": ["Rathe Council card: a ↺ reset button clears the councilmen's health and mez clocks after a wipe. Target them again to refill it."],
@@ -61639,6 +61640,10 @@ function _mapHpMemFor(zone) {
 // puts the freshest of that, your target now and the raid's shared targets on each seen row as `pos` { x, y, z, at }; the
 // Map decides whether the mob is away from home and draws the ring there. Older than MAP_POS_KEEP_MS is no position.
 const MAP_POS_KEEP_MS = 60000;
+// How long a last position is kept and sent at all (the guild lead, 2026-12-13, Rathe Council: a councilman held at a camp
+// still showed his ring at the spawn point once nobody had re-targeted him for a minute). The Map draws a moved ring only
+// while the position is fresh (its MOVE_DROP_MS); older, up to this, it only keeps the spawn point's ring off.
+const MAP_POS_HOLD_MS = 15 * 60000;
 const _mapPosMem = { zone: null, m: new Map() };
 function _mapPosNote(zone, id, loc, now) {
   id = Number(id);
@@ -61646,7 +61651,7 @@ function _mapPosNote(zone, id, loc, now) {
   if (_mapPosMem.zone !== zone) { _mapPosMem.zone = zone; _mapPosMem.m.clear(); }
   _mapPosMem.m.delete(id);
   _mapPosMem.m.set(id, { x: loc.x, y: loc.y, z: loc.z, at: now });
-  for (const [k, v] of _mapPosMem.m) if (now - v.at > MAP_POS_KEEP_MS) _mapPosMem.m.delete(k); else break;
+  for (const [k, v] of _mapPosMem.m) if (now - v.at > MAP_POS_HOLD_MS) _mapPosMem.m.delete(k); else break;
   while (_mapPosMem.m.size > MAP_PIN_MAX) _mapPosMem.m.delete(_mapPosMem.m.keys().next().value);
 }
 // A mob you target that your own Zeal gives no position for. If any raider reports a mob's position, everyone has it (the
@@ -61710,7 +61715,7 @@ function _mapSeenPos(seen, own, shared, zone, now) {
       if (r && (!best || at > best.at)) best = { x: r.x, y: r.y, z: r.z, at };
     }
     if (own && Number(own.id) === id && own.x != null && !own.raid && (own.type == null || own.type === 1)) best = { x: own.x, y: own.y, z: own.z, at: now };
-    if (best && now - best.at <= MAP_POS_KEEP_MS) s.pos = { x: best.x, y: best.y, z: best.z, at: best.at };
+    if (best && now - best.at <= MAP_POS_HOLD_MS) s.pos = { x: best.x, y: best.y, z: best.z, at: best.at };
   }
 }
 // "killed?" (the guild lead, 2026-10-20: "i want each of these to get a question mark on 'killed?' if we cant make the
@@ -62527,7 +62532,8 @@ function _mapNoteZealDeath(zone, character, d, now) {
   const mem = _mapHpMem.zone === zone ? _mapHpMem.m.get(id) : null;
   const name = d.name || (sight && sight.name) || (seenRow && seenRow.name) || (mem && mem.name) || null;
   if (!name) { _mapNoteDeath(zone, { name: '', spawn_id: id, at: now, src: 'zeal', character }, now); return false; }   // forgets its health, nothing more
-  const pos = _mapPosMem.zone === zone ? _mapPosMem.m.get(id) : null;
+  const posMem = _mapPosMem.zone === zone ? _mapPosMem.m.get(id) : null;
+  const pos = posMem && now - posMem.at <= MAP_POS_KEEP_MS ? posMem : null;   // a death spot only from a fresh reading
   if (sight || pos) {
     _mapNoteDeath(zone, { name, spawn_id: id, loc: pos ? { x: pos.x, y: pos.y, z: pos.z } : null, loc_source: 'target', at: now, src: 'zeal', character }, now);
     return true;

@@ -420,6 +420,10 @@ next touch one rather than assuming a missing row means a missing doc.
     `councilReset`, `POST /api/council/reset`; `test/command-rathe-council.test.js`).
   - Map: the four councilman teleport boxes in Plane of Earth B, from `A_Rathe_Councilman.lua` (`COUNCIL_PORT_BOXES`;
     `test/map-council-ports.test.js`); raid notes: tank off the walls, and the teleport rule.
+  - 🧪 After the cut, beta only (agent 4.1.24): a pulled mob last seen away from home keeps its spawn point ringless for up to
+    15 minutes (`movedMob` `held`, `AWAY_HOLD_MS`; agent `MAP_POS_HOLD_MS` keeps and sends the last position that long). The
+    guild lead: *"the map in rathe should also no longer display that spawn point's rings when it's tracked to another location"*.
+    Known cost: a mob that walks home unseen keeps no ring until someone sees it there or 15 minutes pass. `test/map-aggro-follows.test.js`.
   - Queued for beta (Torture trial): the CH chip is 10px grey and reads as a label; the CH header's "beat" text sits under the
     header icons; the CH and Council text sizes in the Command Center are still to audit against the 11px floor.
 - **🧪 Threat meter graded on the test server (2026-12-13, agent 4.1.15 + Mimic 3.3.0-beta.20 on `beta`; `docs/RUNBOOK-mimic-tripwire.md`)**: the guild lead: *"can we simulate it with mimic on the test server so we can get it ready for tomorrow"*. The setup:

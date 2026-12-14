@@ -18,11 +18,11 @@ const AGENT = readSource(AGENT_INDEX);
 
 const H = new Function(
   sliceBlock(MAP_HTML, "// A pulled mob's aggro ring follows the mob", ': Math.max(0.35, 1 - 0.65 * (ageMs - MOVE_FRESH_MS) / (MOVE_DROP_MS - MOVE_FRESH_MS));\n  }')
-  + '\nreturn { movedMob, movedFade, MOVE_FRESH_MS, MOVE_DROP_MS, MOVE_AWAY };')();
+  + '\nreturn { movedMob, movedFade, MOVE_FRESH_MS, MOVE_DROP_MS, MOVE_AWAY, AWAY_HOLD_MS };')();
 
 const A = new Function('MAP_PIN_MAX',
-  sliceBlock(AGENT, 'const MAP_POS_KEEP_MS = 60000;', '    if (best && now - best.at <= MAP_POS_KEEP_MS) s.pos = { x: best.x, y: best.y, z: best.z, at: best.at };\n  }\n}')
-  + '\nreturn { _mapPosNote, _mapSeenPos, _mapPosMem, MAP_POS_KEEP_MS };')(500);
+  sliceBlock(AGENT, 'const MAP_POS_KEEP_MS = 60000;', '    if (best && now - best.at <= MAP_POS_HOLD_MS) s.pos = { x: best.x, y: best.y, z: best.z, at: best.at };\n  }\n}')
+  + '\nreturn { _mapPosNote, _mapSeenPos, _mapPosMem, MAP_POS_KEEP_MS, MAP_POS_HOLD_MS };')(500);
 
 const HOME = { id: 7, x: 100, y: 200, z: 0 };       // the spawn point
 const UP = { name: 'a horror hobgoblin', spawn_id: 4411 };
@@ -63,14 +63,35 @@ describe('movedMob: where a pulled mob\'s aggro ring is drawn', () => {
     expect(H.movedMob(HOME, UP, sn, { target: null }, trails, NOW, NOW).y).toBe(600);
   });
   it('a stale position drops the moving circle (and a dead mob\'s trail or health never draws one)', () => {
+    // Stale and away from home = held: no moving circle, and (the caller's job) no ring at the spawn point either.
     const old = { spawn_id: 4411, hp_pct: 40, pos: { ...AWAY, at: NOW - H.MOVE_DROP_MS - 1 } };
-    expect(H.movedMob(HOME, UP, old, { target: null }, {}, NOW, NOW)).toBeNull();
+    expect(H.movedMob(HOME, UP, old, { target: null }, {}, NOW, NOW)).toMatchObject({ held: true });
     const edge = { spawn_id: 4411, hp_pct: 40, pos: { ...AWAY, at: NOW - H.MOVE_DROP_MS } };
     expect(H.movedMob(HOME, UP, edge, { target: null }, {}, NOW, NOW)).not.toBeNull();
     const dead = { 't:4411': { dead: NOW - 1000, pts: [{ x: 100, y: 450, t: NOW - 1000 }] } };
     expect(H.movedMob(HOME, UP, { spawn_id: 4411, hp_pct: 100 }, { target: null }, dead, NOW, NOW)).toBeNull();
     const corpse = { target: { id: 4411, point_id: 7, type: 1, x: 100, y: 450, hp_pct: 0, tot: null } };
     expect(H.movedMob(HOME, UP, null, corpse, {}, NOW, NOW)).toBeNull();
+  });
+  // The guild lead, 2026-12-13, Rathe Council: "the map in rathe should also no longer display that spawn point's rings when
+  // it's tracked to another location". A councilman held at a camp nobody re-targets for a minute is still at the camp.
+  it('held: last seen away from home, past the fresh window and inside 15 minutes, keeps the spawn point ringless', () => {
+    const held = (ago) => H.movedMob(HOME, UP, { spawn_id: 4411, hp_pct: 100, pos: { ...AWAY, at: NOW - ago } }, { target: null }, {}, NOW, NOW);
+    expect(held(5 * 60000)).toMatchObject({ held: true, target: false });
+    expect(held(H.AWAY_HOLD_MS)).toMatchObject({ held: true });
+    expect(held(H.AWAY_HOLD_MS + 1)).toBeNull();                       // after 15 minutes the ring comes home
+    // stale but last seen at home: the ring is at home
+    const home = { spawn_id: 4411, hp_pct: 40, pos: { x: 104, y: 203, z: 0, at: NOW - 5 * 60000 } };
+    expect(H.movedMob(HOME, UP, home, { target: null }, {}, NOW, NOW)).toBeNull();
+    // a fresh reading back home ends the hold at once
+    const back = { spawn_id: 4411, hp_pct: 100, pos: { x: 102, y: 201, z: 0, at: NOW - 1000 } };
+    expect(H.movedMob(HOME, UP, back, { target: null }, {}, NOW, NOW)).toBeNull();
+  });
+  it('the ring pass skips a held mob for both the spawn point and the moved ring', () => {
+    const code = stripJs(MAP_HTML);
+    expect(code).toMatch(/if \(mv\) movedBy\[movedPids\[mi\]\] = \{ p: mp, up: mup, mv: mv \};/);
+    expect(code).toMatch(/if \(movedBy\[String\(ap\.id\)\]\) continue;/);
+    expect(code).toMatch(/if \(mb\.mv\.target\) continue;[^\n]*\n\s*if \(mb\.mv\.held\) continue;/);
   });
   it('fades after 10 s and bottoms out at a third', () => {
     expect(H.movedFade(0)).toBe(1);
@@ -102,9 +123,14 @@ describe('agent: _mapSeenPos puts a position on a seen row', () => {
     expect(seen[1].pos).toBeUndefined();
     expect(seen[2].pos).toBeUndefined();
   });
-  it('a position older than a minute, or from another zone, is not sent', () => {
+  it('a position older than 15 minutes, or from another zone, is not sent; a 5-minute-old one is (the Map holds the ring off)', () => {
     fresh();
-    A._mapPosNote('lavastorm', 4411, { x: 1, y: 2, z: 3 }, NOWA - A.MAP_POS_KEEP_MS - 1);
+    A._mapPosNote('lavastorm', 4411, { x: 1, y: 2, z: 3 }, NOWA - 5 * 60000);
+    const held = [{ spawn_id: 4411 }];
+    A._mapSeenPos(held, null, null, 'lavastorm', NOWA);
+    expect(held[0].pos).toEqual({ x: 1, y: 2, z: 3, at: NOWA - 5 * 60000 });
+    fresh();
+    A._mapPosNote('lavastorm', 4411, { x: 1, y: 2, z: 3 }, NOWA - A.MAP_POS_HOLD_MS - 1);
     const old = [{ spawn_id: 4411 }];
     A._mapSeenPos(old, null, null, 'lavastorm', NOWA);
     expect(old[0].pos).toBeUndefined();

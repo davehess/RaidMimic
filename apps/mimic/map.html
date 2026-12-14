@@ -913,10 +913,17 @@
       if (lc && (!pos || rt - lc.t < age)) { pos = lc; age = Math.max(0, rt - lc.t); }
       hurt = !!sn && (!!sn.engaged || (sn.hp_pct > 0 && sn.hp_pct < 100));
     }
-    if (!pos || age > MOVE_DROP_MS) return null;
-    if (!(hurt || chasing || Math.hypot(pos.x - p.x, pos.y - p.y) > MOVE_AWAY)) return null;
+    if (!pos) return null;
+    var away = Math.hypot(pos.x - p.x, pos.y - p.y) > MOVE_AWAY;
+    // Last seen away from home a while ago (the guild lead, 2026-12-13, Rathe Council: "no longer display that spawn point's
+    // rings when it's tracked to another location"): a councilman held at a camp that nobody re-targets for a minute is
+    // still there, not home. Up to AWAY_HOLD_MS its spawn point stays ringless (`held`: no ring anywhere, since where it
+    // stands now is unknown); a reading back home, a death or a respawn timer ends it sooner.
+    if (age > MOVE_DROP_MS) return away && age <= AWAY_HOLD_MS ? { x: pos.x, y: pos.y, age: age, target: false, held: true } : null;
+    if (!(hurt || chasing || away)) return null;
     return { x: pos.x, y: pos.y, age: age, target: byTarget };
   }
+  var AWAY_HOLD_MS = 15 * 60000;
   // How strongly a moved ring is drawn: full while the position is fresh, fading to a third by MOVE_DROP_MS.
   function movedFade(ageMs) {
     return ageMs <= MOVE_FRESH_MS ? 1 : Math.max(0.35, 1 - 0.65 * (ageMs - MOVE_FRESH_MS) / (MOVE_DROP_MS - MOVE_FRESH_MS));
@@ -4725,6 +4732,7 @@
       for (var mk in movedBy) {
         var mb = movedBy[mk];
         if (mb.mv.target) continue;   // your target carries its own rings, at its live position (below)
+        if (mb.mv.held) continue;     // away too long to place: no ring at home, none at a guessed spot
         var mun = upNpc(mb.p, mb.up), mq = wpt(mb.mv.x, mb.mv.y);
         if (mq[0] < -200 || mq[0] > w + 200 || mq[1] < -200 || mq[1] > h + 200) continue;
         var mhk = heightKeep(mb.p.z, sz, range, C.heightOutside);
