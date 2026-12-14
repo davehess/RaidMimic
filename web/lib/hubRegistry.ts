@@ -179,7 +179,14 @@ export async function redeemInviteCode(
 export function profileOf(user: { user_metadata?: unknown } | null | undefined): { displayName: string | null; avatarUrl: string | null } {
   const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
   const claims = (meta.custom_claims ?? {}) as Record<string, unknown>;
-  const pick = (...v: unknown[]) => v.find((x): x is string => typeof x === 'string' && x.trim() !== '')?.trim().slice(0, 80) ?? null;
-  const avatar = pick(meta.avatar_url, meta.picture);
-  return { displayName: pick(claims.global_name, meta.full_name, meta.name, meta.user_name), avatarUrl: avatar && /^https:\/\//.test(avatar) ? avatar : null };
+  const first = (...v: unknown[]) => v.find((x): x is string => typeof x === 'string' && x.trim() !== '')?.trim() ?? null;
+  const pick = (...v: unknown[]) => first(...v)?.slice(0, 80) ?? null;
+  // The address is never cut: an animated Discord avatar's address runs ~99 characters, and the old 80-character cap
+  // (meant for names) cut its hash and its .gif, so Discord answered "Invalid resource" (the guild lead, 2026-12-13).
+  // An address too long to be an avatar is dropped instead.
+  const avatar = first(meta.avatar_url, meta.picture);
+  return {
+    displayName: pick(claims.global_name, meta.full_name, meta.name, meta.user_name),
+    avatarUrl: avatar && avatar.length <= 512 && /^https:\/\//.test(avatar) ? avatar : null,
+  };
 }

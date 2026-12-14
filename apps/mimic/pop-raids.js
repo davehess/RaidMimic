@@ -419,6 +419,10 @@ window.POP_RAIDS = {
             'Pull mezzables 1 at a time → DPS to 5-10% → enchanters hold. Pull team roots/debuffs the 6 rootables.',
             'Earthen Vengeance (AE DoT/−atk speed/1000 DD) = REMOVE GREATER CURSE.',
             'Don\'t let a councilman exit combat (regens). Kill all 12; the Council round has no time limit → Avatar of Earth spawns.',
+            // The guild lead, raid night 2026-12-13 (seen, not in the script): the wipe that night.
+            'Tank with your back off the walls: a councilman knocked into the east wall by melee warped back to his spawn and pulled the ring (seen 2026-12-13).',
+            // poearthb/A_Rathe_Councilman.lua at SecretsOTheP/quests 05a3ec0, lines 5-23 and 113-135. The Map draws the boxes.
+            'Teleport: every 60 s each councilman not mezzed and at 11%+ ports a random raider on his hate list within 600 units to one of four "port" boxes on the Map. Root does not stop it.',
             // Server patch 2026-10-28, poearthb/encounters/RatheCouncil.lua at SecretsOTheP/quests 572bc06:
             //   :8 AVATAR_IDLE 2100 s (was 3000) · :156-158 SetAvatarCombat only pauses (the wipe refill is gone)
             //   :74 saved runs capped at 35 min · :295-300 warnings at 900/1500/1800 s elapsed = 20/10/5 left

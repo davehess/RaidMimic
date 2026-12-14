@@ -364,6 +364,14 @@ describe('a chain tool\'s set_chain / set_delay line (2026-10-23)', () => {
     expect(agent.chChainSnapshot().declared_beat_ms).toBe(5000);
     expect(slotOf(3)).toMatchObject({ name: 'Corvale' });
   });
+  // The guild lead's screenshot, 2026-12-13: the delay printed with its unit and a full stop.
+  it('reads the delay written as "3.0 seconds." (and "4 sec", "2.5s")', () => {
+    expect(agent.chParseSetChain('Rotatonator set_chain: 111 Aldenmar, 222 Brackwyn, 333 Corvale, 444 Nyssara, 555 Zarrin, set_delay: 3.0 seconds.')).toEqual({
+      pairs: [{ num: 1, name: 'Aldenmar' }, { num: 2, name: 'Brackwyn' }, { num: 3, name: 'Corvale' }, { num: 4, name: 'Nyssara' }, { num: 5, name: 'Zarrin' }],
+      delaySec: 3 });
+    expect(agent.chParseSetChain('Rotatonator set_delay: 4 sec').delaySec).toBe(4);
+    expect(agent.chParseSetChain('Rotatonator set_delay: 2.5s').delaySec).toBe(2.5);
+  });
   it('parses the name-first order too, and ignores a delay outside 1-30 s', () => {
     expect(agent.chParseSetChain('set_chain: Aldenmar 1, Brackwyn 2, Corvale 3')).toEqual({
       pairs: [{ num: 1, name: 'Aldenmar' }, { num: 2, name: 'Brackwyn' }, { num: 3, name: 'Corvale' }], delaySec: null });

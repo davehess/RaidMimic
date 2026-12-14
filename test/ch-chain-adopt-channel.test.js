@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { readSource, sliceBlock, ROOT } from './_source-slice.js';
+import { readSource, sliceBlock, stripJs, ROOT } from './_source-slice.js';
 
 const agent = createRequire(import.meta.url)('../packages/wolfpack-logsync/index.js');
 
@@ -165,5 +165,45 @@ describe('the overlay\'s pick between the two chains', () => {
   it('a chain that is not running is never chosen', () => {
     expect(pick('numbers', null, false, true)).toBe('letters');
     expect(pick('letters', 'letters', true, false)).toBe('numbers');
+  });
+  // The guild lead, 2026-12-13: "ch overlay should be able to show both chains".
+  const shrink = new Function(sliceBlock(HTML, '  function chKindPick(', '\n  var CH_KIND_NEXT') + '\nreturn chKindShrink;')();
+  const next = new Function(sliceBlock(HTML, '  var CH_KIND_NEXT', '\n  var _kindPref') + '\nreturn CH_KIND_NEXT;')();
+  it('Both collapses neither chain; the other picks still collapse the one you are not on', () => {
+    expect(shrink('both', 'letters', true, true)).toBe('');
+    expect(shrink('both', null, true, true)).toBe('');
+    expect(shrink('auto', 'letters', true, true)).toBe('letters');
+    expect(shrink('numbers', null, true, true)).toBe('numbers');
+    expect(shrink('auto', null, true, false)).toBe('');   // one chain running: nothing to collapse
+  });
+  it('the chip cycles Auto, Both, Numbers, Letters and back', () => {
+    let p = 'auto'; const seen = [p];
+    for (let i = 0; i < 4; i++) { p = next[p]; seen.push(p); }
+    expect(seen).toEqual(['auto', 'both', 'numbers', 'letters', 'auto']);
+    expect(stripJs(HTML)).toMatch(/chip\.addEventListener\('click', function \(\) \{ chKindSet\(CH_KIND_NEXT\[_kindPref\] \|\| 'auto'\); \}\);/);
+  });
+  // Execution trial, 2026-12-14: only the pure helpers were tested, so the overlay could still collapse a chain on screen.
+  it('on screen: Both sets neither collapse class and the chip reads Both; Auto collapses the chain you are not on', () => {
+    const cls = new Set(), chip = { style: {}, textContent: '' }, attrs = {};
+    const doc = {
+      body: { classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) } },
+      getElementById: (id) => (id === 'kindchip' ? chip : id === 'letters' ? { setAttribute: (k) => { attrs[k] = 1; }, removeAttribute: (k) => { delete attrs[k]; } } : null),
+    };
+    const N = { channel: 'Bcqc-heals', slots: { 1: {}, 2: {} }, beat_ms: 3000 }, L = { slots: { 1: {} } };
+    const src = sliceBlock(HTML, '  function chKindPick(', "' ▸' : '';\n  }");
+    // eslint-disable-next-line no-new-func
+    const k = new Function('document', '_last', '_lastLetters', src + '\nreturn { applyKind, set: function (p, o) { _kindPref = p; _chOwn = o; } };')(doc, N, L);
+    k.set('both', 'letters'); k.applyKind();
+    expect([...cls]).toEqual([]);
+    expect(chip.textContent).toBe('Bcqc-heals · Both');
+    k.set('auto', 'letters'); k.applyKind();
+    expect([...cls]).toEqual(['kind-letters']);
+    expect(chip.textContent).toBe('Bcqc-heals · Auto: letters');
+    k.set('numbers', null); k.applyKind();
+    expect([...cls]).toEqual(['kind-numbers']);
+    expect(chip.textContent).toBe('Bcqc-heals · Numbers');
+  });
+  it('Both is remembered across restarts', () => {
+    expect(stripJs(HTML)).toMatch(/_kp === 'both'\) _kindPref = _kp/);
   });
 });

@@ -70,6 +70,9 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.23": ["Rathe Council card: ↺ reset now takes two presses, and keeps councilmen that died in the last 7 minutes, since the server still counts them.", "Map: the \"port\" labels are larger and sit at the top of each box."],
+  "4.1.22": ["CH chain: when your chain caller's macro gives the beat as \"3.0 seconds\", Mimic now reads it."],
+  "4.1.21": ["Rathe Council card: a ↺ reset button clears the councilmen's health and mez clocks after a wipe. Target them again to refill it."],
   "4.1.20": ["Threat meter: healers on Mimic now get heal hate. Each heal you cast on a player counts for the mobs that player is on, the moment the cast lands, at the spell's full heal.", "A heal on a player who is already at 95% health or more counts nothing, and a heal you were casting when you died is dropped.", "Threat meter: a raider with no hate yet now really reads \"no hate yet\" instead of a bare 20."],
   "4.1.19": ["Fixed: a taunt on a mob Mimic was not yet tracking could stop Mimic reading your log until a restart. No single log line can stop the reader now.", "Threat meter: on a boss whose script drops its target's hate (Warlord Gintolaken), the meter follows the drop when the boss turns to someone else.", "Threat meter: a row with no hate yet says so, the view stays on one mob when you are not targeting one, and the tag reads whole raid or my log only.", "Officers: an armed Deny, Revoke or Hide raid view button turns solid red."],
   "4.1.18": ["Threat meter: a weapon swap or a discipline no longer freezes your melee hate. Three big hits in a row become the new normal.", "Threat meter: someone on a mob's list with no hate yet now shows dimmed, so the list reads as who is next.", "Officers: Deny, Revoke and Hide raid view now take two presses, so a slip mid-fight cannot remove a visitor."],
@@ -8106,8 +8109,10 @@ function chChainOwnKind() {
 // measured beat still wins once it has one; until then the countdown and the PIVOT warning use the declared one.
 // ponytail: the original roster path wants 3+ clerics numbered 1..N, so a 2-cleric or gapped set_chain seats no
 // one; give the roster block its own entry point if a raid ever runs one.
-const _CH_SET_CHAIN_RX = /\bset_chain\s*[:=]\s*(.+?)(?:[\s,;]+set_delay\s*[:=]\s*(\d{1,2}(?:\.\d+)?))?\s*$/i;
-const _CH_SET_DELAY_RX = /\bset_delay\s*[:=]\s*(\d{1,2}(?:\.\d+)?)\s*$/i;
+// The tool also prints the delay with its unit and a full stop ("set_delay: 3.0 seconds."; the guild lead's screenshot,
+// 2026-12-13): before that ending was allowed the names still seated but the beat was dropped.
+const _CH_SET_CHAIN_RX = /\bset_chain\s*[:=]\s*(.+?)(?:[\s,;]+set_delay\s*[:=]\s*(\d{1,2}(?:\.\d+)?)(?:\s*(?:s|secs?|seconds?))?\.?)?\s*$/i;
+const _CH_SET_DELAY_RX = /\bset_delay\s*[:=]\s*(\d{1,2}(?:\.\d+)?)(?:\s*(?:s|secs?|seconds?))?\.?\s*$/i;
 function chParseSetChain(text) {
   const t = String(text || '');
   const m = t.match(_CH_SET_CHAIN_RX);
@@ -39593,6 +39598,9 @@ const COMMAND_HTML = `<!doctype html>
   .cn-card .cn-t.cn-wipe{color:rgb(248 113 113);font-weight:700}
   .cn-card .cn-line{font-size:11px;margin:2px 0;color:rgb(201 209 217)}
   .cn-card .cn-line b{color:rgb(230 237 243);font-variant-numeric:tabular-nums}
+  .cn-card .cn-reset{float:right;cursor:pointer;color:rgb(154 164 173);border:1px solid rgb(48 54 61);border-radius:8px;padding:0 6px}
+  .cn-card .cn-reset:hover{color:rgb(230 237 243);border-color:rgb(154 164 173)}
+  .cn-card .cn-reset.armed{background:rgb(248 113 113);border-color:rgb(248 113 113);color:rgb(13 17 23);font-weight:700}
   .cn-card .cn-line.bad{color:rgb(248 113 113);font-weight:700}
   /* drag/lock/setup chrome — shared pattern. */
   #drag-controls{display:none;position:fixed;top:4px;left:4px;gap:4px;z-index:60}
@@ -40559,7 +40567,11 @@ const COMMAND_HTML = `<!doctype html>
     var left = c.back_at && c.back_at > nowMs && c.down < 12 ? ' · 12th within ' + mm(c.back_at - nowMs) : '';
     var h = '<div class="card cn-card"><div class="head">' + secToggle(key, '🏛 Rathe Council', c.down + '/12 down' + left) + '</div>';
     if (col) return h + '</div>';
-    h += '<div class="cn-line"><b>' + c.down + '/12 down' + left + '</b></div>';
+    // ↺ reset after a wipe (the guild lead, 2026-12-13: "we wiped on rathe council but can't reset the HP totals").
+    // Two presses, like the Visitors card's Deny (Flame trial, 2026-12-14: one stray click mid-fight cleared the card).
+    var crArmed = typeof visArmed === 'function' && visArmed('council-reset', nowMs);
+    h += '<div class="cn-line"><b>' + c.down + '/12 down' + left + '</b>'
+      + ' <span class="cn-reset' + (crArmed ? ' armed' : '') + '" role="button" data-council-reset="1" title="After a wipe: forget the health and mez clocks of every living councilman. Deaths still counting stay. Target them again to refill.">' + (crArmed ? 'press again to reset' : '↺ reset') + '</span></div>';
     // The weakening window (84 h from a Warlord Gintolaken kill this machine saw). Absolute ms, shown in local time.
     if (c.weaken && c.weaken.until) {
       var wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -41062,6 +41074,18 @@ const COMMAND_HTML = `<!doctype html>
       visitorPress(ext);
     });
     contentEl.addEventListener('click', function(e){
+      // ↺ on the Rathe Council card: the agent forgets the wiped fight, then the card redraws from the next poll.
+      var creset = e.target && e.target.closest ? e.target.closest('[data-council-reset]') : null;
+      if (creset) {
+        e.preventDefault(); e.stopPropagation();
+        var crNow = Date.now();
+        if (!visArmed('council-reset', crNow)) { _visArm = { key: 'council-reset', until: crNow + VIS_ARM_MS }; if (_lastState) render(_lastState); return; }
+        _visArm = null;
+        creset.textContent = 'resetting…';
+        fetch('http://127.0.0.1:' + PORT + '/api/council/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+          .then(function(r){ if (!r.ok) throw new Error('reset ' + r.status); tick(); }).catch(function(){ creset.textContent = '↺ failed'; });
+        return;
+      }
       var hmore = e.target && e.target.closest ? e.target.closest('.hail-more') : null;
       if (hmore) {
         e.preventDefault(); e.stopPropagation();
@@ -43025,6 +43049,16 @@ function startWebDashboard(port) {
         _chDdrEnabled = !!(payload && payload.enabled);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ ok: true, enabled: _chDdrEnabled }));
+      }
+      // ↺ on the Command Center's Rathe Council card (2026-12-13): forget the wiped fight. The councilmen's ten-minute mez
+      // clocks go too (a councilman leaving combat stops and blanks the server's ten-minute clock, A_Rathe_Councilman.lua
+      // :42-47); what is known about which one is mezzable (the ring memory) stays, and so do deaths still counting.
+      if (req.url === '/api/council/reset' && req.method === 'POST') {
+        const ids = councilReset(_council, Date.now());
+        for (const id of ids) _ringMezRuns.delete(id);
+        _councilSaveSoon();
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: true, cleared: ids.length }));
       }
       // ✕ on a CH chain slot row (the guild lead, 2026-08-14) — takes that healer off the
       // rotation and keeps them off it. Local-only state, so this is a plain
@@ -69301,6 +69335,8 @@ const _isCouncilName = (n) => _councilNameRx.test(String(n || '').replace(/^#/, 
 function councilNote(state, s, nowMs) {
   const id = Number(s && s.id);
   if (!(id > 0)) return;
+  // A reading taken before the card's ↺ reset (councilReset) belongs to the fight that wiped; it never refills the card.
+  if (state.reset_at && (Number(s.at) || nowMs) < state.reset_at) return;
   let m = state.mobs.get(id);
   if (!m) { m = { id, hp: null, hp_at: 0, src: null, seen_at: 0, dead_at: null, root_end: 0, slow_end: 0 }; state.mobs.set(id, m); }
   const at = Number(s.at) || nowMs;
@@ -69351,6 +69387,18 @@ function councilSlain(state, nowMs) {
 // raider's kill is not seen here. `state.ginto_at` is the kill time (ms), 0 when none has been seen.
 const COUNCIL_WEAKEN_MS = 84 * 3600 * 1000;
 function gintoSlain(state, nowMs) { state.ginto_at = nowMs; }
+// ↺ on the card (the guild lead, 2026-12-13, raid night: "we wiped on rathe council but can't reset the HP totals"). The card
+// keeps its councilmen through deaths, zoning and restarts on purpose, so after a wipe it showed the dead fight's HP and
+// mez clocks. Reset forgets every living councilman and ignores any reading taken before the press; the next targets refill it.
+// The Gintolaken weakening time is kept (a wipe does not undo his kill). Returns the ids it dropped.
+// Deaths are kept too (Stoning trial, 2026-12-14): RatheCouncil.lua does not reset on a wipe, and a death counts until its
+// 420 s respawn (encounters/RatheCouncil.lua :8, :146-148, :211-213), so a dead row stays until councilSweep ages it out.
+function councilReset(state, nowMs) {
+  const ids = [];
+  for (const [id, m] of state.mobs) if (m.dead_at == null) { ids.push(id); state.mobs.delete(id); }
+  state.reset_at = nowMs;
+  return ids;
+}
 // Gone-while-low ids die, countdowns that ran out remove the corpse (its respawn is a new id), long-unseen ids drop.
 function councilSweep(state, nowMs) {
   for (const [id, m] of state.mobs) {
@@ -69426,7 +69474,7 @@ function _councilSnapshot(character, nowMs) {
         // let a timer lapse. The landing time is the read time minus what has already run, from the catalog's duration for
         // this mez at the era-cap level, so a fresh run never shows MORE time left than the server's clock (the safe side);
         // with no duration known, the read time. A refresh while the run is on keeps its start either way.
-        if (_isMezSpell(d.name)) {
+        if (_isMezSpell(d.name) && !(_council.reset_at && cached.at < _council.reset_at)) {
           let tot = Number(d.total_secs) > 0 ? Number(d.total_secs) : 0;
           if (!tot && e) { const tk = _durTicksForLevel(e.durf, e.dur, _assumedCasterLevel()); if (tk > 0) tot = tk * 6; }
           const landed = tot > 0 ? cached.at - Math.max(0, tot - d.remaining_secs) * 1000 : cached.at;
