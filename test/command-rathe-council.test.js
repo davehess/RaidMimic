@@ -11,8 +11,8 @@ import { readSource, ROOT, sliceBlock, evalBlock } from './_source-slice.js';
 const agent = readSource(path.join(ROOT, 'packages', 'wolfpack-logsync', 'index.js'));
 const lib = evalBlock(
   sliceBlock(agent, 'const COUNCIL_ZONE_ID = 222;', '    low, rows,\n  };\n}\n'),
-  ['COUNCIL_RESPAWN_S', 'COUNCIL_LOW_HP', 'COUNCIL_SIZE', '_council', '_isCouncilName', 'councilNote', 'councilSlain', 'councilSweep', 'councilCard', 'gintoSlain', 'COUNCIL_WEAKEN_MS']);
-const { COUNCIL_RESPAWN_S, _isCouncilName, councilNote, councilSlain, councilSweep, councilCard, gintoSlain, COUNCIL_WEAKEN_MS } = lib;
+  ['COUNCIL_RESPAWN_S', 'COUNCIL_LOW_HP', 'COUNCIL_SIZE', '_council', '_isCouncilName', 'councilNote', 'councilSlain', 'councilSweep', 'councilCard', 'gintoSlain', 'COUNCIL_WEAKEN_MS', 'councilReset']);
+const { COUNCIL_RESPAWN_S, _isCouncilName, councilNote, councilSlain, councilSweep, councilCard, gintoSlain, COUNCIL_WEAKEN_MS, councilReset } = lib;
 
 const cmd = readSource(path.join(ROOT, 'apps', 'mimic', 'command.html'));
 const body = sliceBlock(cmd, '  function councilHtml(c, nowMs){', "    return h + '</div>';\n  }");
@@ -321,7 +321,7 @@ describe('the council card keeps its councilmen through zoning, death and rez', 
 describe('mez clocks fed from the raid\'s per-spawn debuffs', () => {
   it('a mez on an Extended Target row lands on that spawn id, starting what has already run before the read', () => {
     const code = agent.replace(/^\s*\/\/.*$/gm, '');
-    expect(code).toMatch(/if \(_isMezSpell\(d\.name\)\) \{[\s\S]{0,400}_durTicksForLevel\(e\.durf, e\.dur, _assumedCasterLevel\(\)\)[\s\S]{0,300}ringMezLand\('a rathe councilman', r\.spawn_id, [^)]*, landed, end\)/);
+    expect(code).toMatch(/if \(_isMezSpell\(d\.name\) && !\(_council\.reset_at && cached\.at < _council\.reset_at\)\) \{[\s\S]{0,400}_durTicksForLevel\(e\.durf, e\.dur, _assumedCasterLevel\(\)\)[\s\S]{0,300}ringMezLand\('a rathe councilman', r\.spawn_id, [^)]*, landed, end\)/);
     expect(code).toMatch(/const landed = tot > 0 \? cached\.at - Math\.max\(0, tot - d\.remaining_secs\) \* 1000 : cached\.at;/);
   });
 });
@@ -379,5 +379,33 @@ describe('dead? and the weakening window', () => {
     expect(g._council.ginto_at).toBe(T0);
     const code = agent.replace(/^\s*\/\/.*$/gm, '');
     expect(code).toMatch(/_councilNoteSlainLine\(line, Date\.now\(\)\); _gintoNoteSlainLine\(line, Date\.now\(\)\)/);
+  });
+});
+
+// ↺ reset (the guild lead, 2026-12-13, raid night: "we wiped on rathe council but can't reset the HP totals").
+describe('councilReset', () => {
+  it('forgets every councilman and their deaths; readings from before the press never refill the card', () => {
+    const st = fresh();
+    see(st, 101, 12, T0); see(st, 102, 40, T0); die(st, 103, T0 + 1000);
+    expect(councilCard(st, T0 + 2000).down).toBe(1);
+    const ids = councilReset(st, T0 + 5000);
+    expect(ids.sort()).toEqual([101, 102, 103]);
+    expect(councilCard(st, T0 + 5000)).toBe(null);
+    see(st, 101, 12, T0 + 4000);                 // the wiped fight's reading, fed again from a cache
+    expect(councilCard(st, T0 + 6000)).toBe(null);
+    see(st, 101, 100, T0 + 7000);                // a new target after the press
+    const c = councilCard(st, T0 + 7000);
+    expect(c.down).toBe(0);
+    expect(c.rows).toEqual([expect.objectContaining({ id: 101, hp: 100 })]);
+  });
+  it('keeps the Gintolaken weakening time', () => {
+    const st = fresh(); gintoSlain(st, T0); see(st, 101, 50, T0);
+    councilReset(st, T0 + 1000);
+    expect(st.ginto_at).toBe(T0);
+  });
+  it('the card carries the ↺ button and the agent answers it', () => {
+    expect(render({ down: 0, seen: 1, rows: [{ id: 1, hp: 50 }] }, T0)).toContain('data-council-reset');
+    const code = agent.replace(/^\s*\/\/.*$/gm, '');
+    expect(code).toMatch(/req\.url === '\/api\/council\/reset' && req\.method === 'POST'\) \{\s*const ids = councilReset\(_council, Date\.now\(\)\);\s*for \(const id of ids\) _ringMezRuns\.delete\(id\);/);
   });
 });
