@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { supabaseAdmin } from '@/lib/supabase';
 import { requireOfficer } from '@/lib/officer';
-import { allowVisitor, denyVisitor } from '@/lib/visitorPass';
+import { allowVisitor, denyVisitor, VISITOR_GUILD } from '@/lib/visitorPass';
 
 const PAGE = '/admin/links';
 
@@ -39,6 +39,26 @@ export async function allowVisitorAction(formData: FormData) {
   if (res !== 'ok') redirect(`${PAGE}?verr=update_failed`);
   revalidatePath(PAGE);
   redirect(`${PAGE}?vok=allowed`);
+}
+
+// An officer has answered a join request in Discord: take it off the list.
+export async function doneJoinRequestAction(formData: FormData) {
+  const userId = await requireOfficer();
+  const officer = await actorOf(userId);
+  if (!officer) redirect(`${PAGE}?verr=no_actor`);
+  const discordId = visitorIdOf(formData);
+  if (!discordId) redirect(`${PAGE}?verr=bad_id`);
+
+  const admin = supabaseAdmin();
+  const { error } = await admin.from('visitor_passes').update({ join_requested_at: null })
+    .eq('guild_id', VISITOR_GUILD).eq('discord_id', discordId!);
+  if (error) redirect(`${PAGE}?verr=update_failed`);
+  await admin.from('audit_log').insert({
+    action: 'visitor_join_done', actor_discord_id: officer!.discordId, actor_name: officer!.name,
+    payload: { visitor_discord_id: discordId, via: 'admin_links' },
+  });
+  revalidatePath(PAGE);
+  redirect(PAGE);
 }
 
 export async function denyVisitorAction(formData: FormData) {

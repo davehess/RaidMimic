@@ -10,7 +10,7 @@
 //   · "Join a guild — sign in with Discord" (first run) / "Sign in to Wolf Pack" (Settings)
 //                                       → apps/mimic/loading.html, apps/mimic/settings.html
 //   · the guest half of the sign-in page ("Raiding with Wolf Pack as a guest?", the 6-character code, 10 minutes)
-//                                       → web/app/auth/mimic-link/page.tsx
+//     and "Sign in and ask to join"     → web/app/auth/mimic-link/page.tsx
 //   · "Just me — stays on this PC (no uploads)" → apps/mimic/loading.html
 //   · "Setup" card, "Set up for me", "Check / install Zeal", the "Overlays" tab, "Add", the overlay names
 //                                       → packages/wolfpack-logsync/dashboard.html (WP_OVERLAY_ROWS)
@@ -229,6 +229,14 @@ export default function VisitPage() {
             signing in. Your own overlays and triggers still work.
           </li>
         </ul>
+      </section>
+
+      <section className="mt-12" aria-labelledby="join">
+        <h2 id="join" className={`font-[family-name:var(--font-display)] text-2xl ${BONE}`}>Want to join Wolf Pack?</h2>
+        <p className="mt-2 text-base leading-7 text-text">
+          When Mimic opens the sign-in page, press <Kbd>Sign in and ask to join</Kbd> instead of{' '}
+          <Kbd>Sign in with Discord</Kbd>. You still get tonight&rsquo;s pass, and an officer will message you in Discord.
+        </p>
       </section>
 
       <p className={`mt-12 rounded-lg border border-border bg-panel p-4 text-base ${BONE}`}>

@@ -16,7 +16,7 @@ import { isLockedOut, verifiedDiscord } from '@/lib/lockout';
 import { landingAfterSignIn } from '@/lib/landing';
 import { isRaidmimicOrigin } from '@/lib/raidmimicHost';
 import { openSignInCallback } from '@/lib/openSignIn';
-import { VISITOR_GUILD, isVisitorRoles, mimicCodeFromNext, visitorDecision, stampGuestCode, askForPass } from '../../../lib/visitorPass';   // relative on purpose, like termsAcceptance below
+import { VISITOR_GUILD, isVisitorRoles, mimicCodeFromNext, joinFromNext, markJoinRequest, visitorDecision, stampGuestCode, askForPass } from '../../../lib/visitorPass';   // relative on purpose, like termsAcceptance below
 import { cleanGuestLabel } from '../../../lib/guestLink';
 import { recordTermsAcceptance } from '../../../lib/termsAcceptance';   // relative on purpose: the tests that run this route mock every "@/" import by name
 
@@ -125,8 +125,10 @@ export async function GET(req: NextRequest) {
       // Visitor pass: a visitor who came from Mimic's Sign in button asks an officer for a pass instead of being
       // refused. They NEVER keep a website session and never get a wolfpack_members row: every path signs out first.
       const visitorCode = isVisitorRoles(member.roles) ? mimicCodeFromNext(next) : null;
+      const wantsJoin = joinFromNext(next);
       if (visitorCode) {
         let visit: 'asked' | 'in' | 'denied' | 'retry' | null = null;
+        let joinMarked = false;
         try {
           const discordId = String(member.user.id);   // from Discord's own answer to the provider token, never user_metadata
           const { data: pass } = await admin
@@ -155,11 +157,16 @@ export async function GET(req: NextRequest) {
             }
           }
           // Not decided yet: ask (refusal stays the default when the ask cannot be saved).
-          if (!visit && await askForPass(admin, { discordId, displayName: name, code: visitorCode })) visit = 'asked';
+          if (!visit && await askForPass(admin, { discordId, displayName: name, code: visitorCode, wantsJoin })) {
+            visit = 'asked';
+            joinMarked = wantsJoin;
+          }
+          // An already-decided pass: mark the join on its own. Its own try: a failed mark must never undo the decision.
+          else if (visit && wantsJoin) { try { joinMarked = await markJoinRequest(admin, discordId); } catch { joinMarked = false; } }
         } catch { visit = null; }
         if (visit) {
           await supabase.auth.signOut();
-          return NextResponse.redirect(`${origin}/auth/mimic-link?visit=${visit}`);
+          return NextResponse.redirect(`${origin}/auth/mimic-link?visit=${visit}${joinMarked ? '&join=1' : ''}`);
         }
       }
       await supabase.auth.signOut();

@@ -85,6 +85,11 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   choice). The officer-pasted code under "Guest links" is unchanged and is the fallback. Public walkthrough: `web/app/visit/page.tsx`.
   A new ask also posts one line in the officer alert channel (`utils/visitorPing.js`, started in the bot's ready handler; watermark in `bot_kv`).
   Tests: `test/visitor-pass.test.js`, `test/visitor-pass-web.test.js`, `test/command-guests.test.js`.
+- **Visitor asks to join the guild (bot 4.1.48 on `main` + web 2.2.72 on `beta`, 2026-12-14, §707)**: the sign-in page's "Sign in and ask to join" link adds `&join=1` to
+  `next` (`web/app/auth/mimic-link/page.tsx`); the callback's visitor branch records `visitor_passes.join_requested_at`
+  (migration `20261214120000_visitor_join_requests.sql`): in `askForPass`'s own upsert on a new ask, else `markJoinRequest`
+  (`web/lib/visitorPass.ts`). Officers see "Wants to join Wolf Pack" on `/admin/links` and clear it with Answered (`doneJoinRequestAction` in `visitor-actions.ts`); the
+  officer-channel line from `utils/visitorPing.js` adds a join sentence. Officers answer in Discord. Tests: `test/visitor-pass-web.test.js`, `test/visitor-ping.test.js`.
 - **Extend and review (2026-10-30, §476)**: officer-only `GET /api/agent/guest-links` and `POST /api/agent/guest-links/extend` (`utils/guestLinks.js`;
   `forgetGuestSession` in `utils/mimicLink.js`). Extend is max(now, expiry) + 1 or 3 h; a key lapsed under 12 h can be revived, a revoked one never.
   Surfaces: the Command Center "Guests" card (agent `_guestLinksSnapshot` + `POST /api/guest-extend`, `apps/mimic/command.html`, beta only);
