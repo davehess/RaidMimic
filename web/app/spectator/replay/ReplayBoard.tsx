@@ -738,11 +738,12 @@ export type BoundedReplay = {
 };
 
 /** The route one 15-minute window comes from: the caller's (bounded) or the members' replay route. */
-function windowUrl(urls: BoundedReplay['urls'] | null, nightKey: string, from: number, to: number, lean = false): string {
+function windowUrl(urls: BoundedReplay['urls'] | null, nightKey: string, from: number, to: number, lean = false, src?: 'other'): string {
   const f = new Date(from).toISOString(), t = new Date(to).toISOString();
   const u = urls
     ? urls.window(nightKey, f, t)
-    : '/api/spectator/replay?night=' + encodeURIComponent(nightKey) + '&from=' + encodeURIComponent(f) + '&to=' + encodeURIComponent(t);
+    : '/api/spectator/replay?night=' + encodeURIComponent(nightKey) + '&from=' + encodeURIComponent(f) + '&to=' + encodeURIComponent(t)
+      + (src === 'other' ? '&src=other' : '');   // another group's session: its own table (DECISIONS §692)
   return lean ? u + '&lean=1' : u;   // lean: frames only (the path fill needs no casts or assist lines)
 }
 
@@ -861,8 +862,9 @@ export default function ReplayBoard({ bounded, timeline, mine }: { bounded?: Bou
     if (!picked) return n;
     // a minute the live tail has seen before the list has; only the newest session can be the one being recorded
     // (a session cut where the raid changed ends short of the one after it, and must not be stretched into it)
-    const s = picked === n.sessions[n.sessions.length - 1] ? growSession(picked, tailLast) : picked;
-    return { ...n, first: new Date(s.from).toISOString(), last: new Date(s.to - MINUTE_MS).toISOString(), minutes: s.minutes, zones: s.zones, runs: s.runs, spans: s.spans };
+    // (another group's session never grows from the live tail: the tail is read from our own table)
+    const s = !picked.other && picked === n.sessions[n.sessions.length - 1] ? growSession(picked, tailLast) : picked;
+    return { ...n, first: new Date(s.from).toISOString(), last: new Date(s.to - MINUTE_MS).toISOString(), minutes: s.minutes, zones: s.zones, runs: s.runs, spans: s.spans, src: picked.other ? 'other' : undefined };
   }, [chosen, tailLast]);
   // The bosses of the window on screen, and nothing else: the numbered chips, the numbers on the path, the spawn rings and
   // the timeline strip all read these. A night holds the daytime groups and, after a raid change, the other raid too
@@ -1025,7 +1027,7 @@ export default function ReplayBoard({ bounded, timeline, mine }: { bounded?: Bou
     wins.current.set(w, have && refresh ? { ...have, busy: true } : { state: 'loading', at: now, to: from });
     const g = gen.current;
     const to = tail ? from + REPLAY_WINDOW_MS : Math.min(from + REPLAY_WINDOW_MS, end);
-    fetch(windowUrl(urlsRef.current, n.night_key, from, to))
+    fetch(windowUrl(urlsRef.current, n.night_key, from, to, false, n.src))
       .then(async res => {
         if (g !== gen.current) return;
         if (res.status === 401) { setSignedOut(true); return; }
@@ -1497,7 +1499,7 @@ export default function ReplayBoard({ bounded, timeline, mine }: { bounded?: Bou
         for (let tries = 0; tries < 2 && !dead && !pathStore.current.has(w); tries++) {
           const from = start + w * REPLAY_WINDOW_MS;
           try {
-            const res = await fetch(windowUrl(urlsRef.current, n.night_key, from, Math.min(from + REPLAY_WINDOW_MS, end), true));
+            const res = await fetch(windowUrl(urlsRef.current, n.night_key, from, Math.min(from + REPLAY_WINDOW_MS, end), true, n.src));
             if (dead || g !== gen.current) return;
             if (res.status === 401) { setSignedOut(true); return; }
             if (!res.ok) throw new Error('bad');
@@ -1797,7 +1799,7 @@ export default function ReplayBoard({ bounded, timeline, mine }: { bounded?: Bou
             ))}
           </select>
         </label>
-        {chosen?.session && (
+        {chosen?.session && !chosen.session.other && (
           <a href={`/raid/session?from=${encodeURIComponent(new Date(chosen.session.from).toISOString())}&to=${encodeURIComponent(new Date(chosen.session.to).toISOString())}`}
             className="underline hover:text-text">Review this session</a>
         )}
