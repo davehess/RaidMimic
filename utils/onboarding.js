@@ -29,6 +29,9 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.48': [
+    'Officers: a visitor can now say they would like to join the guild. The "a visitor is asking" line adds "They also want to join the guild", and /admin/links lists them.',
+  ],
   '4.1.47': [
     'Officers: 15 minutes before visitor passes run out, the officer channel lists every visitor and guest with their time left and how many times they have visited, with buttons to extend one of them, or everyone, to an hour from now.',
   ],

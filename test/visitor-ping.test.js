@@ -24,6 +24,7 @@ function rig({ mark, rows, kvDown, selectThrows, sendThrows, saveFails, slowSele
       if (table === 'bot_kv') return kvDown ? null : st.kv;
       const gt = decodeURIComponent((/requested_at=gt\.([^&]+)/.exec(q) || [])[1] || '');
       expect(q).toContain('status=eq.asking');
+      expect(q).toContain('join_requested_at');   // the select must carry it, or the join wording could never appear
       return st.rows.filter(r => Date.parse(r.requested_at) > Date.parse(gt));
     },
     // like the bot's own helper: the saved rows on success, null on failure (it does not throw)
@@ -54,6 +55,20 @@ describe('the officer ping for a visitor who asks', () => {
     expect(r.st.order).toEqual(['save', 'send']);   // the watermark is saved before the post
     expect(await r.tick()).toBe(0);                 // the same row again: nothing
     expect(r.st.sent.length).toBe(1);
+  });
+
+  it('a request that also asks to join says so on the line; one that does not is unchanged', async () => {
+    expect(vp.pingLine('Corvale')).toBe(vp.pingLine('Corvale', false));
+    expect(vp.pingLine('Corvale')).not.toContain('join the guild');
+    expect(vp.pingLine('Corvale', true)).toBe(vp.pingLine('Corvale') + ' They also want to join the guild.');
+    const r = rig({ mark: iso(NOW - 120_000), rows: [
+      { ...ask(ID1, 'Corvale', 30_000), join_requested_at: iso(NOW - 29_000) },
+      ask(ID2, 'Nyssara', 20_000),
+    ] });
+    expect(await r.tick()).toBe(2);
+    expect(r.st.sent[0]).toContain('**Corvale**');
+    expect(r.st.sent[0]).toMatch(/ They also want to join the guild\.$/);
+    expect(r.st.sent[1]).not.toContain('join the guild');
   });
 
   it('a redeploy cannot repeat a request: a fresh pinger reads the saved watermark', async () => {
