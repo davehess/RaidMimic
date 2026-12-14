@@ -16,6 +16,11 @@ describe('the welcome card picture', () => {
     expect(avatar).toContain('data-avatar-fallback');
     expect(avatar).toMatch(/charAt\(0\)\.toUpperCase\(\) \|\| '\?'/);
   });
+  // 2026-12-13: the picture failed before hydration, so onError never ran and the broken image stayed.
+  it('a picture that already failed before the page hydrated is caught on mount', () => {
+    expect(avatar).toMatch(/if \(img && img\.complete && img\.naturalWidth === 0\) setFailed\(true\);/);
+    expect(avatar).toMatch(/<img ref=\{ref\}/);
+  });
   it('the dashboard uses it instead of a bare img', () => {
     expect(dash).toContain('<ProfileAvatar src={avatarUrl} name={name} />');
     expect(dash).not.toMatch(/<img src=\{avatarUrl\}/);
