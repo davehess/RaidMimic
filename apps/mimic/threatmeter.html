@@ -108,7 +108,7 @@
   .chips button i{font-style:normal;color:var(--wp-red);margin-left:4px}
   .chips button.tgt{border-color:var(--wp-gold)}
   .chips button.unpin{color:var(--wp-gold)}
-  .chips button b.x{font-weight:400;color:var(--wp-dim);margin-left:6px;padding:0 2px}
+  .chips button b.x{font-weight:400;color:var(--wp-text);margin-left:4px;padding:0 5px}
   .chips button b.x:hover{color:var(--wp-red)}
   .row.hv .rank{font-size:11px}
   .row.dim .nm,.row.dim .total{opacity:0.7}
@@ -333,7 +333,7 @@
   // rows"): a player's mount ("Thebob`s Mount") is never a threat list; and a chip's ✕ hides that mob until it sees new
   // activity (its list's age is younger than the press) — the mob you are targeting always shows.
   var MOUNT_RX = /[`'’]s mount$/i;
-  var _hidden = {};   // mob key -> time its ✕ was pressed
+  var _hidden = Object.create(null);   // mob key -> time its ✕ was pressed (no prototype: a key such as "constructor" is safe)
   function hideMob(k, at){ _hidden[k] = at != null ? at : Date.now(); }
   function shownMobs(hv){
     var now = Date.now();

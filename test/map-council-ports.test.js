@@ -9,7 +9,7 @@ import path from 'node:path';
 import { readSource, ROOT, sliceBlock, stripJs } from './_source-slice.js';
 
 const MAP = readSource(path.join(ROOT, 'apps', 'mimic', 'map.html'));
-const block = sliceBlock(MAP, '  var COUNCIL_PORT_BOXES = [', "ctx.fillText('port', cx, cy);\n    }\n    ctx.restore();\n  }");
+const block = sliceBlock(MAP, '  var COUNCIL_PORT_BOXES = [', "ctx.fillText('port', cx, Math.min(cy, ty + px));\n    }\n    ctx.restore();\n  }");
 
 function load(zone) {
   const calls = [];
@@ -40,6 +40,13 @@ describe('Rathe Council teleport boxes', () => {
     expect(moves).toEqual([[1925, 861], [2521, 238], [1511, 236], [1855, -132]]);
     expect(calls.filter(c => c[0] === 'lineTo')).toHaveLength(12);
     expect(calls.filter(c => c[0] === 'fillText').map(c => c[1])).toEqual(['port', 'port', 'port', 'port']);
+  });
+  // Torture trial, 2026-12-14: 10px was under the 11px floor, and a raider standing mid-box covered the label.
+  it('label at 11px or more, just inside the top edge rather than the middle', () => {
+    const { lib, calls } = load('poearthb');
+    lib.drawCouncilPorts({ line: 1 }, { trap: '#e8a04a' });
+    // wpt is the identity here, so the box's smallest screen y is its s edge; the label sits 11px below it.
+    expect(calls.filter(c => c[0] === 'fillText').map(c => c[3])).toEqual([861 + 11, 238 + 11, 236 + 11, -132 + 11]);
   });
   it('draw nothing in any other zone', () => {
     const { lib, calls } = load('poeartha');

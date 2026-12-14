@@ -225,7 +225,12 @@ describe('mounts and the chip ✕', () => {
   it('every chip but your target has a ✕; pressing it hides that mob until it is hit again', () => {
     const t = buildBody(state(), 'target', null);
     expect(t.chips).toContain('data-x="a frenzied shik`nar"');
-    expect(t.chips).not.toContain('data-x="a shik`nar guard"');   // your target: no ✕
+    // Your target: no ✕. Pin another mob so the target is drawn as a chip at all (Execution trial, 2026-12-14: unpinned,
+    // the target is the shown list and never a chip, so this line could not fail).
+    const pinned = buildBody(state(), 'target', 'a frenzied shik`nar');
+    expect(pinned.chips).toContain('data-mob="a shik`nar guard"');
+    expect(pinned.chips).not.toContain('data-x="a shik`nar guard"');
+    expect(pinned.chips).toContain('data-x="a shik`nar scout"');
     const now = Date.now();
     hideMob('a frenzied shik`nar', now);
     expect(buildBody(state(), 'target', null).chips).not.toContain('frenzied');

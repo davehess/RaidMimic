@@ -4151,19 +4151,21 @@
   ];
   function drawCouncilPorts(I, CO) {
     if (S.zone !== 'poearthb') return;
-    var px = Math.round(10 * (S.cfg.text || 1)), i, b, c, q, k, cx, cy;
+    var px = Math.round(11 * (S.cfg.text || 1)), i, b, c, q, k, cx, cy, ty;
     ctx.save();
     ctx.lineJoin = 'round'; ctx.globalAlpha = 1;
     ctx.font = 'bold ' + px + 'px ui-monospace,Consolas,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (i = 0; i < COUNCIL_PORT_BOXES.length; i++) {
       b = COUNCIL_PORT_BOXES[i];
       c = [[b.e, b.s], [b.w, b.s], [b.w, b.n], [b.e, b.n]];
-      ctx.beginPath(); cx = 0; cy = 0;
-      for (k = 0; k < 4; k++) { q = wpt(c[k][0], c[k][1]); cx += q[0] / 4; cy += q[1] / 4; if (k) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
+      // The label sits just inside the box's top edge, not its middle, where a raider standing in the box draws over it
+      // (Torture trial, 2026-12-14: "p<Brackwyn").
+      ctx.beginPath(); cx = 0; cy = 0; ty = Infinity;
+      for (k = 0; k < 4; k++) { q = wpt(c[k][0], c[k][1]); cx += q[0] / 4; cy += q[1] / 4; if (q[1] < ty) ty = q[1]; if (k) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
       ctx.closePath();
       ctx.fillStyle = hexA(CO.trap, 0.14); ctx.fill();
       ctx.setLineDash([4 * I.line, 3 * I.line]); ctx.lineWidth = 1.5 * I.line; ctx.strokeStyle = hexA(CO.trap, 0.9); ctx.stroke();
-      ctx.setLineDash([]); ctx.fillStyle = CO.trap; ctx.fillText('port', cx, cy);
+      ctx.setLineDash([]); ctx.fillStyle = CO.trap; ctx.fillText('port', cx, Math.min(cy, ty + px));
     }
     ctx.restore();
   }
