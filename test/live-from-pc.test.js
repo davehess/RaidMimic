@@ -10,9 +10,22 @@ const client = stripJs(read('LiveFromPc.tsx'));
 const page = stripJs(read('page.tsx'));
 
 describe('/live client', () => {
-  it('fetches exactly the local bridge URL', () => {
-    expect(client).toContain("const BRIDGE_URL = 'http://127.0.0.1:7777/api/web-bridge'");
-    expect(client).toMatch(/fetch\(BRIDGE_URL,/);
+  it('fetches only the local bridge URL, on whichever of Mimic\'s ports the agent answers', async () => {
+    expect(client).toMatch(/fetch\(bridgeUrl\(port\),/);
+    const lb = await import('../web/lib/localBridge.ts');
+    expect(lb.bridgeUrl(7781)).toBe('http://127.0.0.1:7781/api/web-bridge');
+    // Mimic's own order (apps/mimic/main.js: BASE_PORT 7779, probe 7777-7799, 7777/7778 last).
+    expect(lb.BRIDGE_PORTS[0]).toBe(7779);
+    expect([...lb.BRIDGE_PORTS].sort((a, b) => a - b)).toEqual(Array.from({ length: 23 }, (_, i) => 7777 + i));
+    expect(lb.BRIDGE_PORTS.slice(-2)).toEqual([7777, 7778]);
+    expect(lb.portOrder(7785)[0]).toBe(7785);
+    expect(lb.portOrder(8080)).toEqual(lb.BRIDGE_PORTS);
+    // Another program on the port (a GPU monitor on 7777, 2026-12-14) is not mistaken for the agent.
+    expect(lb.isBridgeReply(200, { v: 1, agent: '4.1.25', me: {} })).toBe(true);
+    expect(lb.isBridgeReply(403, { error: 'not_allowed', allow_url: 'x' })).toBe(true);
+    expect(lb.isBridgeReply(200, { gpu: 'Tesla P40' })).toBe(false);
+    expect(lb.isBridgeReply(200, null)).toBe(false);
+    expect(lb.isBridgeReply(404, { v: 1 })).toBe(false);
   });
 
   it('makes no other fetch and imports no backend client', () => {
@@ -61,6 +74,15 @@ describe('/live log reader', () => {
     expect(log).toMatch(/file\.slice\(pos\.current, size\)\.text\(\)/);
     expect(log).toMatch(/pos\.current = file\.size/);   // starts at the end
     expect(log).toMatch(/size < pos\.current/);          // a shrunk file resets
+  });
+  it('follows the log that grows, not the newest-looking one, until the player picks one', async () => {
+    const { growingLog } = await import('../web/lib/eqLogLive.ts');
+    const prev = new Map([['eqlog_A_pq.proj.txt', 100], ['eqlog_B_pq.proj.txt', 500]]);
+    expect(growingLog([{ name: 'eqlog_A_pq.proj.txt', size: 180 }, { name: 'eqlog_B_pq.proj.txt', size: 500 }], prev)).toBe('eqlog_A_pq.proj.txt');
+    expect(growingLog([{ name: 'eqlog_A_pq.proj.txt', size: 100 }, { name: 'eqlog_B_pq.proj.txt', size: 500 }], prev)).toBe(null);
+    expect(growingLog([{ name: 'eqlog_C_pq.proj.txt', size: 9000 }], prev)).toBe(null);   // first sight is not growth
+    expect(log).toMatch(/if \(!followRef\.current \|\| !grew \|\| grew === current\.current\?\.name\) return;/);
+    expect(log).toMatch(/followRef\.current = auto;/);
   });
   it('asks permission only from a click and says why it cannot run elsewhere', () => {
     expect(log).toMatch(/queryPermission\(\{ mode: 'read' \}\)/);

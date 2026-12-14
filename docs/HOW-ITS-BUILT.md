@@ -69,7 +69,9 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   member names), extended-target and raid-buff-queue (`?character=` reads any member's zone), target-buffs (unescaped ilike), character live-state,
   every other write, the tuning stream. `0` = pause all visitors.
 - **Live from your PC: a web page reading the agent directly, `https://b.wolfpack.quest/live` (agent 4.1.25 + web 2.2.71, beta only, proof of concept, 2026-12-14, §708)**.
-  The page (`web/app/live/`, client `LiveFromPc.tsx`) polls `http://127.0.0.1:7777/api/web-bridge` once a second while visible and
+  The page (`web/app/live/`, client `LiveFromPc.tsx`) polls `http://127.0.0.1:<port>/api/web-bridge` once a second while visible
+  (web 2.2.74: the port is found across Mimic's 7777-7799, 7779 first, `web/lib/localBridge.ts`; a reply not shaped like the
+  bridge's is skipped, the port is remembered; the log tab follows the log that grows, `growingLog`) and
   never calls our servers; "Pop out" opens a Document Picture-in-Picture window. The agent's local guard lets exactly that GET/OPTIONS
   through for origins in `WEB_BRIDGE_ORIGINS` (`https://b.wolfpack.quest` only) with a loopback Host (`_webBridgeOriginOk`, first line of
   `_localGuardBlock`); `_webBridgeRoute` still answers 403 `not_allowed` until the player presses Allow on the local page `/bridge`

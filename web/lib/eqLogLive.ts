@@ -140,3 +140,16 @@ export function characterFromLogName(name: string): string | null {
   const m = /^eqlog_(.+)_pq\.proj\.txt$/i.exec(name);
   return m ? m[1] : null;
 }
+
+// Which log is being played? Windows does not move a log's "modified" time while EverQuest holds it open, so the
+// newest-looking file is often the wrong one. The file that GREW most since the last look is the live one; null when
+// nothing grew (a file seen for the first time has no "before" and does not count).
+export function growingLog(list: { name: string; size: number }[], prev: Map<string, number>): string | null {
+  let best: string | null = null, bestGrowth = 0;
+  for (const f of list) {
+    const before = prev.get(f.name);
+    const growth = before == null ? 0 : f.size - before;
+    if (growth > bestGrowth) { bestGrowth = growth; best = f.name; }
+  }
+  return best;
+}
