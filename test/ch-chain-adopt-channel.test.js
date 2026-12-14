@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { readSource, sliceBlock, ROOT } from './_source-slice.js';
+import { readSource, sliceBlock, stripJs, ROOT } from './_source-slice.js';
 
 const agent = createRequire(import.meta.url)('../packages/wolfpack-logsync/index.js');
 
@@ -165,5 +165,23 @@ describe('the overlay\'s pick between the two chains', () => {
   it('a chain that is not running is never chosen', () => {
     expect(pick('numbers', null, false, true)).toBe('letters');
     expect(pick('letters', 'letters', true, false)).toBe('numbers');
+  });
+  // The guild lead, 2026-12-13: "ch overlay should be able to show both chains".
+  const shrink = new Function(sliceBlock(HTML, '  function chKindPick(', '\n  var CH_KIND_NEXT') + '\nreturn chKindShrink;')();
+  const next = new Function(sliceBlock(HTML, '  var CH_KIND_NEXT', '\n  var _kindPref') + '\nreturn CH_KIND_NEXT;')();
+  it('Both collapses neither chain; the other picks still collapse the one you are not on', () => {
+    expect(shrink('both', 'letters', true, true)).toBe('');
+    expect(shrink('both', null, true, true)).toBe('');
+    expect(shrink('auto', 'letters', true, true)).toBe('letters');
+    expect(shrink('numbers', null, true, true)).toBe('numbers');
+    expect(shrink('auto', null, true, false)).toBe('');   // one chain running: nothing to collapse
+  });
+  it('the chip cycles Auto, Both, Numbers, Letters and back', () => {
+    let p = 'auto'; const seen = [p];
+    for (let i = 0; i < 4; i++) { p = next[p]; seen.push(p); }
+    expect(seen).toEqual(['auto', 'both', 'numbers', 'letters', 'auto']);
+  });
+  it('Both is remembered across restarts', () => {
+    expect(stripJs(HTML)).toMatch(/_kp === 'both'\) _kindPref = _kp/);
   });
 });
