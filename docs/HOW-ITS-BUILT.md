@@ -75,6 +75,12 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   `_localGuardBlock`); `_webBridgeRoute` still answers 403 `not_allowed` until the player presses Allow on the local page `/bridge`
   (frame-denied; the allow POST is local-origin only). Allowed origins persist in `logsync.web-bridge.json`. The body is
   `{ v, agent, me: _serializeMeState() }`, the HUD's own state. `test/agent-web-bridge.test.js`, `test/live-from-pc.test.js`.
+  **Two more sources on the same page (web 2.2.73, beta, §709)**, tabs in `LiveTabs.tsx`: "My log file" (`LogReader.tsx`) reads the
+  EverQuest log folder the player picks (`showDirectoryPicker`, Chrome/Edge on a computer; the folder is remembered in IndexedDB),
+  tails the newest `eqlog_*_pq.proj.txt` once a second while visible and parses it with the pure `web/lib/eqLogLive.ts` (zone,
+  target, your damage and fights, damage taken, casts, kills, deaths, raid callouts); nothing leaves the browser. "Watch a raid"
+  (`RaidWatch.tsx`, `web/lib/raidRelay.ts`) joins a party relay code as a read-only viewer (relay 1.3.0 viewer mode,
+  `docs/DESIGN-raidmimic-relay.md`); `?party=CODE` links open it directly. `test/eq-log-live.test.js`, `test/live-from-pc.test.js`.
 - **Visitor passes: ask, then an officer allows or denies (bot 4.1.43 + web 2.2.64, 2026-12-13, §699/§701)**. Table `visitor_passes`
   (migration `20261213180000_visitor_passes.sql`; service role only). A Discord member holding a role in `VISITOR_ROLE_IDS` who signs in from
   Mimic's link page fails the role gate in `web/app/auth/callback/route.ts` and lands in the visitor branch (`web/lib/visitorPass.ts`): it
