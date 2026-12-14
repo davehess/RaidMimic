@@ -35,8 +35,9 @@ function cleanName(raw) {
   return s || 'A visitor';
 }
 
-function pingLine(name) {
-  return `🎟 **${cleanName(name)}** is asking to raid with us tonight as a visitor. Allow or deny with the buttons below, in Mimic's Command Center → Visitors, or ${ALLOW_URL}`;
+function pingLine(name, wantsJoin) {
+  return `🎟 **${cleanName(name)}** is asking to raid with us tonight as a visitor. Allow or deny with the buttons below, in Mimic's Command Center → Visitors, or ${ALLOW_URL}`
+    + (wantsJoin ? ' They also want to join the guild.' : '');
 }
 
 // The three buttons under a line (the guild lead, 2026-12-13: "add buttons to this for accept, accept with raid page,
@@ -114,7 +115,7 @@ function pickNew(rows, mark, nowMs, lastById) {
   const out = [];
   if (!Number.isFinite(markMs)) return { send: out, mark: mark || null };
   const fresh = (Array.isArray(rows) ? rows : [])
-    .map(r => ({ id: String(r && r.discord_id || ''), name: r && r.display_name, at: Date.parse(r && r.requested_at || '') }))
+    .map(r => ({ id: String(r && r.discord_id || ''), name: r && r.display_name, wantsJoin: !!(r && r.join_requested_at), at: Date.parse(r && r.requested_at || '') }))
     .filter(r => /^\d{15,22}$/.test(r.id) && Number.isFinite(r.at) && r.at > markMs && r.at <= nowMs + 60_000)
     .sort((a, b) => a.at - b.at);
   let newest = markMs;
@@ -156,7 +157,7 @@ function createPinger(deps) {
       if (!Number.isFinite(Date.parse(mark || ''))) { await saveMark(new Date(nowMs).toISOString()); return 0; }   // first run
       const rows = await deps.select('visitor_passes',
         `guild_id=eq.${enc(deps.guildId)}&status=eq.asking&requested_at=gt.${enc(mark)}`
-        + '&select=discord_id,display_name,requested_at&order=requested_at.asc&limit=20');
+        + '&select=discord_id,display_name,requested_at,join_requested_at&order=requested_at.asc&limit=20');
       if (!Array.isArray(rows) || !rows.length) return 0;
       const picked = pickNew(rows, mark, nowMs, lastById);
       if (picked.mark === mark) return 0;
@@ -168,7 +169,7 @@ function createPinger(deps) {
       for (const r of picked.send) {
         // A ceiling for the whole channel: many throwaway accounts cannot post more than this in an hour.
         if (hourCount >= MAX_PER_HOUR) { say(nowMs, `over ${MAX_PER_HOUR} lines this hour; the rest are on the Visitors card only`); break; }
-        try { await deps.send(pingLine(r.name), r.id); lastById.set(r.id, nowMs); n++; hourCount++; }
+        try { await deps.send(pingLine(r.name, r.wantsJoin), r.id); lastById.set(r.id, nowMs); n++; hourCount++; }
         catch (e) { say(nowMs, `a line could not be posted (${e && e.message ? e.message : 'send failed'}); that request shows on the Visitors card only`); }
       }
       if (lastById.size > 200) lastById.clear();
