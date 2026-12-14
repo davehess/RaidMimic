@@ -21,8 +21,20 @@ SUPABASE_URL=https://<project-ref>.supabase.co SUPABASE_ANON_KEY=<anon key> PORT
 | `SUPABASE_URL` | the Supabase project that holds `mimic_sessions` |
 | `SUPABASE_ANON_KEY` | the **anon** key. Never the service-role key: this service must not hold it |
 | `RELAY_ALLOWED_ORIGINS` | optional, comma separated; a browser Origin outside the list is refused. Mimic sends no Origin |
+| `RELAY_MAX_VIEWERS_PER_PARTY` / `RELAY_MAX_VIEWERS` | optional viewer caps, default 20 per party / 500 overall |
 
 Apply `supabase/migrations/20261115150000_raidmimic_relay.sql` first (the two RPCs and the entitlements table).
+
+## Viewer mode (1.3.0)
+
+A browser with no Mimic and no account can watch a code party read-only: `hello {viewer:true, party:'<code>'}` (nothing else is
+allowed with `viewer:true`). It gets `welcome {viewer:true, party}` and then the same `view` every 2 s that members get, plus
+`viewers` (the watcher count, which members see too); `trial_ends_at` is `null` for a viewer. It cannot publish or ask for
+history (all later messages are ignored), never counts as a member, and never keeps a party alive; when the party ends it gets
+`error {code:'party_ended'}` and close 4410. Caps: `RELAY_MAX_VIEWERS_PER_PARTY` (default 20) and `RELAY_MAX_VIEWERS` (default 500),
+over either is `busy` (1013). The party code is the only key (31^6 codes; an unknown code counts as a failed hello, 10 per minute
+per IP), and a viewer sees character names and live numbers, so share a code like a link. Details:
+[`docs/DESIGN-raidmimic-relay.md`](../../docs/DESIGN-raidmimic-relay.md).
 
 ## Railway
 
