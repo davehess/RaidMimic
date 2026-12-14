@@ -410,6 +410,18 @@ next touch one rather than assuming a missing row means a missing doc.
   (standing 3 min) ages it out. On the Map and the radar; ⚙ → Show → Remembered mobs, default on. Tests: `test/map-remembered-mobs.test.js`
   (behaviour, mutation-checked). **Not yet seen in a real blind**; positions of OTHER raiders' targets are only as fresh as the bot's shared
   rows (they only count when they moved). Graduates with the next Mimic cut.
+- **✅ Raid-night fixes, 2026-12-13 → Mimic 3.3.1 stable (agent 4.1.23; DECISIONS §705, §706)**: asked for during the Rathe Council
+  attempt and cut to stable after the freeze, through all six trials.
+  - Threat meter: player mounts ("<name>`s Mount") never show as mobs; each mob chip but your target has a ✕ that hides it until
+    it is hit again (`apps/mimic/threatmeter.html` `shownMobs` / `hideMob`; `test/threatmeter-per-mob.test.js`).
+  - CH overlay: the chain chip cycles Auto → Both → Numbers → Letters; Both shows both chains in full (`chKindShrink`).
+  - CH parser: a chain tool's "set_delay: 3.0 seconds." sets the beat (`_CH_SET_CHAIN_RX` / `_CH_SET_DELAY_RX`).
+  - Command Center Rathe Council card: ↺ reset after a wipe (two presses; keeps deaths still counting, since the server does;
+    `councilReset`, `POST /api/council/reset`; `test/command-rathe-council.test.js`).
+  - Map: the four councilman teleport boxes in Plane of Earth B, from `A_Rathe_Councilman.lua` (`COUNCIL_PORT_BOXES`;
+    `test/map-council-ports.test.js`); raid notes: tank off the walls, and the teleport rule.
+  - Queued for beta (Torture trial): the CH chip is 10px grey and reads as a label; the CH header's "beat" text sits under the
+    header icons; the CH and Council text sizes in the Command Center are still to audit against the 11px floor.
 - **🧪 Threat meter graded on the test server (2026-12-13, agent 4.1.15 + Mimic 3.3.0-beta.20 on `beta`; `docs/RUNBOOK-mimic-tripwire.md`)**: the guild lead: *"can we simulate it with mimic on the test server so we can get it ready for tomorrow"*. The setup:
   - **Mimic Tripwire** (`scripts/mimic-tripwire.js`, agent 4.1.16; the guild lead: *"run separately… multiple pipes read and merged locally"*): the agent and Mimic's Zeal pipe reader, run as their own program. It reads every client's pipe and log, merges in one process, serves the meter on 127.0.0.1:7790, uploads nothing, and writes nothing into the EQ folder.
   - **Answer key from the server itself** (the guild lead: *"get the hate information directly from the server that's running"*): `scripts/tripwire/tripwire_hate.lua` on the test server writes every engaged NPC's hate list (hate, damage, melee-range bonus, feign) once a second. Tripwire shows it as `srv N +bonus`, and `scripts/tripwire/grade.js` scores model against server with players anonymised. A GM `#hatelist` still works as a cross-check.

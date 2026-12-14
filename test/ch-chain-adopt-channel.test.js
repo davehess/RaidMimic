@@ -180,6 +180,28 @@ describe('the overlay\'s pick between the two chains', () => {
     let p = 'auto'; const seen = [p];
     for (let i = 0; i < 4; i++) { p = next[p]; seen.push(p); }
     expect(seen).toEqual(['auto', 'both', 'numbers', 'letters', 'auto']);
+    expect(stripJs(HTML)).toMatch(/chip\.addEventListener\('click', function \(\) \{ chKindSet\(CH_KIND_NEXT\[_kindPref\] \|\| 'auto'\); \}\);/);
+  });
+  // Execution trial, 2026-12-14: only the pure helpers were tested, so the overlay could still collapse a chain on screen.
+  it('on screen: Both sets neither collapse class and the chip reads Both; Auto collapses the chain you are not on', () => {
+    const cls = new Set(), chip = { style: {}, textContent: '' }, attrs = {};
+    const doc = {
+      body: { classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) } },
+      getElementById: (id) => (id === 'kindchip' ? chip : id === 'letters' ? { setAttribute: (k) => { attrs[k] = 1; }, removeAttribute: (k) => { delete attrs[k]; } } : null),
+    };
+    const N = { channel: 'Bcqc-heals', slots: { 1: {}, 2: {} }, beat_ms: 3000 }, L = { slots: { 1: {} } };
+    const src = sliceBlock(HTML, '  function chKindPick(', "' ▸' : '';\n  }");
+    // eslint-disable-next-line no-new-func
+    const k = new Function('document', '_last', '_lastLetters', src + '\nreturn { applyKind, set: function (p, o) { _kindPref = p; _chOwn = o; } };')(doc, N, L);
+    k.set('both', 'letters'); k.applyKind();
+    expect([...cls]).toEqual([]);
+    expect(chip.textContent).toBe('Bcqc-heals · Both');
+    k.set('auto', 'letters'); k.applyKind();
+    expect([...cls]).toEqual(['kind-letters']);
+    expect(chip.textContent).toBe('Bcqc-heals · Auto: letters');
+    k.set('numbers', null); k.applyKind();
+    expect([...cls]).toEqual(['kind-numbers']);
+    expect(chip.textContent).toBe('Bcqc-heals · Numbers');
   });
   it('Both is remembered across restarts', () => {
     expect(stripJs(HTML)).toMatch(/_kp === 'both'\) _kindPref = _kp/);

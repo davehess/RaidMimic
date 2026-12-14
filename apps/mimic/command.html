@@ -319,6 +319,7 @@
   .cn-card .cn-line b{color:rgb(230 237 243);font-variant-numeric:tabular-nums}
   .cn-card .cn-reset{float:right;cursor:pointer;color:rgb(154 164 173);border:1px solid rgb(48 54 61);border-radius:8px;padding:0 6px}
   .cn-card .cn-reset:hover{color:rgb(230 237 243);border-color:rgb(154 164 173)}
+  .cn-card .cn-reset.armed{background:rgb(248 113 113);border-color:rgb(248 113 113);color:rgb(13 17 23);font-weight:700}
   .cn-card .cn-line.bad{color:rgb(248 113 113);font-weight:700}
   /* drag/lock/setup chrome — shared pattern. */
   #drag-controls{display:none;position:fixed;top:4px;left:4px;gap:4px;z-index:60}
@@ -1286,8 +1287,10 @@
     var h = '<div class="card cn-card"><div class="head">' + secToggle(key, '🏛 Rathe Council', c.down + '/12 down' + left) + '</div>';
     if (col) return h + '</div>';
     // ↺ reset after a wipe (the guild lead, 2026-12-13: "we wiped on rathe council but can't reset the HP totals").
+    // Two presses, like the Visitors card's Deny (Flame trial, 2026-12-14: one stray click mid-fight cleared the card).
+    var crArmed = typeof visArmed === 'function' && visArmed('council-reset', nowMs);
     h += '<div class="cn-line"><b>' + c.down + '/12 down' + left + '</b>'
-      + ' <span class="cn-reset" role="button" data-council-reset="1" title="After a wipe: forget the HP, deaths and mez clocks of every councilman. Target them again to refill.">↺ reset</span></div>';
+      + ' <span class="cn-reset' + (crArmed ? ' armed' : '') + '" role="button" data-council-reset="1" title="After a wipe: forget the health and mez clocks of every living councilman. Deaths still counting stay. Target them again to refill.">' + (crArmed ? 'press again to reset' : '↺ reset') + '</span></div>';
     // The weakening window (84 h from a Warlord Gintolaken kill this machine saw). Absolute ms, shown in local time.
     if (c.weaken && c.weaken.until) {
       var wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -1794,9 +1797,12 @@
       var creset = e.target && e.target.closest ? e.target.closest('[data-council-reset]') : null;
       if (creset) {
         e.preventDefault(); e.stopPropagation();
+        var crNow = Date.now();
+        if (!visArmed('council-reset', crNow)) { _visArm = { key: 'council-reset', until: crNow + VIS_ARM_MS }; if (_lastState) render(_lastState); return; }
+        _visArm = null;
         creset.textContent = 'resetting…';
         fetch('http://127.0.0.1:' + PORT + '/api/council/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-          .then(function(){ tick(); }, function(){ creset.textContent = '↺ failed'; });
+          .then(function(r){ if (!r.ok) throw new Error('reset ' + r.status); tick(); }).catch(function(){ creset.textContent = '↺ failed'; });
         return;
       }
       var hmore = e.target && e.target.closest ? e.target.closest('.hail-more') : null;

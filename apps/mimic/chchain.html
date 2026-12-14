@@ -1785,7 +1785,7 @@
     var chip = document.getElementById('kindchip');
     if (chip) {
       chip.style.display = ((haveN && haveL) || chan) ? '' : 'none';
-      chip.textContent = (chan ? chan + ' · ' : '') + (_kindPref === 'auto' ? 'Auto' + (both ? ': ' + eff : '') : _kindPref === 'both' ? 'Both' : _kindPref);
+      chip.textContent = (chan ? chan + ' · ' : '') + (_kindPref === 'auto' ? 'Auto' + (both ? ': ' + eff : '') : ({ both: 'Both', numbers: 'Numbers', letters: 'Letters' })[_kindPref] || _kindPref);
     }
     var lt = document.getElementById('letters');
     if (lt) { if (both && eff === 'numbers') lt.setAttribute('data-wp-interact', ''); else lt.removeAttribute('data-wp-interact'); }
