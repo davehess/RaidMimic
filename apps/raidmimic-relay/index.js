@@ -14,6 +14,8 @@
 //   server → view {...}                                                        every 2 s; a code party's members share one view,
 //                                                                              an auto member's view is its own (mutual set)
 // Every hello is checked: the token's account must own `character` (rpc.owns), else error not_your_character.
+//   client → hello {viewer:true, party}   (1.3.0) no token, no account: watch a code party read-only;
+//   server → welcome {viewer:true, party}, then the same views; every client message after the hello is ignored.
 //   client → history {}      server → history {frames}                         paid parties only
 //   client → bye {}                                                            leave now
 //
@@ -33,8 +35,10 @@ const SWEEP_EVERY_MS = 60000;
 function log(ev, fields = {}) { process.stdout.write(JSON.stringify({ t: new Date().toISOString(), ev, ...fields }) + '\n'); }
 
 // `rpc` is { resolve(token), startTrial(token) } (lib.cachedResolver in production, a stub in the tests).
-function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxClients = lib.MAX_CLIENTS, viewEveryMs = VIEW_EVERY_MS, quiet = false } = {}) {
+function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxClients = lib.MAX_CLIENTS, viewEveryMs = VIEW_EVERY_MS, quiet = false,
+  maxViewersPerParty = lib.MAX_VIEWERS_PER_PARTY, maxViewers = lib.MAX_VIEWERS } = {}) {
   const parties = new Map();                 // code → Party
+  let viewerTotal = 0;                       // viewers across every party (the global cap)
   const autos = new lib.AutoIndex();         // auto mode: every auto member, by character (no party)
   const clients = new Set();
   const limiter = new lib.FailLimiter();
@@ -53,6 +57,13 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
 
   function leave(ws) {
     clients.delete(ws);
+    if (ws.viewerOf) {
+      const vp = ws.viewerOf;
+      ws.viewerOf = null;
+      if (vp.viewers.delete(ws)) viewerTotal--;
+      say('leave', { viewer: true, party: vp.code, viewers: vp.viewers.size });
+      return;
+    }
     if (ws.auto) { autos.remove(ws.auto); ws.auto = null; say('leave', { auto: true, members: autos.size }); return; }
     const p = ws.party;
     if (!p) return;
@@ -65,6 +76,20 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
     const h = lib.validateHello(msg);
     if (!h.ok) { limiter.fail(ip, now()); return fail(ws, h.code); }
     const { hello } = h;
+
+    // Viewer mode: no account, no RPC. The code is the only key, so an unknown code counts against the IP like a member's.
+    if (hello.viewer) {
+      const vp = parties.get(hello.party);
+      if (!vp) { limiter.fail(ip, now()); return fail(ws, 'no_party', 4404); }
+      if (vp.viewers.size >= maxViewersPerParty || viewerTotal >= maxViewers) return fail(ws, 'busy', 1013);
+      vp.viewers.add(ws); viewerTotal++;
+      ws.viewerOf = vp; ws.isViewer = true; ws.helloed = true;
+      clearTimeout(ws.helloTimer);
+      send(ws, { type: 'welcome', viewer: true, party: vp.code });
+      say('join', { viewer: true, party: vp.code, viewers: vp.viewers.size });
+      return;
+    }
+
     let identity;
     try { identity = await rpc.resolve(hello.token); } catch { return fail(ws, 'unavailable', 1013); }
     if (!identity) { limiter.fail(ip, now()); say('hello_rejected', { why: 'unknown_session' }); return fail(ws, 'unknown_session', 4401); }
@@ -141,6 +166,7 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
       onHello(ws, msg, ip).catch(() => { try { ws.close(1011); } catch { /* gone */ } });
       return;
     }
+    if (ws.isViewer) return;                      // a viewer only watches: every message is ignored, none is a failure
     if (!msg) return;                                           // a bad frame is dropped, not echoed, not fatal
     const t = now();
     if (msg.type === 'pub') {
@@ -170,14 +196,26 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
   }
 
   // Every tick: one view per party (stringified once), history, then expiry.
+  // A party that ends (empty past its grace) takes its viewers with it: they never kept it alive.
+  function endParty(code, p) {
+    parties.delete(code);
+    for (const v of [...p.viewers]) { send(v, { type: 'error', code: 'party_ended' }); v.close(4410, 'party_ended'); leave(v); }
+    say('party_end', { party: code });
+  }
+
   function tick() {
     const t = now();
     for (const [code, p] of parties) {
-      if (p.expired(t)) { parties.delete(code); say('party_end', { party: code }); continue; }
-      if (!p.members.size) continue;
-      p.sampleHistory(t);
-      const body = JSON.stringify(p.view(t));
-      for (const m of p.members.values()) if (m.ws.readyState === 1) m.ws.send(body);
+      if (p.expired(t)) { endParty(code, p); continue; }
+      if (p.members.size) {
+        p.sampleHistory(t);
+        const body = JSON.stringify(p.view(t));
+        for (const m of p.members.values()) if (m.ws.readyState === 1) m.ws.send(body);
+      }
+      if (p.viewers.size) {
+        const body = JSON.stringify(p.view(t, true));
+        for (const v of p.viewers) if (v.readyState === 1) v.send(body);
+      }
     }
     // Auto members: a view per member (each one's mutual set differs), computed from the one index.
     for (const e of autos.byName.values()) if (e.ws.readyState === 1) e.ws.send(JSON.stringify(autos.view(e, t)));
@@ -217,7 +255,7 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
   const timers = [];
   function start(port, host) {
     timers.push(setInterval(tick, viewEveryMs), setInterval(() => heartbeat(), PING_EVERY_MS), setInterval(() => {
-      for (const [code, p] of parties) if (p.expired(now())) { parties.delete(code); say('party_end', { party: code }); }
+      for (const [code, p] of parties) if (p.expired(now())) endParty(code, p);
     }, SWEEP_EVERY_MS));
     timers.forEach((x) => x.unref && x.unref());
     return new Promise((resolve) => server.listen(port, host, () => resolve(server.address().port)));
