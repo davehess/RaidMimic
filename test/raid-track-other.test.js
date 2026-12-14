@@ -210,7 +210,9 @@ describe('whose raid it is, and the roster read (real functions from index.js)',
     expect(m._raidRosterKind([r('Dunmar', null), r('Eswyn', null)], new Set())).toBe('ours');
   });
 
-  it('no reader outside the recorder and the sweep touches the other table', () => {
+  // §692 planned readers that show ours by default; the spectator replay became the first one (the guild lead,
+  // 2026-12-14: a cross-guild raid "isn't showing up in the list"). Any other reader still fails here.
+  it('only the recorder, the sweep and the spectator replay route touch the other table', () => {
     const walk = (dir, out = []) => {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
         if (e.name === 'node_modules' || e.name === '.next' || e.name === '.git') continue;
@@ -222,7 +224,7 @@ describe('whose raid it is, and the roster read (real functions from index.js)',
     const hits = [...walk(path.join(ROOT, 'web')), ...walk(path.join(ROOT, 'utils')), ...walk(path.join(ROOT, 'commands'))]
       .filter(f => /raid_track_minutes_other/.test(fs.readFileSync(f, 'utf8')))
       .map(f => path.relative(ROOT, f));
-    expect(hits).toEqual(['utils/raidTrack.js']);
+    expect(hits.sort()).toEqual(['utils/raidTrack.js', 'web/app/api/spectator/replay/route.ts']);
   });
 
   it('the migration only creates, indexes minute_at first and keeps the table private', () => {

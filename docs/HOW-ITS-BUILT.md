@@ -5667,6 +5667,10 @@ attempt; the overlay replay link waits for the replay overlay (§555 follow-up).
   `raidRoutes.ts` `analyzeNight`: `ZONE_EVENTS[zone]` re-keys a home-id kill whose raid centre (at its end) is in the zone's event box
   to the event npc (Plane of Tactics: Tallon 214026 to 214313, Vallon 214316 to 214320), keeping the last row. Test:
   `test/route-compare-event.test.js`.
+- **Another group's raids on the spectator replay** (web 2.2.70, beta, 2026-12-14; DECISIONS §692): the night list also reads
+  `raid_track_minutes_other` and lists those raids as "Another group" sessions of the same night (`mergeOtherNights` in
+  `web/lib/raidReplay.ts`); never the default session; a window of one reads that table (`&src=other` on
+  `/api/spectator/replay`); no "Review this session" link. Kept 7 days by the recorder. `test/replay-other-group.test.js`.
 - **Raid path on the spectator replay and shared raids** (`/spectator/replay`, `/share/raid/<token>`): the raid centre per frame
   (median of the raiders placed in the zone, median z kept; the route pages' rule) is computed in the browser by
   `web/lib/replayPath.ts` from the frames `ReplayBoard.tsx` already decodes; drawn in 2D by `drawRoute*` there and in 3D by
