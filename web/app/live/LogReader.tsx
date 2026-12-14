@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  initialState, parseLine, reduce, tick, fightNow, takenNow, characterFromLogName,
+  initialState, parseLine, reduce, tick, fightNow, takenNow, characterFromLogName, growingLog,
   type LiveState,
 } from '@/lib/eqLogLive';
 
@@ -20,7 +20,7 @@ type DirHandle = {
   queryPermission?(o: { mode: 'read' }): Promise<string>;
   requestPermission?(o: { mode: 'read' }): Promise<string>;
 };
-type LogFile = { name: string; character: string; handle: FileHandle; modified: number };
+type LogFile = { name: string; character: string; handle: FileHandle; modified: number; size: number };
 type PickerWindow = Window & { showDirectoryPicker?: (o?: { mode?: 'read' }) => Promise<DirHandle> };
 
 // ── Remember the folder (IndexedDB, no dependency) ──────────────────────────────────────────────────────────────
@@ -50,10 +50,17 @@ async function listLogs(dir: DirHandle): Promise<LogFile[]> {
     if (e.kind !== 'file') continue;
     const character = characterFromLogName(e.name);
     if (!character) continue;
-    try { out.push({ name: e.name, character, handle: e as FileHandle, modified: (await (e as FileHandle).getFile()).lastModified }); } catch { /* unreadable: skip */ }
+    try {
+      const file = await (e as FileHandle).getFile();
+      out.push({ name: e.name, character, handle: e as FileHandle, modified: file.lastModified, size: file.size });
+    } catch { /* unreadable: skip */ }
   }
   return out.sort((a, b) => b.modified - a.modified);
 }
+
+// Follow the log that grows (growingLog), unless the player picked one by hand.
+const FOLLOW_MS = 4000;
+const AUTO = '__auto';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 
@@ -70,11 +77,15 @@ export default function LogReader() {
   const carry = useRef('');
   const busy = useRef(false);
   const current = useRef<LogFile | null>(null);
+  const sizes = useRef(new Map<string, number>());
+  const [follow, setFollow] = useState(true);
+  const followRef = useRef(true);
 
   const open = useCallback(async (d: DirHandle) => {
     setError(null);
     try {
       const list = await listLogs(d);
+      sizes.current = new Map(list.map(f => [f.name, f.size]));
       setFiles(list);
       if (list.length === 0) { setPicked(''); current.current = null; setError('No EverQuest logs in that folder.'); return; }
       await start(list[0]);
@@ -157,7 +168,29 @@ export default function LogReader() {
     return () => clearInterval(id);
   }, [dir, needsResume, picked]);
 
+  // Every few seconds: which log grew? While following, switch to it (a new character's log appears here too).
+  useEffect(() => {
+    if (!dir || needsResume) return;
+    const id = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
+      let list: LogFile[];
+      try { list = await listLogs(dir); } catch { return; }
+      const grew = growingLog(list, sizes.current);
+      sizes.current = new Map(list.map(f => [f.name, f.size]));
+      setFiles(prev => (prev.map(f => f.name).join('|') === list.map(f => f.name).join('|') ? prev : list));
+      if (!followRef.current || !grew || grew === current.current?.name) return;
+      const f = list.find(x => x.name === grew);
+      if (!f) return;
+      try { await start(f); setPicked(f.name); } catch { /* keep the current log */ }
+    }, FOLLOW_MS);
+    return () => clearInterval(id);
+  }, [dir, needsResume]);
+
   async function switchTo(name: string) {
+    const auto = name === AUTO;
+    followRef.current = auto;
+    setFollow(auto);
+    if (auto) return;
     const f = files.find(x => x.name === name);
     if (!f) return;
     try { await start(f); setPicked(name); } catch { setError("Can't read that log."); }
@@ -192,8 +225,9 @@ export default function LogReader() {
           </button>
         ) : null}
         {files.length > 1 ? (
-          <select aria-label="Character" value={picked} onChange={e => switchTo(e.target.value)}
+          <select aria-label="Character" value={follow ? AUTO : picked} onChange={e => switchTo(e.target.value)}
             className="rounded-md border border-border bg-raised px-2 py-1.5 text-sm text-text">
+            <option value={AUTO}>Auto: the one you&apos;re playing</option>
             {files.map(f => <option key={f.name} value={f.name}>{f.character}</option>)}
           </select>
         ) : null}
