@@ -6197,7 +6197,8 @@ on the site at **wolfpack.quest/roadmap** (source: `web/lib/roadmapData.ts`).*
   above `_serializeMeState`: `_meTick` (Zeal gauge 24), `_meSwingState`
   (gauge 34 if sent, else learned from `_meNoteSwing` rounds; MH/OH via
   `_meHands`), `_meCooldowns` (shared combat-ability timer + Mend/Taunt/HT
-  from `_ME_SKILL_LINES`), `_meDisc` (`_ME_DISCS` activation text + the
+  from `_ME_SKILL_LINES`; with the Zeal test build, `_meNotePress` starts them from the skill-press message instead, and
+  times Hide, Sneak, Instill Doubt, Forage, Fishing, traps and Beg / Pick Pocket too, agent 4.1.27), `_meDisc` (`_ME_DISCS` activation text + the
   refusal line), `_meTargetExtras` (enrage/unslowable/ENRAGED/slow/target's
   target), all fed by one live-tail hook, `_meNoteRawLine`. `no_mana` for
   WAR/ROG/MNK. Tests: `test/me-hud-timers.test.js`. Swing-timer upstream ask:
