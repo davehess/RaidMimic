@@ -7,7 +7,10 @@
 //   400 bad body / kind · 413 over MAX_BYTES · 502 database unavailable
 'use strict';
 
-const KINDS = ['map'];
+const KINDS = ['map', 'zeal'];
+// Kinds that live only at the account level (the Zeal watch list and chosen source follow the person, not a character).
+// A PUT naming a character for one is refused rather than silently stored on the account; a GET just ignores it.
+const ACCOUNT_ONLY = ['zeal'];
 const MAX_BYTES = 32 * 1024;
 // EQ character names are letters only, at most 15 — anything else is refused, which also bounds how many
 // override rows one account can create with made-up names.
@@ -23,7 +26,7 @@ function _clean(character) {
 async function getSettings(supabase, guildId, discordId, query) {
   const kind = String(query.kind || '');
   if (!KINDS.includes(kind)) return { status: 400, body: { error: 'unknown kind' } };
-  const character = _clean(query.character);
+  const character = ACCOUNT_ONLY.includes(kind) ? '' : _clean(query.character);
   if (character === null) return { status: 400, body: { error: 'invalid character name' } };
   const names = character ? ['', character] : [''];
   const inList = names.map(n => `"${n.replace(/(["\\])/g, '\\$1')}"`).join(',');
@@ -49,6 +52,7 @@ async function putSettings(supabase, guildId, discordId, payload) {
   if (!KINDS.includes(kind)) return { status: 400, body: { error: 'unknown kind' } };
   const character = _clean(payload.character);
   if (character === null) return { status: 400, body: { error: 'invalid character name' } };
+  if (character && ACCOUNT_ONLY.includes(kind)) return { status: 400, body: { error: 'this kind has no per-character level' } };
   const data = payload.data;
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { status: 400, body: { error: 'data must be an object' } };
   if (Buffer.byteLength(JSON.stringify(data), 'utf8') > MAX_BYTES) return { status: 413, body: { error: 'data too large' } };

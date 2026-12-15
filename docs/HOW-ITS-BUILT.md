@@ -4805,6 +4805,16 @@ at 32 KB, and a character must look like an EQ name (letters, at most 15). Logic
 `test/mimic-settings.test.js`. The Map side (merge defaults ← account ← character, a "This character only" switch,
 localStorage kept as the offline cache) ships on beta.
 
+### Zeal watch list and chosen source follow the account — 2026-12-15
+The guild lead: *"Save watched Zeal repos and tags for users."* Second `mimic_settings` kind, `zeal`, account level only
+(`utils/mimicSettings.js` refuses a PUT that names a character; the agent's `/api/settings` never adds the active
+character for it, agent 4.1.26). Data: `{ watch, source, updated_at }`. Mimic (`apps/mimic/main.js`, `_zealSync*`) stamps
+`cfg.zealSyncAt` whenever the Settings card changes the watch list or the source and PUTs it through the local agent; 20 s
+after the agent starts, then every 30 minutes, it GETs the copy and `zealUpdater.mergeZealSync` decides: newer stamp wins
+(server newer = adopt, local newer = push), an unstamped PC with nothing saved adopts, bad server data changes nothing,
+an unknown `w:<id>` source falls back to official. Nothing installs Zeal; only the list and the source move. Fail open: no
+sign-in, no agent, a 404 or a network error leaves the local config alone. Test `test/zeal-account-sync.test.js`.
+
 ### Mob Info: attack speed, what the mob does to a raid, and tank / heal suggestions — 2026-12-03
 The guild lead: *"build in mob attack speed into the target info … Make suggestions on Warrior or knight tank, CH or fast
 heals … if we need a defensive"*, and *"use our past kills and who tanked as a basis"*. Bot 4.1.22, `utils/mobCombat.js`
