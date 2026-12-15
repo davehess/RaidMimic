@@ -84,6 +84,16 @@ describe('/live log reader', () => {
     expect(log).toMatch(/if \(!followRef\.current \|\| !grew \|\| grew === current\.current\?\.name\) return;/);
     expect(log).toMatch(/followRef\.current = auto;/);
   });
+  it('reads the Zeal file every 500 ms, only while visible, only when it changed, never overlapping', () => {
+    expect(log).toMatch(/const ZEAL_MS = 500/);
+    expect(log).toMatch(/visibilityState !== 'visible' \|\| zealBusy\.current \|\| !h/);
+    expect(log).toMatch(/if \(!snap \|\| snap\.seq === zealMod\.current\) return;/);
+    expect(log).toMatch(/`zeal_live_\$\{character\}\.json`\.toLowerCase\(\)/);   // case-insensitive name match
+    expect(log).toMatch(/await refreshZeal\(dir, current\.current\?\.character\)/);   // re-listed on the 4 s rescan
+    expect(log).toContain('Health, mana and target show here with /pipefile on');
+    expect(log).toContain("'Zeal stopped' : 'Zeal live'");
+    expect(stripJs(fs.readFileSync(path.join(ROOT, 'web', 'lib', 'zealSnapshot.ts'), 'utf8'))).not.toMatch(/\bfetch\(|WebSocket/);
+  });
   it('asks permission only from a click and says why it cannot run elsewhere', () => {
     expect(log).toMatch(/queryPermission\(\{ mode: 'read' \}\)/);
     expect(log).toMatch(/async function resume\(\)[\s\S]*requestPermission/);

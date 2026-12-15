@@ -30,7 +30,7 @@ async function askPort(port: number, abortMs: number): Promise<BridgeReply> {
 
 type Num = number | null | undefined;
 type Gauge = { cur?: Num; max?: Num; pct?: Num } | null | undefined;
-type Me = {
+export type Me = {
   ok?: boolean;
   character?: string | null;
   level?: Num;
@@ -87,7 +87,7 @@ function Stat({ label, g, tone }: { label: string; g: Gauge; tone: string }) {
   );
 }
 
-function Hud({ me }: { me: Me }) {
+export function Hud({ me }: { me: Me }) {
   const target = me.target, cast = me.casting;
   const gems = Array.isArray(me.gems) ? me.gems : [];
   const timers = Array.isArray(me.timers) ? me.timers : [];
