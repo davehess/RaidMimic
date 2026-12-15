@@ -69,12 +69,20 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   member names), extended-target and raid-buff-queue (`?character=` reads any member's zone), target-buffs (unescaped ilike), character live-state,
   every other write, the tuning stream. `0` = pause all visitors.
 - **Live from your PC: a web page reading the agent directly, `https://b.wolfpack.quest/live` (agent 4.1.25 + web 2.2.71, beta only, proof of concept, 2026-12-14, §708)**.
-  The page (`web/app/live/`, client `LiveFromPc.tsx`) polls `http://127.0.0.1:7777/api/web-bridge` once a second while visible and
+  The page (`web/app/live/`, client `LiveFromPc.tsx`) polls `http://127.0.0.1:<port>/api/web-bridge` once a second while visible
+  (web 2.2.74: the port is found across Mimic's 7777-7799, 7779 first, `web/lib/localBridge.ts`; a reply not shaped like the
+  bridge's is skipped, the port is remembered; the log tab follows the log that grows, `growingLog`) and
   never calls our servers; "Pop out" opens a Document Picture-in-Picture window. The agent's local guard lets exactly that GET/OPTIONS
   through for origins in `WEB_BRIDGE_ORIGINS` (`https://b.wolfpack.quest` only) with a loopback Host (`_webBridgeOriginOk`, first line of
   `_localGuardBlock`); `_webBridgeRoute` still answers 403 `not_allowed` until the player presses Allow on the local page `/bridge`
   (frame-denied; the allow POST is local-origin only). Allowed origins persist in `logsync.web-bridge.json`. The body is
   `{ v, agent, me: _serializeMeState() }`, the HUD's own state. `test/agent-web-bridge.test.js`, `test/live-from-pc.test.js`.
+  **Two more sources on the same page (web 2.2.73, beta, §709)**, tabs in `LiveTabs.tsx`: "My log file" (`LogReader.tsx`) reads the
+  EverQuest log folder the player picks (`showDirectoryPicker`, Chrome/Edge on a computer; the folder is remembered in IndexedDB),
+  tails the newest `eqlog_*_pq.proj.txt` once a second while visible and parses it with the pure `web/lib/eqLogLive.ts` (zone,
+  target, your damage and fights, damage taken, casts, kills, deaths, raid callouts); nothing leaves the browser. "Watch a raid"
+  (`RaidWatch.tsx`, `web/lib/raidRelay.ts`) joins a party relay code as a read-only viewer (relay 1.3.0 viewer mode,
+  `docs/DESIGN-raidmimic-relay.md`); `?party=CODE` links open it directly. `test/eq-log-live.test.js`, `test/live-from-pc.test.js`.
 - **Visitor passes: ask, then an officer allows or denies (bot 4.1.43 + web 2.2.64, 2026-12-13, §699/§701)**. Table `visitor_passes`
   (migration `20261213180000_visitor_passes.sql`; service role only). A Discord member holding a role in `VISITOR_ROLE_IDS` who signs in from
   Mimic's link page fails the role gate in `web/app/auth/callback/route.ts` and lands in the visitor branch (`web/lib/visitorPass.ts`): it
@@ -85,6 +93,11 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   choice). The officer-pasted code under "Guest links" is unchanged and is the fallback. Public walkthrough: `web/app/visit/page.tsx`.
   A new ask also posts one line in the officer alert channel (`utils/visitorPing.js`, started in the bot's ready handler; watermark in `bot_kv`).
   Tests: `test/visitor-pass.test.js`, `test/visitor-pass-web.test.js`, `test/command-guests.test.js`.
+- **Visitor asks to join the guild (bot 4.1.48 on `main` + web 2.2.72 on `beta`, 2026-12-14, §707)**: the sign-in page's "Sign in and ask to join" link adds `&join=1` to
+  `next` (`web/app/auth/mimic-link/page.tsx`); the callback's visitor branch records `visitor_passes.join_requested_at`
+  (migration `20261214120000_visitor_join_requests.sql`): in `askForPass`'s own upsert on a new ask, else `markJoinRequest`
+  (`web/lib/visitorPass.ts`). Officers see "Wants to join Wolf Pack" on `/admin/links` and clear it with Answered (`doneJoinRequestAction` in `visitor-actions.ts`); the
+  officer-channel line from `utils/visitorPing.js` adds a join sentence. Officers answer in Discord. Tests: `test/visitor-pass-web.test.js`, `test/visitor-ping.test.js`.
 - **Extend and review (2026-10-30, §476)**: officer-only `GET /api/agent/guest-links` and `POST /api/agent/guest-links/extend` (`utils/guestLinks.js`;
   `forgetGuestSession` in `utils/mimicLink.js`). Extend is max(now, expiry) + 1 or 3 h; a key lapsed under 12 h can be revived, a revoked one never.
   Surfaces: the Command Center "Guests" card (agent `_guestLinksSnapshot` + `POST /api/guest-extend`, `apps/mimic/command.html`, beta only);

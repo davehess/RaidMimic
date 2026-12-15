@@ -1,13 +1,32 @@
 'use client';
 
 // Reads the player's live state from Raid Mimic's local agent. The ONLY network call in this file is the GET to
-// BRIDGE_URL below (127.0.0.1, the player's own PC). Nothing goes to wolfpack.quest or any other server.
+// bridgeUrl() below (127.0.0.1, the player's own PC). Nothing goes to wolfpack.quest or any other server.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { bridgeUrl, isBridgeReply, portOrder } from '@/lib/localBridge';
 
-const BRIDGE_URL = 'http://127.0.0.1:7777/api/web-bridge';
+// The agent's port is not fixed (web/lib/localBridge.ts): look across Mimic's range, remember where it answered.
+const PORT_KEY = 'wp-live-port';
 const POLL_MS = 1000;
 const ABORT_MS = 2500;
+const SCAN_ABORT_MS = 1500;
+const SCAN_EVERY_MS = 5000;
+
+type BridgeReply = { port: number; status: number; json: Record<string, unknown> | null };
+
+async function askPort(port: number, abortMs: number): Promise<BridgeReply> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), abortMs);
+  try {
+    const res = await fetch(bridgeUrl(port), { cache: 'no-store', mode: 'cors', signal: ctl.signal });
+    const json = await res.json().catch(() => null);
+    if (!isBridgeReply(res.status, json)) throw new Error('not the bridge');
+    return { port, status: res.status, json };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 type Num = number | null | undefined;
 type Gauge = { cur?: Num; max?: Num; pct?: Num } | null | undefined;
@@ -145,30 +164,41 @@ export default function LiveFromPc() {
   const [status, setStatus] = useState<Status>({ kind: 'wait' });
   const [canPip, setCanPip] = useState(false);
   const [popped, setPopped] = useState(false);
+  const [port, setPort] = useState<number | null>(null);
   const inFlight = useRef(false);
+  const portRef = useRef<number | null>(null);
+  const lastScan = useRef(0);
   const hudRef = useRef<HTMLDivElement>(null);
   const homeRef = useRef<HTMLDivElement>(null);
 
   const poll = useCallback(async () => {
     if (inFlight.current || document.visibilityState !== 'visible') return;
     inFlight.current = true;
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), ABORT_MS);
     try {
-      const res = await fetch(BRIDGE_URL, { cache: 'no-store', mode: 'cors', signal: ctl.signal });
-      if (res.status === 403) {
-        const j = await res.json().catch(() => null);
-        setStatus({ kind: 'denied', allowUrl: typeof j?.allow_url === 'string' ? j.allow_url : 'http://127.0.0.1:7777/bridge' });
-      } else if (res.ok) {
-        const j = await res.json();
-        setStatus({ kind: 'ok', agent: String(j?.agent ?? ''), me: (j?.me ?? {}) as Me });
-      } else {
-        setStatus({ kind: 'missing' });
+      let r: BridgeReply | null = null;
+      if (portRef.current != null) {
+        r = await askPort(portRef.current, ABORT_MS).catch(() => null);
+        if (!r) { portRef.current = null; setPort(null); }
       }
-    } catch {
-      setStatus({ kind: 'missing' });
+      if (!r) {
+        // Look across the range at most every few seconds; the first port that answers like the bridge wins.
+        if (Date.now() - lastScan.current < SCAN_EVERY_MS) { setStatus({ kind: 'missing' }); return; }
+        lastScan.current = Date.now();
+        let saved: number | null = null;
+        try { saved = Number(localStorage.getItem(PORT_KEY)) || null; } catch { /* storage blocked */ }
+        r = await Promise.any(portOrder(saved).map(p => askPort(p, SCAN_ABORT_MS))).catch(() => null);
+        if (!r) { setStatus({ kind: 'missing' }); return; }
+        portRef.current = r.port;
+        setPort(r.port);
+        try { localStorage.setItem(PORT_KEY, String(r.port)); } catch { /* not remembered */ }
+      }
+      const j = r.json ?? {};
+      if (r.status === 403) {
+        setStatus({ kind: 'denied', allowUrl: typeof j.allow_url === 'string' ? j.allow_url : `http://127.0.0.1:${r.port}/bridge` });
+      } else {
+        setStatus({ kind: 'ok', agent: String(j.agent ?? ''), me: (j.me ?? {}) as Me });
+      }
     } finally {
-      clearTimeout(timer);
       inFlight.current = false;
     }
   }, []);
@@ -266,7 +296,7 @@ export default function LiveFromPc() {
         <b className="text-text">How it works</b>
         <p className="mt-1">
           This page talks only to Raid Mimic on your PC (127.0.0.1). Nothing about your character goes through our servers.
-          To turn it off, open <span className="font-mono text-text">http://127.0.0.1:7777/bridge</span> and press Turn off.
+          To turn it off, open <span className="font-mono text-text">http://127.0.0.1:{port ?? 7779}/bridge</span> and press Turn off.
         </p>
       </div>
     </section>

@@ -658,7 +658,9 @@ describe('/auth/mimic-link on a raidmimic host', () => {
     // Re-pinned on purpose (web 2.2.64, DECISIONS §699): the signed-out page answers ?visit=asked|in|denied|retry for a
     // visitor, the member card reads "Member or visitor tonight?", and `next` carries the cleaned code. The claim action
     // above did not move.
-    expect(sha(rest)).toBe('aed18b77de6826ad');
+    // Re-pinned on purpose (web 2.2.72, DECISIONS §707): the member card gains "Sign in and ask to join" (next + '&join=1')
+    // as its own outlined button, and the visitor result page one line when ?join=1. Nothing else in the signed-out block moved.
+    expect(sha(rest)).toBe('235cc0d6cf7174b8');
   });
 
   it('the one guard keeps a raidmimic-only account from posting to Wolf Pack\'s action', () => {

@@ -27,11 +27,18 @@ export function isVisitorRoles(memberRoles: unknown): boolean {
 
 // The Mimic link code from the sign-in's `next`, only when `next` is exactly /auth/mimic-link?code=<CODE>.
 // Same code shape the mimic-link page accepts. Anything else (absolute URL, extra params, other path) is null.
-const NEXT_CODE_RX = /^\/auth\/mimic-link\?code=([A-Z0-9]{4,12})$/;
+// The one allowed extra is a trailing `&join=1`: the visitor chose "Sign in and ask to join".
+const NEXT_CODE_RX = /^\/auth\/mimic-link\?code=([A-Z0-9]{4,12})(&join=1)?$/;
 export function mimicCodeFromNext(next: unknown): string | null {
   if (typeof next !== 'string') return null;
   const m = NEXT_CODE_RX.exec(next);
   return m ? m[1] : null;
+}
+
+export function joinFromNext(next: unknown): boolean {
+  if (typeof next !== 'string') return false;
+  const m = NEXT_CODE_RX.exec(next);
+  return !!m && m[2] === '&join=1';
 }
 
 export type VisitorPass = {
@@ -83,19 +90,35 @@ export async function stampGuestCode(admin: SupabaseClient, a: {
 }
 
 // A visitor asks (or asks again): the pass goes back to 'asking' and carries the code they asked with.
-export async function askForPass(admin: SupabaseClient, a: { discordId: string; displayName: string | null; code: string }) {
+// join_requested_at is written only when the visitor asks to join, in the same upsert, so the bot's officer line can never
+// read the ask before the join mark lands; a plain ask leaves an earlier join request as it was.
+export async function askForPass(admin: SupabaseClient, a: { discordId: string; displayName: string | null; code: string; wantsJoin?: boolean }) {
+  const now = new Date().toISOString();
   const { error } = await admin.from('visitor_passes').upsert({
     guild_id:              VISITOR_GUILD,
     discord_id:            a.discordId,
     display_name:          cleanGuestLabel(a.displayName),
     status:                'asking',
-    requested_at:          new Date().toISOString(),
+    requested_at:          now,
     last_user_code:        a.code,
     decided_at:            null,
     decided_by_discord_id: null,
     expires_at:            null,
+    ...(a.wantsJoin ? { join_requested_at: now } : {}),
   }, { onConflict: 'guild_id,discord_id' });
   return !error;
+}
+
+// The visitor also asks to join the guild. Only the one column is written; the row must already exist (askForPass or a
+// decided pass made it), so a visitor with no row is not given one here.
+export async function markJoinRequest(admin: SupabaseClient, discordId: string): Promise<boolean> {
+  const { data, error } = await admin
+    .from('visitor_passes')
+    .update({ join_requested_at: new Date().toISOString() })
+    .eq('guild_id', VISITOR_GUILD)
+    .eq('discord_id', discordId)
+    .select('discord_id');
+  return !error && !!data && data.length > 0;
 }
 
 type Officer = { discordId: string; name: string };

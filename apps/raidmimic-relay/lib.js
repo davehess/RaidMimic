@@ -38,7 +38,10 @@ const limited = (tier) => tier === 'free' && !LIVE_MERGE_FREE;
 const PAID_MEMBER_CAP = 72;
 const FREE_MEMBER_CAP = LIVE_MERGE_FREE ? PAID_MEMBER_CAP : 6;
 const MAX_CLIENTS = 2000;
-const MAX_AUTO_NAMES = 72;                  // a raid is at most 72: the size of one member's group + raid list, and of one auto view
+// Viewers (1.3.0): browsers that only watch. They never count toward a party's size or keep it alive.
+const MAX_VIEWERS_PER_PARTY = Number(process.env.RELAY_MAX_VIEWERS_PER_PARTY) || 20;
+const MAX_VIEWERS = Number(process.env.RELAY_MAX_VIEWERS) || 500;
+const MAX_AUTO_NAMES = 72;                // a raid is at most 72: the size of one member's group + raid list, and of one auto view
 
 const PARTY_GRACE_MS = 15 * 60 * 1000;      // a party dies this long after its last member leaves
 const SAMPLE_TTL_MS = 30 * 1000;            // a member's frame stops counting toward the merge after this
@@ -94,6 +97,13 @@ function parseFrame(raw) {
 // Exactly one of `party` and `create:true`.
 function validateHello(o) {
   if (!isPlainObject(o) || o.type !== 'hello') return { ok: false, code: 'bad_hello' };
+  // Viewer mode (1.3.0): a browser with no account watches a code party. Only `party` is allowed with it.
+  if (o.viewer === true) {
+    if (o.token != null || o.character != null || o.create != null || o.auto != null) return { ok: false, code: 'bad_hello' };
+    const code = o.party == null ? null : normalizeCode(o.party);
+    if (!code) return { ok: false, code: 'bad_party' };
+    return { ok: true, hello: { viewer: true, party: code } };
+  }
   if (typeof o.token !== 'string' || !TOKEN_RE.test(o.token)) return { ok: false, code: 'bad_token' };
   if (!validName(o.character)) return { ok: false, code: 'bad_character' };
   const create = o.create === true;
@@ -246,6 +256,7 @@ class Party {
   constructor(code, now) {
     this.code = code;
     this.createdAt = now;
+    this.viewers = new Set();     // read-only sockets (viewer mode); never counted in `members`, never keep the party alive
     this.members = new Map();     // memberKey → { key, character, tier, trialEndsAt, pub, pubAt, lastPubAt }
     this.emptySince = now;        // a new party is "empty" until its creator joins, so an abandoned code still dies
     this.fires = [];              // newest last, deduped, capped
@@ -304,16 +315,17 @@ class Party {
       .slice(0, MAX_TIMERS_IN_VIEW).map((t) => ({ kind: t.kind, spell: t.spell, target: t.target, caster: t.caster, endsAt: t.endsAt, may_break: t.may_break }));
   }
 
-  // The same view goes to every member of the party, so the caller stringifies it once.
-  view(now) {
+  // The same view goes to every member of the party, so the caller stringifies it once. A viewer's copy
+  // (`forViewer`) is identical except trial_ends_at is null: that date is a member's account detail.
+  view(now, forViewer = false) {
     const tier = this.tier(now);
     const m = this.merged(now);
     let trialEndsAt = null;
-    if (tier === 'trial') {
+    if (tier === 'trial' && !forViewer) {
       for (const x of this.members.values()) if (memberTier(x, now) === 'trial' && (!trialEndsAt || x.trialEndsAt > trialEndsAt)) trialEndsAt = x.trialEndsAt;
     }
     return {
-      type: 'view', party: this.code, tier, trial_ends_at: trialEndsAt, members: this.members.size,
+      type: 'view', party: this.code, tier, trial_ends_at: trialEndsAt, members: this.members.size, viewers: this.viewers.size,
       players: limited(tier) ? [] : m.players.map((p) => ({ name: p.name, dmg: p.dmg, heal: p.heal, took: p.took, threat: p.threat, age_ms: p.age })),
       roster: m.roster,
       fires: this.fires.slice(-FIRES_IN_VIEW),
@@ -406,7 +418,7 @@ class AutoIndex {
     for (const x of set) for (const f of x.fires) { const k = `${f.at}|${f.text}`; if (!seen.has(k)) { seen.add(k); fires.push(f); } }
     fires.sort((a, b) => a.at - b.at || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0));   // a tie on time is ordered by text so every member's view agrees
     return {
-      type: 'view', auto: true, party: null, tier, trial_ends_at: trialEndsAt, members: set.length,
+      type: 'view', auto: true, party: null, tier, trial_ends_at: trialEndsAt, members: set.length, viewers: 0,
       players: limited(tier) ? [] : m.players.map((p) => ({ name: p.name, dmg: p.dmg, heal: p.heal, took: p.took, threat: p.threat, age_ms: p.age })),
       roster: m.roster,
       fires: fires.slice(-FIRES_IN_VIEW),
@@ -531,6 +543,6 @@ module.exports = {
   PARTY_GRACE_MS, SAMPLE_TTL_MS, STALE_MS, HISTORY_STEP_MS, HISTORY_SPAN_MS, MIN_PUB_GAP_MS,
   RESOLVE_HIT_MS, RESOLVE_MISS_MS, FAILED_HELLOS_PER_MIN,
   makeCode, normalizeCode, parseFrame, validateHello, validatePub,
-  MAX_AUTO_NAMES, mergeMembers, playerTier, memberTier, partyTier, capForTier, Party, AutoIndex, FailLimiter,
+  MAX_VIEWERS_PER_PARTY, MAX_VIEWERS, MAX_AUTO_NAMES, mergeMembers, playerTier, memberTier, partyTier, capForTier, Party, AutoIndex, FailLimiter,
   ResolveError, supabaseRpc, cachedResolver, identityKey, memberFrom,
 };

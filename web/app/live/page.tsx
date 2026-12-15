@@ -4,11 +4,11 @@
 // path. New page, so it carries the [beta] marker. Proof of concept: the client component fetches
 // http://127.0.0.1:7777/api/web-bridge from the browser and makes NO request to our own backend for the data.
 import type { Metadata } from 'next';
-import LiveFromPc from './LiveFromPc';
+import LiveTabs from './LiveTabs';
 
 export const metadata: Metadata = {
   title: '[beta] Live from your PC',
-  description: 'A web page that reads your character\'s live health, mana, target and spells straight from Raid Mimic on your own PC; nothing goes through our servers.',
+  description: 'Your character live in a web page: from Raid Mimic on your PC, from your own EverQuest log folder read in your browser, or from a shared raid by party code.',
 };
 
 export default function LivePage() {
@@ -22,9 +22,9 @@ export default function LivePage() {
         Live from your PC
       </h1>
       <p className="mt-3 text-base leading-7 text-text">
-        Your character, as Raid Mimic sees it right now.
+        Your character, or a whole raid, right now.
       </p>
-      <LiveFromPc />
+      <LiveTabs />
     </div>
   );
 }
