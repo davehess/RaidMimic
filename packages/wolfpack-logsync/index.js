@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.28": ["Command Center: a Your cooldowns line shows every cooldown the HUD has (kick, taunt, shield, mend and the rest) beside your discipline, green when ready."],
   "4.1.27": ["With the newest Zeal test build, your cooldowns start the moment you press the skill, even when nothing shows in chat (a taunt or feign death that fails, a hide).", "New timers once you use them: Hide, Sneak, Instill Doubt, Forage, Fishing, Sense and Disarm Traps, Beg and Pick Pocket."],
   "4.1.26": ["Your Zeal watch list and chosen Zeal source now follow your account to any PC with Mimic."],
   "4.1.25": ["Try it: the beta website's Live page shows your character's health, mana, target and spells read straight from Mimic on this PC. Nothing goes through a server.", "It stays off until you press Allow on Mimic's own page, 127.0.0.1:7777/bridge."],
@@ -20972,6 +20973,14 @@ function _serializeCommandCenterState() {
     da_broadcasts: daBroadcastsSnapshot(),
     // SELF ONLY — see trackDisciplineTimerLine. Null when ready or unobserved.
     discipline:    _disciplineTimerSnapshot(activeChar),
+    // Your other cooldowns, as the HUD has them (the guild lead's Desk pick A, 2026-12-15: a line of chips here). The
+    // discipline row is left out: the field above keeps the exact refusal timer for it, the HUD's disc is an estimate.
+    cooldowns:     (() => {
+      try {
+        const cl = String(activeChar || '').toLowerCase();
+        return cl ? _meCooldowns(cl, Date.now(), _meClassQuick(cl)).filter(c => c.seen !== false && c.key !== 'disc') : null;
+      } catch { return null; }
+    })(),
     // ALL healer mana, merged from every source we have (the guild lead, 2026-07-15:
     // "Command center should have all healer mana if its reported in the CH
     // chain or as %n mana or mana %n or if they're in mimic"):
@@ -39398,6 +39407,8 @@ const COMMAND_HTML = `<!doctype html>
   .da-chip.up   {color:#1a1200;background:#f0c419}
   .da-chip.soon {color:#04270c;background:#56d364}
   .da-chip.down {color:#fff;background:#8b2222}
+  .cdchips{display:flex;flex-wrap:wrap;gap:4px}
+  .cdchips .da-chip{font-size:10px;padding:1px 6px}
   /* Engaged boss: tank / ramp line; the debuff countdowns reuse the DA chips (gold while running, red under 0:15 and once OFF). */
   .eng-who{font-size:11px;margin:3px 0 2px}
   .eng-who .cls{margin:0 5px 0 3px}
@@ -39753,6 +39764,13 @@ const COMMAND_HTML = `<!doctype html>
   if (doneBtn) doneBtn.addEventListener('click', function(){ try { document.body.classList.remove('setup'); } catch (e) {} try { if (_setupScope === 'this') window.mimic.setSetupModeThis(false); else window.mimic.setSetupMode(false); } catch (e) {} _setupScope = null; });
 
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+  // The HUD's short names for its cooldowns (me.html CD_SHORT), for the Your cooldowns chips.
+  var CD_SHORT = { 'Flying Kick': 'FK', 'Round Kick': 'RK', 'Dragon Punch': 'DP', 'Eagle Strike': 'ES', 'Tiger Claw': 'TC',
+    'Kick': 'KICK', 'Bash': 'BASH', 'Backstab': 'BS', 'Mend': 'MEND', 'Taunt': 'TNT', 'Harm Touch': 'HT',
+    'Feign Death': 'FD', 'Lay on Hands': 'LOH', 'Boastful Bellow': 'BB', 'Shield': 'SHLD', 'Purify Body': 'PURE',
+    'Hide': 'HIDE', 'Sneak': 'SNK', 'Instill Doubt': 'ID', 'Forage': 'FRG', 'Fishing': 'FISH', 'Sense Traps': 'SENS',
+    'Disarm Traps': 'DTRP', 'Beg / Pick Pocket': 'PP' };
+  function cdShort(c){ return CD_SHORT[c.label] || String(c.label || '').slice(0, 4).toUpperCase(); }
   function fmtSec(s){ if (s == null) return '--'; if (s < 60) return Math.round(s)+'s'; var m = Math.floor(s/60), r = Math.round(s%60); return m+':'+(r<10?'0':'')+r; }
 
   function _requestAutoHeight(){
@@ -40788,13 +40806,20 @@ const COMMAND_HTML = `<!doctype html>
     // a reuse that differs per discipline. Absent = ready, or never observed:
     // the line only appears when you try a disc too early, so an empty card
     // is not a claim that you are ready, and the copy says so.
-    if (s.discipline && s.discipline.seconds > 0) {
-      html += '<div class="card"><div class="head">Your discipline</div>'
-           +    '<div class="list"><div class="row">'
-           +      '<span class="nm">' + esc(s.discipline.character || 'You') + '</span>'
-           +      '<span class="cls">recharging</span>'
-           +      '<span class="da-chip down">' + fmtSec(s.discipline.seconds) + '</span>'
-           +    '</div></div></div>';
+    // Your other cooldowns ride the same card as chips (the guild lead's Desk pick A, 2026-12-15): the HUD's list,
+    // without its discipline estimate. Green ready, red counting down, a failed Feign Death as an X.
+    var cds = Array.isArray(s.cooldowns) ? s.cooldowns : [];
+    var discOn = !!(s.discipline && s.discipline.seconds > 0);
+    if (cds.length || discOn) {
+      html += '<div class="card"><div class="head">Your cooldowns</div><div class="cdchips">';
+      cds.forEach(function (c) {
+        var left = c.ms_left == null ? null : c.ms_left / 1000;
+        var ready = !c.failed && (left == null || left <= 0);
+        var txt = c.failed ? 'X' : (ready ? 'ready' : fmtSec(left));
+        html += '<span class="da-chip ' + (ready ? 'soon' : 'down') + '">' + esc(cdShort(c)) + ' ' + txt + '</span>';
+      });
+      if (discOn) html += '<span class="da-chip down">DISC ' + fmtSec(s.discipline.seconds) + '</span>';
+      html += '</div></div>';
     }
 
     // Healer mana roster — self-reported "N% mana" call-outs, lowest first
