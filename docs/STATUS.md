@@ -975,6 +975,8 @@ next touch one rather than assuming a missing row means a missing doc.
   Canvas cooldown pieces once used. /shield and disciplines still start from their own lines. Reuse values: server
   `common/features.h`; table and caveats in the Zeal PR body (`docs/pr-queue` on the fork). Needs the Zeal test build
   (2771400 or newer) and a live check; FB-139 (Mend timer wrong on the HUD) is not answered by this.
+  **Agent 4.1.28:** the Command Center's "Your discipline" card is now "Your cooldowns", one line of chips (the guild lead's
+  Desk pick A; DECISIONS §713).
 - **Zeal pipe melee (type 11) read by Mimic, agent 4.1.1 on beta (2026-12-11).** With the fork's /pipemelee build, each own swing arrives with its hand, result and a millisecond tick. Mimic forwards them to the agent (`_zealMeleeNote` → `/api/zeal-event` `melee`); the agent summarises them per fight (`_pipeMeleeOf`: by hand, by skill, median swing gap, plus the log's own swing and miss counts to compare) as `rollup.by_char[uploader].pipe_melee`, also copied to `weave.pipe` because the bot already stores `weave` whole (`encounter_combat_rollup.weave->'pipe'`). Its own column needs a migration and a bot write (not done). The Weave timer takes the pipe swing (hand → 2H or fist) and ignores the chat copy of the same swing for 5 s; a primary-hand fist is NOT yet marked as an exact clip (the engine still decides clips from timing). Needs a live check on the weave build.
 - **🧾 Weave timer: a slim lane on the HUD ring and Box, and a Weaving timer Canvas piece (Mimic beta draft, 2026-11-07).** The guild lead, for a
   monk's kick + two `/bandolier load` weave: "A on HUD but slim ... right side of the HUD circle where Mana or Stamina would be, scroll
