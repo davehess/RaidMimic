@@ -83,6 +83,8 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   target, your damage and fights, damage taken, casts, kills, deaths, raid callouts); nothing leaves the browser. "Watch a raid"
   (`RaidWatch.tsx`, `web/lib/raidRelay.ts`) joins a party relay code as a read-only viewer (relay 1.3.0 viewer mode,
   `docs/DESIGN-raidmimic-relay.md`); `?party=CODE` links open it directly. `test/eq-log-live.test.js`, `test/live-from-pc.test.js`.
+  **Zeal file (web 2.2.75, beta)**: when the Logs folder also holds `zeal_live_<Character>.json` (Zeal's opt-in `/pipefile`), the log tab polls it
+  every 500 ms while visible and shows health, mana, target and group bars from it (`web/lib/zealSnapshot.ts`, `test/zeal-snapshot.test.js`); "Zeal stopped" after 5 s without a rewrite.
 - **Visitor passes: ask, then an officer allows or denies (bot 4.1.43 + web 2.2.64, 2026-12-13, §699/§701)**. Table `visitor_passes`
   (migration `20261213180000_visitor_passes.sql`; service role only). A Discord member holding a role in `VISITOR_ROLE_IDS` who signs in from
   Mimic's link page fails the role gate in `web/app/auth/callback/route.ts` and lands in the visitor branch (`web/lib/visitorPass.ts`): it
@@ -4902,6 +4904,16 @@ at 32 KB, and a character must look like an EQ name (letters, at most 15). Logic
 `test/mimic-settings.test.js`. The Map side (merge defaults ← account ← character, a "This character only" switch,
 localStorage kept as the offline cache) ships on beta.
 
+### Zeal watch list and chosen source follow the account — 2026-12-15
+The guild lead: *"Save watched Zeal repos and tags for users."* Second `mimic_settings` kind, `zeal`, account level only
+(`utils/mimicSettings.js` refuses a PUT that names a character; the agent's `/api/settings` never adds the active
+character for it, agent 4.1.26). Data: `{ watch, source, updated_at }`. Mimic (`apps/mimic/main.js`, `_zealSync*`) stamps
+`cfg.zealSyncAt` whenever the Settings card changes the watch list or the source and PUTs it through the local agent; 20 s
+after the agent starts, then every 30 minutes, it GETs the copy and `zealUpdater.mergeZealSync` decides: newer stamp wins
+(server newer = adopt, local newer = push), an unstamped PC with nothing saved adopts, bad server data changes nothing,
+an unknown `w:<id>` source falls back to official. Nothing installs Zeal; only the list and the source move. Fail open: no
+sign-in, no agent, a 404 or a network error leaves the local config alone. Test `test/zeal-account-sync.test.js`.
+
 ### Mob Info: attack speed, what the mob does to a raid, and tank / heal suggestions — 2026-12-03
 The guild lead: *"build in mob attack speed into the target info … Make suggestions on Warrior or knight tank, CH or fast
 heals … if we need a defensive"*, and *"use our past kills and who tanked as a basis"*. Bot 4.1.22, `utils/mobCombat.js`
@@ -6282,7 +6294,8 @@ on the site at **wolfpack.quest/roadmap** (source: `web/lib/roadmapData.ts`).*
   above `_serializeMeState`: `_meTick` (Zeal gauge 24), `_meSwingState`
   (gauge 34 if sent, else learned from `_meNoteSwing` rounds; MH/OH via
   `_meHands`), `_meCooldowns` (shared combat-ability timer + Mend/Taunt/HT
-  from `_ME_SKILL_LINES`), `_meDisc` (`_ME_DISCS` activation text + the
+  from `_ME_SKILL_LINES`; with the Zeal test build, `_meNotePress` starts them from the skill-press message instead, and
+  times Hide, Sneak, Instill Doubt, Forage, Fishing, traps and Beg / Pick Pocket too, agent 4.1.27), `_meDisc` (`_ME_DISCS` activation text + the
   refusal line), `_meTargetExtras` (enrage/unslowable/ENRAGED/slow/target's
   target), all fed by one live-tail hook, `_meNoteRawLine`. `no_mana` for
   WAR/ROG/MNK. Tests: `test/me-hud-timers.test.js`. Swing-timer upstream ask:

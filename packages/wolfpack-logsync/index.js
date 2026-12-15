@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.27": ["With the newest Zeal test build, your cooldowns start the moment you press the skill, even when nothing shows in chat (a taunt or feign death that fails, a hide).", "New timers once you use them: Hide, Sneak, Instill Doubt, Forage, Fishing, Sense and Disarm Traps, Beg and Pick Pocket."],
   "4.1.26": ["Your Zeal watch list and chosen Zeal source now follow your account to any PC with Mimic."],
   "4.1.25": ["Try it: the beta website's Live page shows your character's health, mana, target and spells read straight from Mimic on this PC. Nothing goes through a server.", "It stays off until you press Allow on Mimic's own page, 127.0.0.1:7777/bridge."],
   "4.1.24": ["Map: a mob pulled away and held (a Rathe councilman at the camp) no longer gets its aggro ring drawn back at its spawn point after a minute.", "That spawn point stays without a ring for up to 15 minutes, or until someone sees the mob back home."],
@@ -11336,6 +11337,8 @@ function _pipeMeleeIngest(list) {
       if (!r || typeof r.character !== 'string' || !r.character) continue;
       const at = Number(r.at);
       if (!isFinite(at) || at <= 0) continue;
+      // A skill press is not a swing: it starts a cooldown and stays out of the swing ring and the hate model.
+      if (r.event === 'press') { _meNotePress(r.character.slice(0, 40).toLowerCase(), r, at); continue; }
       const rec = {
         at,
         t: isFinite(Number(r.t)) && r.t != null ? Number(r.t) : null,
@@ -18558,6 +18561,20 @@ const _ME_SKILL_LINES = [
   // exact press. The rank is not on the pipe: a monk 63+ is taken as 3/3 until a refusal ("You can use the ability Purify
   // Body again in …") after a known press shows the real reuse (_meNoteAaRefusal → _mePurifyRank).
   { key: 'purify', label: 'Purify Body', secs: 4320, est: true, aa: true, monk: true, rx: /^You feel light wash over you, purifying your very soul\.$/ },
+  // Skills that print nothing reliable on one outcome or both (the guild lead, 2026-12-15: "its for the cooldown not the
+  // success"), started only by Zeal's press message (_meNotePress). The server starts each at reuse − 1 on every accepted
+  // press, success or fail: zone/client_packet.cpp Handle_OP_Hide/Sneak/InstillDoubt/Forage/Fishing/SenseTraps/DisarmTraps,
+  // Begging/PickPocket (one shared timer); reuse from common/features.h. `est` where an AA we cannot see shortens it
+  // (hide: AA 209; traps: Advanced Trap Negotiation). Forage and fishing skip the timer when the server refuses the press
+  // (sitting, in combat, no pole), which the press cannot tell, so a refused one shows a full timer.
+  { key: 'hide',    label: 'Hide',          secs: 7,  est: true,  rx: null },
+  { key: 'sneak',   label: 'Sneak',         secs: 6,  est: false, rx: null },
+  { key: 'instill', label: 'Instill Doubt', secs: 8,  est: false, rx: null },
+  { key: 'forage',  label: 'Forage',        secs: 49, est: false, rx: null },
+  { key: 'fishing', label: 'Fishing',       secs: 10, est: false, rx: null },
+  { key: 'senstrap', label: 'Sense Traps',  secs: 8,  est: true,  rx: null },
+  { key: 'distrap', label: 'Disarm Traps',  secs: 8,  est: true,  rx: null },
+  { key: 'beg',     label: 'Beg / Pick Pocket', secs: 8, est: false, rx: null },   // started at a literal 8, not 8 − 1
 ];
 const _ME_SKILL_BY_KEY = new Map(_ME_SKILL_LINES.map(s => [s.key, s]));
 // The cooldowns each class always sees, even before the first use this
@@ -18746,12 +18763,40 @@ function _meNotePipeCooldowns(cl, st) {
     if (!e || !(e.at > seen)) continue;
     newest = Math.max(newest, e.at);
     const w = String(e.text || '').trim().toLowerCase().replace(/^cd\s+/, '');
-    if (_ME_PIPE_WORDS[w]) _meStartSkill(cl, _ME_PIPE_WORDS[w], e.at);
-    else if (_ME_ABILITIES[w]) _meNoteAbility(cl, w, e.at);
+    if (_ME_PIPE_WORDS[w]) { if (!_mePressTimed(cl, _ME_PIPE_WORDS[w], e.at)) _meStartSkill(cl, _ME_PIPE_WORDS[w], e.at); }
+    else if (_ME_ABILITIES[w]) { if (!_mePressTimed(cl, 'ability', e.at)) _meNoteAbility(cl, w, e.at); }
     else if (_ME_AA_PIPE[w]) _meNoteAaPress(cl, _ME_AA_PIPE[w], e.at);
     else if (w.startsWith('aa ') && w.length > 3) _meNoteAaPress(cl, w.slice(3).trim().replace(/\b\w/g, ch => ch.toUpperCase()), e.at);
   }
   _mePipeSeen.set(cl, newest);
+}
+// Zeal's skill press (pipe type 11, event "press", Zeal 2026-12-15+; the guild lead, 2026-12-15: "its for the cooldown not
+// the success"). The press is the moment the server starts the skill's timer, whatever the outcome, so it is exact where the
+// log only prints one outcome (Taunt, Feign Death, Hide) or nothing. Not started from it: /shield (its timer starts only
+// when the shield takes, which the "living shield" line shows) and disciplines (the activation line knows which disc).
+const _ME_PRESS_ABILITY = { kick: 'kick', bash: 'bash', backstab: 'backstab', flying_kick: 'flying kick', round_kick: 'round kick',
+  dragon_punch: 'dragon punch', eagle_strike: 'eagle strike', tiger_claw: 'tiger claw' };
+const _ME_PRESS_SKILL = { taunt: 'taunt', feign_death: 'fd', mend: 'mend', hide: 'hide', sneak: 'sneak', instill_doubt: 'instill',
+  forage: 'forage', fishing: 'fishing', sense_traps: 'senstrap', disarm_traps: 'distrap', begging: 'beg', pick_pockets: 'beg' };
+// The keys a press now times. While a character's presses are arriving, the slower log lines for these keys are not used.
+const _ME_PRESS_KEYS = new Set(Object.values(_ME_PRESS_SKILL).concat(['ability']));
+const _ME_PRESS_FRESH_MS = 30 * 60 * 1000;
+const _mePressSeen = new Map();   // charLower → `at` of the newest press
+function _mePressTimed(cl, key, now) {
+  const at = _mePressSeen.get(cl);
+  return !!at && now - at < _ME_PRESS_FRESH_MS && _ME_PRESS_KEYS.has(key);
+}
+function _meNotePress(cl, r, at) {
+  const skill = typeof r.skill === 'string' ? r.skill : '';
+  _mePressSeen.set(cl, at);
+  if (_ME_PRESS_ABILITY[skill]) { _meNoteAbility(cl, _ME_PRESS_ABILITY[skill], at); return true; }
+  const key = _ME_PRESS_SKILL[skill];
+  if (!key) return false;
+  // A press while the timer still runs was refused by the server, which did not restart it (Expired(..., false)).
+  const cur = (_meSkillCds.get(cl) || new Map()).get(key);
+  if (cur && at < cur.at + cur.secs * 1000 - 1500) return false;
+  _meStartSkill(cl, key, at);
+  return true;
 }
 function _meNoteAbility(cl, verb, atMs) {
   const def = _ME_ABILITIES[verb];
@@ -19503,11 +19548,11 @@ function _meNoteRawLine(line, character) {
     let m = msg.indexOf('non-melee') === -1 ? _ME_SWING_RX.exec(msg) : null;
     if (m) { const d = parseEqTimestamp(line); _meNoteSwing(cl, m[1].toLowerCase(), now, line.slice(1, at), d ? d.getTime() : null); return; }
     m = _ME_ABILITY_RX.exec(msg);
-    if (m) { _meNoteAbility(cl, m[1].toLowerCase(), now); return; }
+    if (m) { if (!_mePressTimed(cl, 'ability', now)) _meNoteAbility(cl, m[1].toLowerCase(), now); return; }
     for (const s of _ME_SKILL_LINES) {
       if (!s.rx || !s.rx.test(msg)) continue;
       if (!_meSkillStartsFor(cl, s)) continue;
-      _meStartSkill(cl, s.key, now);
+      if (!_mePressTimed(cl, s.key, now)) _meStartSkill(cl, s.key, now);
       return;
     }
   }

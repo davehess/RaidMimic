@@ -33,7 +33,7 @@ describe('mimic settings', () => {
 
   it('kind is allow-listed', async () => {
     const sb = fakeSb();
-    expect(ms.KINDS).toEqual(['map']);
+    expect(ms.KINDS).toEqual(['map', 'zeal']);
     expect((await ms.putSettings(sb, 'g', 'd1', { kind: 'bogus', data: {} })).status).toBe(400);
     expect((await ms.getSettings(sb, 'g', 'd1', { kind: 'bogus' })).status).toBe(400);
     expect(sb.rows.size).toBe(0);
@@ -80,5 +80,25 @@ describe('mimic settings', () => {
     const down = { upsert: async () => null, select: async () => null };
     expect((await ms.putSettings(down, 'g', 'd1', { kind: 'map', data: {} })).status).toBe(502);
     expect((await ms.getSettings(down, 'g', 'd1', { kind: 'map' })).status).toBe(502);
+  });
+});
+
+// Kind 'zeal' (Mimic's Zeal watch list + chosen source) is account-level only.
+describe('bot settings kind zeal', () => {
+  const sb = () => { const rows = []; return { rows, upsert: async (_t, l) => { rows.push(...l); return true; }, select: async () => rows }; };
+  it('is allow-listed and account-level only', async () => {
+    expect(ms.KINDS).toContain('zeal');
+    const s = sb();
+    expect((await ms.putSettings(s, 'g', 'd', { kind: 'zeal', data: { watch: [], source: 'official' } })).status).toBe(200);
+    expect(s.rows[0].character_name).toBe('');
+    expect((await ms.putSettings(s, 'g', 'd', { kind: 'zeal', character: 'Aldenmar', data: { a: 1 } })).status).toBe(400);
+    expect(s.rows).toHaveLength(1);
+  });
+  it('GET ignores a character for zeal', async () => {
+    const seen = [];
+    const s = { select: async (_t, qs) => { seen.push(qs); return []; } };
+    const r = await ms.getSettings(s, 'g', 'd', { kind: 'zeal', character: 'Aldenmar' });
+    expect(r.status).toBe(200);
+    expect(decodeURIComponent(seen[0])).not.toMatch(/Aldenmar/);
   });
 });
