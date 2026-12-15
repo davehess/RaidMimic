@@ -103,7 +103,10 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
     // opt-in and the party worked before this check existed, so an outage must not take parties down; logged.
     // A guest link has no account to own anything, so a guest in a code party is not checked (auto mode asks the RPC,
     // which answers for the session's own discord id and refuses a guest without one).
-    if (hello.auto || identity.scope !== 'guest') {
+    // A raidmimic.com player (no guild) in a code party is not checked either (the guild lead, 2026-12-15: other guilds
+    // joining a party for one raid night should not have to register each character first). The code is the opt-in, as
+    // for a guest; auto mode still checks every player, because there the game's raid list decides who sees whom.
+    if (hello.auto || (identity.scope !== 'guest' && identity.scope !== 'player')) {
       let owned;
       try { owned = await rpc.owns(hello.token, hello.character); }
       catch {
