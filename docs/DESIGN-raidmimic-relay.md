@@ -77,6 +77,9 @@ members"). Each Mimic's Zeal pipe already knows its real group (type 6) and raid
   (`unavailable`, client retries, because a spoofed name must not get in exactly when we cannot check); a code party fails OPEN
   with a log line (the code is the opt-in and parties must survive a Supabase blip). A guest link has no account, so a guest in a
   code party is not checked; a guest in auto mode is sent to the RPC, which refuses it unless the session has a discord id.
+  **Relay 1.3.1 (2026-12-15):** a raidmimic.com player session (`scope = 'player'`, no guild) in a code party is not checked
+  either, so raiders from another guild can join a party for a night without registering each character first (the guild
+  lead, for other guilds' Rathe Council raid). Auto mode still checks every player; member sessions are still checked.
 - **Apply the migration BEFORE deploying 1.2.0:** without the function every hello's lookup errors (auto refused, code parties
   open but logging).
 - `/health` gains `auto` (the number of auto members).

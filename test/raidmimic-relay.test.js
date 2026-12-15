@@ -731,6 +731,8 @@ e2e('end to end', () => {
     [TOKEN('a')]: { player_id: 'pa', display_name: 'A', scope: 'member', guild_id: 'wolfpack', hub_plan: null, tier: 'pro', trial_ends_at: null },
     [TOKEN('b')]: { player_id: 'pb', display_name: 'B', scope: 'player', guild_id: '~player', hub_plan: null, tier: 'free', trial_ends_at: null },
     [TOKEN('c')]: { player_id: 'pc', display_name: 'C', scope: 'player', guild_id: '~player', hub_plan: null, tier: 'free', trial_ends_at: null },
+    // A member with no trial yet: still ownership-checked in a code party, and eligible for a trial on create.
+    [TOKEN('d')]: { player_id: 'pd', display_name: 'D', scope: 'member', guild_id: 'wolfpack', hub_plan: null, tier: 'free', trial_ends_at: null },
   };
   const trials = [];
   // Ownership: by default every hello owns its character; a test sets `owns` to a function/Error to change that.
@@ -983,10 +985,24 @@ e2e('end to end', () => {
       expect(relay.autos.size).toBe(0);
     });
 
+    it('a raidmimic.com player in a code party is not checked; in auto mode it still is', async () => {
+      owns = () => false;                                        // nobody owns anything
+      const port = await boot();
+      const p = client(port); await p.opened; hello(p, { token: TOKEN('b'), create: true, character: 'Zarrin' });
+      const w = await next(p, 'welcome');                        // a player (scope 'player') creates a code party anyway
+      expect(w.party).toMatch(lib.CODE_RE);
+      const q = client(port); await q.opened; hello(q, { token: TOKEN('c'), party: w.party, character: 'Nyssara' });
+      expect((await next(q, 'welcome')).party).toBe(w.party);   // and another player joins it
+      const m = client(port); await m.opened; hello(m, { token: TOKEN('a'), party: w.party, character: 'Brackwyn' });
+      expect((await next(m, 'error')).code).toBe('not_your_character');   // a member session is still checked
+      const x = client(port); await x.opened; autoHello(x, TOKEN('b'), 'Zarrin');
+      expect((await next(x, 'error')).code).toBe('not_your_character');   // auto mode checks a player too
+    });
+
     it('does not start a trial for a hello that failed the ownership check', async () => {
       owns = () => false;
       const port = await boot();
-      const x = client(port); await x.opened; hello(x, { token: TOKEN('c'), create: true, character: 'Zarrin' });
+      const x = client(port); await x.opened; hello(x, { token: TOKEN('d'), create: true, character: 'Zarrin' });
       expect((await next(x, 'error')).code).toBe('not_your_character');
       expect(trials).toEqual([]);
     });
