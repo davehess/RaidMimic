@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.26": ["Your Zeal watch list and chosen Zeal source now follow your account to any PC with Mimic."],
   "4.1.25": ["Try it: the beta website's Live page shows your character's health, mana, target and spells read straight from Mimic on this PC. Nothing goes through a server.", "It stays off until you press Allow on Mimic's own page, 127.0.0.1:7777/bridge."],
   "4.1.24": ["Map: a mob pulled away and held (a Rathe councilman at the camp) no longer gets its aggro ring drawn back at its spawn point after a minute.", "That spawn point stays without a ring for up to 15 minutes, or until someone sees the mob back home."],
   "4.1.23": ["Rathe Council card: ↺ reset now takes two presses, and keeps councilmen that died in the last 7 minutes, since the server still counts them.", "Map: the \"port\" labels are larger and sit at the top of each box."],
@@ -62758,7 +62759,9 @@ const _settingsCache = new Map();   // 'kind|character' -> { at, val }
 const _settingsPuts = new Map();    // 'kind|character' -> { timer, body }
 let _settingsRetryAt = 0;
 const _settingsEmpty = () => ({ account: null, character: null, updated_at: null });
-const _settingsKind = (k) => (k === 'map' ? k : '');
+const _settingsKind = (k) => (k === 'map' || k === 'zeal' ? k : '');
+// 'zeal' (Mimic's Zeal watch list + chosen source) lives at the account level only: never keyed by the active character.
+const _settingsAccountOnly = (k) => k === 'zeal';
 const _settingsChar = (c) => { const s = String(c == null ? '' : c).trim(); return /^[A-Za-z][A-Za-z' `-]{0,31}$/.test(s) ? s : ''; };
 function _settingsGet(kind, character, done) {
   const key = kind + '|' + character.toLowerCase(), now = Date.now(), hit = _settingsCache.get(key);
@@ -62799,7 +62802,7 @@ function _handleSettingsGet(req, res) {
   try { q = new URL(req.url, 'http://127.0.0.1').searchParams; } catch { return send(200, _settingsEmpty()); }
   const kind = _settingsKind(q.get('kind'));
   if (!kind) return send(400, { error: 'kind is required' });
-  const ch = _settingsChar(q.get('character')) || _mapActiveCharacter(Date.now()) || '';
+  const ch = _settingsAccountOnly(kind) ? '' : (_settingsChar(q.get('character')) || _mapActiveCharacter(Date.now()) || '');
   try { _settingsGet(kind, ch, (v) => send(200, v)); } catch { send(200, _settingsEmpty()); }
 }
 async function _handleSettingsPut(req, res) {
@@ -62809,7 +62812,7 @@ async function _handleSettingsPut(req, res) {
   try { b = JSON.parse((await _readBody(req, 64 * 1024)) || '{}'); } catch (e) { return send(/too large/.test(String(e && e.message)) ? 413 : 400, { error: 'bad body' }); }
   const kind = _settingsKind(b && b.kind);
   if (!kind || !b.data || typeof b.data !== 'object' || Array.isArray(b.data)) return send(400, { error: 'kind and data are required' });
-  const wantChar = b.character != null && b.character !== '';
+  const wantChar = !_settingsAccountOnly(kind) && b.character != null && b.character !== '';
   const ch = wantChar ? (_settingsChar(b.character) || _mapActiveCharacter(Date.now()) || '') : '';
   if (wantChar && !ch) return send(202, { ok: false });   // a character-level save with no character known: nothing to key it by
   try { _settingsPut(kind, ch, b.data); } catch { void 0; }
