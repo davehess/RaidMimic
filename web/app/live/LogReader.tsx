@@ -259,6 +259,7 @@ export default function LogReader() {
   const who = files.find(f => f.name === picked)?.character;
   const zealHud = zeal ? toHud(zeal) : null;
   const zealStale = zeal ? isStale(zeal, zealNow) : false;
+  const zealLive = !!zeal && !zealStale;   // Zeal's block above already names the character and the target
   const zealMe: Me | null = zealHud
     ? { character: zealHud.character, hp: zealHud.hp, mana: zealHud.mana,
         no_mana: zealHud.mana.pct == null || zealHud.mana.max === 0,
@@ -323,15 +324,19 @@ export default function LogReader() {
 
       {reading ? (
         <div className="space-y-3 rounded-lg border border-border bg-panel p-4 text-text">
-          <div className="flex items-baseline justify-between gap-2">
-            <b className="text-lg text-[rgb(var(--wp-bone))]">{who}</b>
-            <span className="truncate text-sm text-text2">{live.zone ?? ''}</span>
-          </div>
+          {zealLive && !live.zone ? null : (
+            <div className="flex items-baseline justify-between gap-2">
+              <b className="text-lg text-[rgb(var(--wp-bone))]">{zealLive ? '' : who}</b>
+              <span className="truncate text-sm text-text2">{live.zone ?? ''}</span>
+            </div>
+          )}
 
-          <div className="flex justify-between gap-2 text-sm">
-            <span className="text-text2">Target</span>
-            <span className="truncate">{live.target ?? 'none'}</span>
-          </div>
+          {zealLive ? null : (
+            <div className="flex justify-between gap-2 text-sm">
+              <span className="text-text2">Target</span>
+              <span className="truncate">{live.target ?? 'none'}</span>
+            </div>
+          )}
 
           <div className="flex justify-between text-sm">
             <span className="text-text2">Fight DPS</span>
