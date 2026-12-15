@@ -8,6 +8,8 @@ import {
   initialState, parseLine, reduce, tick, fightNow, takenNow, characterFromLogName, growingLog,
   type LiveState,
 } from '@/lib/eqLogLive';
+import { parseSnapshot, toHud, isStale, type Snapshot } from '@/lib/zealSnapshot';
+import { Hud, type Me } from './LiveFromPc';
 
 const READ_MS = 1000;
 const MAX_CHUNK = 2_000_000;   // a bigger jump than this (game paused, disk copy) is skipped, not parsed
@@ -58,6 +60,16 @@ async function listLogs(dir: DirHandle): Promise<LogFile[]> {
   return out.sort((a, b) => b.modified - a.modified);
 }
 
+// Zeal's /pipefile writes zeal_live_<Character>.json into the same folder (web/lib/zealSnapshot.ts).
+async function findZeal(dir: DirHandle, character: string): Promise<FileHandle | null> {
+  const want = `zeal_live_${character}.json`.toLowerCase();
+  for await (const e of dir.values()) {
+    if (e.kind === 'file' && e.name.toLowerCase() === want) return e as FileHandle;
+  }
+  return null;
+}
+const ZEAL_MS = 500;
+
 // Follow the log that grows (growingLog), unless the player picked one by hand.
 const FOLLOW_MS = 4000;
 const AUTO = '__auto';
@@ -80,9 +92,24 @@ export default function LogReader() {
   const sizes = useRef(new Map<string, number>());
   const [follow, setFollow] = useState(true);
   const followRef = useRef(true);
+  const dirRef = useRef<DirHandle | null>(null);
+  const zealFile = useRef<FileHandle | null>(null);
+  const zealMod = useRef(-1);   // last seq shown
+  const zealBusy = useRef(false);
+  const [zeal, setZeal] = useState<Snapshot | null>(null);
+  const [zealNow, setZealNow] = useState(() => Date.now());
+
+  // Look for this character's Zeal file; a different character or a missing file clears the block.
+  const refreshZeal = useCallback(async (d: DirHandle, character: string | undefined) => {
+    let h: FileHandle | null = null;
+    try { h = character ? await findZeal(d, character) : null; } catch { /* folder unreadable: none */ }
+    if (h?.name !== zealFile.current?.name) { zealMod.current = -1; if (!h) setZeal(null); }
+    zealFile.current = h;
+  }, []);
 
   const open = useCallback(async (d: DirHandle) => {
     setError(null);
+    dirRef.current = d;
     try {
       const list = await listLogs(d);
       sizes.current = new Map(list.map(f => [f.name, f.size]));
@@ -100,6 +127,8 @@ export default function LogReader() {
     pos.current = file.size;
     carry.current = '';
     setLive(initialState());
+    setZeal(null);
+    if (dirRef.current) await refreshZeal(dirRef.current, f.character);
   }
 
   useEffect(() => {
@@ -178,6 +207,7 @@ export default function LogReader() {
       const grew = growingLog(list, sizes.current);
       sizes.current = new Map(list.map(f => [f.name, f.size]));
       setFiles(prev => (prev.map(f => f.name).join('|') === list.map(f => f.name).join('|') ? prev : list));
+      await refreshZeal(dir, current.current?.character);
       if (!followRef.current || !grew || grew === current.current?.name) return;
       const f = list.find(x => x.name === grew);
       if (!f) return;
@@ -185,6 +215,28 @@ export default function LogReader() {
     }, FOLLOW_MS);
     return () => clearInterval(id);
   }, [dir, needsResume]);
+
+  // Zeal file: every 500 ms while visible, read only when its lastModified moved, never two reads at once.
+  useEffect(() => {
+    if (!dir || needsResume) return;
+    const id = setInterval(async () => {
+      const h = zealFile.current;
+      if (document.visibilityState !== 'visible' || zealBusy.current || !h) return;
+      zealBusy.current = true;
+      try {
+        // Zeal keeps this file open and rewrites it in place (held in memory), so its modified time can lag:
+        // read it every tick (a few KB from the cache) and let `seq` say whether anything changed.
+        const file = await h.getFile();
+        setZealNow(Date.now());
+        const snap = parseSnapshot(await file.slice(0, file.size).text());
+        if (!snap || snap.seq === zealMod.current) return;   // half-written or unchanged
+        zealMod.current = snap.seq;
+        setZeal(snap);
+      } catch { /* mid-rewrite or gone: the next tick or rescan sorts it out */ }
+      finally { zealBusy.current = false; }
+    }, ZEAL_MS);
+    return () => clearInterval(id);
+  }, [dir, needsResume, picked]);
 
   async function switchTo(name: string) {
     const auto = name === AUTO;
@@ -205,6 +257,13 @@ export default function LogReader() {
   const taken = takenNow(live, now);
   const reading = !!dir && !needsResume && !!current.current;
   const who = files.find(f => f.name === picked)?.character;
+  const zealHud = zeal ? toHud(zeal) : null;
+  const zealStale = zeal ? isStale(zeal, zealNow) : false;
+  const zealMe: Me | null = zealHud
+    ? { character: zealHud.character, hp: zealHud.hp, mana: zealHud.mana,
+        no_mana: zealHud.mana.pct == null || zealHud.mana.max === 0,
+        target: zealHud.target ? { name: zealHud.target.name, hp_pct: zealHud.target.hp_pct } : null }
+    : null;
 
   return (
     <section className="mt-6 space-y-4">
@@ -234,6 +293,33 @@ export default function LogReader() {
       </div>
 
       {error ? <p role="status" className="text-sm text-red">{error}</p> : null}
+
+      {reading && zeal ? (
+        <div className="space-y-2">
+          <p role="status" className={`text-sm ${zealStale ? 'text-gold' : 'text-green'}`}>
+            {zealStale ? 'Zeal stopped' : 'Zeal live'}
+          </p>
+          <Hud me={zealMe!} />
+          {zealHud && zealHud.group.length > 0 ? (
+            <ul className="m-0 list-none space-y-1 rounded-lg border border-border bg-panel p-4 text-sm" aria-label="Group">
+              {zealHud.group.map(g => (
+                <li key={g.name} className="flex items-center justify-between gap-3">
+                  <span className="truncate">{g.name}</span>
+                  <span className="flex w-28 shrink-0 items-center gap-2">
+                    <span role="progressbar" aria-label={`${g.name} health`} aria-valuemin={0} aria-valuemax={100}
+                      aria-valuenow={Math.round(g.hp_pct ?? 0)} className="h-2 flex-1 overflow-hidden rounded-full bg-raised">
+                      <span className="block h-full rounded-full bg-red" style={{ width: `${g.hp_pct ?? 0}%` }} />
+                    </span>
+                    <span className="w-9 text-right tabular-nums text-text2">{g.hp_pct == null ? '–' : `${Math.round(g.hp_pct)}%`}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : reading ? (
+        <p className="text-sm text-text2">Health, mana and target show here with /pipefile on (Wolf Pack Zeal test build).</p>
+      ) : null}
 
       {reading ? (
         <div className="space-y-3 rounded-lg border border-border bg-panel p-4 text-text">
