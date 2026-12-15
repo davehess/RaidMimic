@@ -2247,10 +2247,13 @@ function _zealMeleeNote(obj) {
   if (!d || typeof d !== 'object') return;
   const s = (v, n) => (typeof v === 'string' ? v.slice(0, n) : undefined);
   const num = (v) => (typeof v === 'number' && isFinite(v) ? v : undefined);
+  // event 'press' (Zeal 2026-12-15+): a skill the player used, sent whether or not chat shows anything; the agent starts
+  // that skill's cooldown from it. pressed (specials only): false for a server-added extra (Technique of Master Wu).
   _zealPending.melee.push({
     character: obj.character.slice(0, 40), at: Date.now(), t: num(d.t), hand: s(d.hand, 12), result: s(d.result, 16),
     damage: num(d.damage), skill_type: num(d.skill_type), target: s(d.target, 64), target_id: num(d.target_id),
-    anim: num(d.anim),
+    anim: num(d.anim), event: s(d.event, 12), skill: s(d.skill, 24), special: s(d.special, 24),
+    pressed: typeof d.pressed === 'boolean' ? d.pressed : undefined, disc_id: num(d.disc_id),
   });
   if (_zealPending.melee.length > 2000) _zealPending.melee.splice(0, _zealPending.melee.length - 2000);
 }

@@ -49,7 +49,7 @@ const dsSlack = agent.match(/const DS_UNLISTED_SLACK = [^\n]+/)[0];
 const slainRx = agent.match(/const _SLAIN_BY_RX {2}= [^\n]+/)[0] + '\n' + agent.match(/const _SLAIN_YOU_RX = [^\n]+/)[0];
 
 const EXPORTS = ['_serializeMeState', '_meNoteRawLine', '_meTick', '_meSwingState', '_meHands', '_meSwings',
-  '_meCooldowns', '_meDisc', '_meDiscReuseSecs', '_meTargetExtras', '_discReadyAt', '_mobInfoByName', '_zealState',
+  '_meCooldowns', '_meNotePress', '_meDisc', '_meDiscReuseSecs', '_meTargetExtras', '_discReadyAt', '_mobInfoByName', '_zealState',
   '_meNoteHit', '_meMobTallies', '_npcHtFor', '_meNoteCastFailed', '_tickEnrageWarn', '_meNoteMobDeath', '_dsKindOf', '_meClickies', '_noteClickyUse',
   '_noteClickyRecharged', '_noteClickyOutcomeLine',
   '_xpNoteRawLine', '_xpPending', '_xpFlush',
@@ -296,6 +296,48 @@ describe('cooldowns — combat abilities, Mend, Taunt', () => {
     clock -= 1500;
     // 8 s base at 100% haste: 8 × 100 / 200 − 1 = 3 s.
     expect(h2._meCooldowns('rethlan', clock).find(c => c.key === 'ability').total_ms).toBe(3000);
+  });
+
+  // Zeal's skill press (pipe type 11, event "press"): the moment the server starts the timer, whatever the outcome
+  // (the guild lead, 2026-12-15: "its for the cooldown not the success").
+  const press = (h, who, skill, at = clock) => h._meNotePress(who.toLowerCase(), { skill }, at);
+  it('a press starts the timer with no log line at all (a failed taunt, a non-rogue hide)', () => {
+    const h = load();
+    expect(press(h, 'Aldenmar', 'taunt')).toBe(true);
+    expect(press(h, 'Aldenmar', 'hide')).toBe(true);
+    const cds = h._meCooldowns('aldenmar', clock);
+    expect(cds.find(c => c.key === 'taunt').ms_left).toBe(5_000);
+    expect(cds.find(c => c.key === 'hide')).toMatchObject({ ms_left: 7_000, est: true });
+  });
+  it('a press inside a running timer was refused by the server and changes nothing', () => {
+    const h = load();
+    press(h, 'Aldenmar', 'feign_death');
+    const first = h._meCooldowns('aldenmar', clock).find(c => c.key === 'fd').ms_left;
+    clock += 2000;
+    expect(press(h, 'Aldenmar', 'feign_death')).toBe(false);
+    expect(h._meCooldowns('aldenmar', clock).find(c => c.key === 'fd').ms_left).toBe(first - 2000);
+  });
+  it('the slower log line does not move a timer the press started', () => {
+    const h = load();
+    press(h, 'Aldenmar', 'taunt');
+    clock += 1500;
+    say(h, 'Aldenmar', 'You taunt a gnoll to ignore others and attack you!');
+    expect(h._meCooldowns('aldenmar', clock).find(c => c.key === 'taunt').ms_left).toBe(3_500);
+  });
+  it('combat-ability presses feed the shared ability timer; begging and pick pockets share one', () => {
+    const h = load();
+    press(h, 'Rethlan', 'flying_kick');
+    expect(h._meCooldowns('rethlan', clock).find(c => c.key === 'ability').label).toBe('Flying Kick');
+    press(h, 'Rethlan', 'begging');
+    clock += 3000;
+    expect(press(h, 'Rethlan', 'pick_pockets')).toBe(false);
+    expect(h._meCooldowns('rethlan', clock).find(c => c.key === 'beg').ms_left).toBe(5_000);
+  });
+  it('/shield and discipline presses start nothing (their own lines know whether it took)', () => {
+    const h = load();
+    expect(press(h, 'Corvale', 'shield')).toBe(false);
+    expect(press(h, 'Corvale', 'discipline')).toBe(false);
+    expect(h._meCooldowns('corvale', clock).filter(c => c.seen)).toEqual([]);
   });
 
   it('Mend (every outcome) and Taunt have timers of their own', () => {

@@ -67,7 +67,16 @@ describe('agent _pipeMeleeOf', () => {
   const src = readSource(AGENT_INDEX);
   const block = sliceBlock(src, 'const _WEAVE_AUTO = new Set', '// ── end pipe melee ──');
   const { _pipeMeleeOf, _pipeMeleeIngest, _pipeMeleeRing } = evalBlock(
-    block.replace(/^function _weaveOf[\s\S]*?\n}\n/m, ''), ['_pipeMeleeOf', '_pipeMeleeIngest', '_pipeMeleeRing']);
+    'const __presses = []; globalThis.__presses = __presses; function _meNotePress(cl, r, at) { __presses.push([cl, r.skill, at]); }\n'
+    + block.replace(/^function _weaveOf[\s\S]*?\n}\n/m, ''), ['_pipeMeleeOf', '_pipeMeleeIngest', '_pipeMeleeRing']);
+
+  it('a skill press goes to the cooldowns, never into the swing ring', () => {
+    const before = (_pipeMeleeRing.get('brackwyn') || []).length;
+    const n = _pipeMeleeIngest([{ character: 'Brackwyn', at: 5000, event: 'press', skill: 'taunt', skill_type: 73 }]);
+    expect(n).toBe(0);
+    expect((_pipeMeleeRing.get('brackwyn') || []).length).toBe(before);
+    expect(globalThis.__presses).toContainEqual(['brackwyn', 'taunt', 5000]);
+  });
 
   const rec = (at, hand, result = 'hit', damage = 100, skill = 4) => ({ at, t: at, hand, result, damage, skill });
   const ring = [
