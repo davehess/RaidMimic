@@ -70,7 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
-  "4.1.30": ["Mob Info on a Rathe Councilman or Warlord Gintolaken shows how long the Council can still be weakened after Gintolaken's death (84 hours), or how long ago it closed.", "Mimic now also asks your guild when Gintolaken last died, so the time shows even if your own log never saw the kill. The Rathe Council card uses the same time."],
+  "4.1.31": ["Mob Info on a Rathe Councilman or Warlord Gintolaken shows how long the Council can still be weakened after Gintolaken's death (84 hours), or how long ago it closed.", "Mimic now also asks your guild when Gintolaken last died, so the time shows even if your own log never saw the kill. The Rathe Council card uses the same time."],
   "4.1.29": ["Map: spawn timers and watches from your guild now arrive with Mimic's regular check-in instead of a separate request every 10 seconds, so the Map is lighter on your connection.", "Map: only a kill Mimic has tied to a spawn point is shared with the guild; a best-guess kill still starts your own timer."],
   "4.1.28": ["Command Center: a Your cooldowns line shows every cooldown the HUD has (kick, taunt, shield, mend and the rest) beside your discipline, green when ready."],
   "4.1.27": ["With the newest Zeal test build, your cooldowns start the moment you press the skill, even when nothing shows in chat (a taunt or feign death that fails, a hide).", "New timers once you use them: Hide, Sneak, Instill Doubt, Forage, Fishing, Sense and Disarm Traps, Beg and Pick Pocket."],
