@@ -104,6 +104,18 @@ next touch one rather than assuming a missing row means a missing doc.
 
 ## The work ledger
 
+- **🧪 2026-12-16 — Mob Info: Ginto's 84-hour council window (agent 4.1.30, Mimic beta; needs bot 4.1.51 for the raid's kill time).**
+  The guild lead: *"add Ginto's 84 hour council window to Mob Info."* The server's script depops a hidden marker on Warlord
+  Gintolaken's death and brings it back 84 h later; while it is up the Rathe Councilmen never advance their damage stages
+  (`#Warlord_Gintolaken.lua:61-67`, `A_Rathe_Councilman.lua:91-94`, quarm-quests 05a3ec0). In a guild instance the 84 h survive
+  a zone unload (`eq.get_zone_guild_id() > 1`); in the open zone an unload or quake can bring the marker back early, which the
+  chip's tooltip says. The kill time is the newer of this PC's log and the bot's `GET /api/agent/ginto-kill` (asked at most every
+  5 min, only in Plane of Earth B or with a councilman / Gintolaken targeted, never dormant, guest or dry-run; a failure keeps the
+  last value). The mob-info payload carries `council_window: { at, until, source }` (absolute ms, else null); `mobinfo.html`
+  draws one chip, green with the time left, muted "closed Nh ago", none when no kill is known. The Command Center council card
+  reads the same time. `test/ginto-council-window.test.js`. Open: no Mimic version bump (the park stays); the chip needs a
+  beta Mimic cut to reach anyone.
+
 - **🧪 2026-12-11 — Target Info: "reaches you in ~Ns" beside Distance (Mimic beta, no agent change).** The guild lead:
   *"if we can figure out when a mob will reach you if stationary from calculated runspeed and position can we give how many
   seconds until they reach you in a straight line? for knowing how long a camp out could take you easy"*. Straight-line

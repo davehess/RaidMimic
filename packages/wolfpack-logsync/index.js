@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.30": ["Mob Info on a Rathe Councilman or Warlord Gintolaken shows how long the Council can still be weakened after Gintolaken's death (84 hours), or how long ago it closed.", "Mimic now also asks your guild when Gintolaken last died, so the time shows even if your own log never saw the kill. The Rathe Council card uses the same time."],
   "4.1.29": ["Map: spawn timers and watches from your guild now arrive with Mimic's regular check-in instead of a separate request every 10 seconds, so the Map is lighter on your connection.", "Map: only a kill Mimic has tied to a spawn point is shared with the guild; a best-guess kill still starts your own timer."],
   "4.1.28": ["Command Center: a Your cooldowns line shows every cooldown the HUD has (kick, taunt, shield, mend and the rest) beside your discipline, green when ready."],
   "4.1.27": ["With the newest Zeal test build, your cooldowns start the moment you press the skill, even when nothing shows in chat (a taunt or feign death that fails, a hide).", "New timers once you use them: Hide, Sneak, Instill Doubt, Forage, Fishing, Sense and Disarm Traps, Beg and Pick Pocket."],
@@ -65674,6 +65675,9 @@ function buildMobInfo() {
     // What the server's script does to this mob's fight that no spell or ability shows (hate drops, leash wipes,
     // reset-and-heal): [{type, ..., script}] from the bundled quest-scripted dataset, or null (scriptMechanicsFor).
     script_mechanics: scriptMechanicsFor(st.target_name, myZoneId, cached && cached.mob ? cached.mob.id : null),
+    // The Rathe Council's 84 h weakening window after Warlord Gintolaken's death, on a councilman or on him:
+    // { at, until, source: 'log' | 'raid' } in absolute ms (the overlay counts down on its own clock), or null.
+    council_window: _councilWindowPayload(st.target_name, selfChar),
     // How this mob hits, from the melee verbs seen: { seen, slash, pierce, blunt, max, verbs } or
     // null until one was seen (noteMobMelee). Local only; the overlay draws nothing for null.
     target_hits:    mobHitTypesFor(st.target_name),
@@ -69542,6 +69546,40 @@ function councilSlain(state, nowMs) {
 // raider's kill is not seen here. `state.ginto_at` is the kill time (ms), 0 when none has been seen.
 const COUNCIL_WEAKEN_MS = 84 * 3600 * 1000;
 function gintoSlain(state, nowMs) { state.ginto_at = nowMs; }
+// The guild's own kill time from the bot (GET /api/agent/ginto-kill: the newest confirmed Gintolaken encounter), kept apart from
+// this PC's log time so the newer of the two wins (the guild lead, 2026-12-16: "add Ginto's 84 hour council window to Mob Info").
+// A time in the future (past a minute of clock skew) is refused. In a guild instance the 84 h survive a zone unload
+// (`eq.get_zone_guild_id() > 1`); in the open zone an unload or quake can bring the marker back early, so the chip's tip says so
+// (#Warlord_Gintolaken.lua:61-67; A_Rathe_Councilman.lua:91-94, quarm-quests 05a3ec0).
+function gintoRaidNote(state, atMs, nowMs) {
+  const at = Number(atMs);
+  if (!Number.isFinite(at) || at <= 0 || at > nowMs + 60000) return false;
+  state.ginto_raid_at = at;
+  return true;
+}
+// The window both the council card and Mob Info draw: { at, until, source } (absolute ms, so the payload is byte-stable
+// between polls), the newer of the log's and the bot's kill time; null when neither is known. A tie reads as the log.
+function gintoWindow(state) {
+  const logAt = Number(state && state.ginto_at) || 0;
+  const raidAt = Number(state && state.ginto_raid_at) || 0;
+  const at = Math.max(logAt, raidAt);
+  if (!(at > 0)) return null;
+  return { at, until: at + COUNCIL_WEAKEN_MS, source: raidAt > logAt ? 'raid' : 'log' };
+}
+const _isGintoName = (n) => /^warlord gintolaken$/i.test(String(n || '').replace(/^#/, '').replace(/_/g, ' ').trim());
+// Mob Info's `council_window`: only on a Rathe Councilman or Warlord Gintolaken, only when a kill is known.
+function councilWindowFor(targetName, state) {
+  return (_isCouncilName(targetName) || _isGintoName(targetName)) ? gintoWindow(state) : null;
+}
+// May the agent ask the bot now? At most every 5 minutes, only while the character is in Plane of Earth B or Mob Info's
+// target is a councilman / Gintolaken, and never while dormant (kill switch or version floor), as a guest, dry-run, or with
+// no guild link.
+const GINTO_RAID_EVERY_MS = 5 * 60_000;
+function gintoRaidDue(c) {
+  if (!c.canAsk || c.down || c.guest || c.inflight) return false;
+  if (!(c.inZone || c.councilTarget)) return false;
+  return c.now >= (c.nextAt || 0);
+}
 // ↺ on the card (the guild lead, 2026-12-13, raid night: "we wiped on rathe council but can't reset the HP totals"). The card
 // keeps its councilmen through deaths, zoning and restarts on purpose, so after a wipe it showed the dead fight's HP and
 // mez clocks. Reset forgets every living councilman and ignores any reading taken before the press; the next targets refill it.
@@ -69584,9 +69622,9 @@ function councilCard(state, nowMs) {
     .concat(dead.map(m => (m.dead_guess ? { id: m.id, dead_at: m.dead_at, back_at: m.dead_at + COUNCIL_RESPAWN_S * 1000, dead_guess: true }
       : { id: m.id, dead_at: m.dead_at, back_at: m.dead_at + COUNCIL_RESPAWN_S * 1000 })));
   const seen = all.length;
-  const gAt = Number(state.ginto_at) || 0;
-  // Null when this PC never saw a kill: most raiders' logs never print it, so the card says nothing rather than "closed".
-  const weaken = gAt > 0 ? { until: gAt + COUNCIL_WEAKEN_MS } : null;
+  // Null when no kill is known (this PC's log never printed it and the bot has none): the card says nothing rather than "closed".
+  const gw = gintoWindow(state);
+  const weaken = gw ? { until: gw.until } : null;
   return {
     seen, down: dead.length, weaken,
     back_at: dead.length ? dead[0].dead_at + COUNCIL_RESPAWN_S * 1000 : null,
@@ -69594,10 +69632,39 @@ function councilCard(state, nowMs) {
     low, rows,
   };
 }
+// Ask the bot for the guild's Gintolaken kill time (gintoRaidDue gates it). A failure or a null keeps the last value; the
+// next ask is 5 minutes after this one whatever happens, so a down bot is not hammered.
+const _gintoRaid = { nextAt: 0, inflight: false };
+function _gintoRaidMaybeAsk(character, inZone, councilTarget) {
+  const opts = _uploadOpts;
+  let down = false; try { down = _controlStandDown().down; } catch { void 0; }
+  const now = Date.now();
+  if (!gintoRaidDue({ now, nextAt: _gintoRaid.nextAt, inflight: _gintoRaid.inflight, inZone, councilTarget, down,
+    canAsk: !!(opts && !opts.dryRun && opts.botUrl && opts.token), guest: _isGuestChar(character) })) return;
+  _gintoRaid.inflight = true; _gintoRaid.nextAt = now + GINTO_RAID_EVERY_MS;
+  (async () => {
+    try {
+      const base = opts.botUrl.replace(/\/encounter(\?.*)?$/, '');
+      const r = await fetch(`${base}/ginto-kill`, { headers: { Authorization: `Bearer ${opts.token}` } });
+      if (!r.ok) return;
+      const j = await r.json();
+      if (j) gintoRaidNote(_council, j.at, Date.now());
+    } catch { /* keep the last value */ }
+  })().finally(() => { _gintoRaid.inflight = false; });
+}
+// Mob Info's payload field. Looking at a councilman or Gintolaken is itself a reason to ask the bot (gate above).
+function _councilWindowPayload(targetName, character) {
+  try {
+    if (!(_isCouncilName(targetName) || _isGintoName(targetName))) return null;
+    _gintoRaidMaybeAsk(character, false, true);
+    return councilWindowFor(targetName, _council);
+  } catch { return null; }
+}
 function _councilSnapshot(character, nowMs) {
   if (!character || _isGuestChar(character)) return null;
   const k = Object.keys(_zealState || {}).find(c => c.toLowerCase() === String(character).toLowerCase());
   const st = k ? _zealState[k] : null;
+  _gintoRaidMaybeAsk(character, !!st && Number(st.zone) === COUNCIL_ZONE_ID, false);
   // Out of the zone (zoning, dead, rezzing, the bind point) the card KEEPS its councilmen (the guild lead, 2026-12-06, mid-raid:
   // "RATHE Council section of command center can't lose its targets while we're zoning or retargetting after rez"). It used
   // to clear the moment your zone changed. Now: the raid's shared targets keep feeding it while you are away, your own Zeal

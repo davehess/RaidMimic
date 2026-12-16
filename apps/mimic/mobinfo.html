@@ -289,6 +289,9 @@
   .spec .chip.sight.cancelled{opacity:.55;border-style:dashed}
   /* hit types — observed in the fight, not catalogued: slate, apart from the purple catalogue chips */
   .spec .chip.hits{background:#1f2733;color:var(--wp-text);border-color:var(--wp-border)}
+  /* the Rathe Council window (Ginto's 84 h): green while it is open, muted once closed; the platform tokens, no new colour */
+  .spec .chip.cwin.ok{background:transparent;color:var(--wp-green);border-color:var(--wp-green)}
+  .spec .chip.cwin.mute{background:transparent;color:var(--wp-dim);border-color:var(--wp-border)}
   /* the Suggested line: plain, so the red warn chips stay the only alarm; "Defensive at pull" adds .warn */
   .spec .chip.sug:not(.warn){background:transparent;color:var(--wp-text);border-color:var(--wp-border)}
   #empty{color:rgba(255,255,255,0.5);font-size:12px;text-shadow:0 1px 2px #000;padding:4px 0}
@@ -714,6 +717,46 @@
     }
     return out;
   }
+  // The Rathe Council's 84-hour window after Warlord Gintolaken dies (the guild lead, 2026-12-16: "add Ginto's 84 hour
+  // council window to Mob Info"). The agent sends mobInfo.council_window = { at, until, source } in absolute ms, only on a
+  // councilman or on him and only when a kill is known (null otherwise: no chip, never "closed"). The server's script
+  // keeps the councilmen from advancing their damage stages while its marker is up (A_Rathe_Councilman.lua:91-94,
+  // #Warlord_Gintolaken.lua:61-67). The html string is byte-stable (data-* only); paintCouncilWindow fills the text each second
+  // from this clock, like the mez timers, so a ticking minute never rewrites the body.
+  function cwFmt(ms){
+    var m = Math.max(0, Math.ceil(ms / 60000)), h = Math.floor(m / 60);
+    return h > 0 ? h + 'h ' + (m % 60) + 'm' : m + 'm';
+  }
+  function cwWhen(ms){
+    try { return new Date(ms).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; }
+  }
+  function councilWindowView(until, at, now){
+    until = Number(until); at = Number(at);
+    if (!(until > 0) || !(at > 0)) return null;
+    var open = until > now;
+    var tip = 'Warlord Gintolaken died ' + cwWhen(at) + '; the Rathe Council ' + (open ? 'can be' : 'could be') + ' weakened for 84 hours, until ' + cwWhen(until)
+            + '. In the open zone a zone reset can close it early.';
+    if (open) return { text: 'Council window \u00b7 ' + cwFmt(until - now) + ' left', cls: 'ok', tip: tip };
+    var ago = Math.floor((now - until) / 60000), h = Math.floor(ago / 60);
+    return { text: 'Council window closed ' + (h > 0 ? h + 'h' : ago + 'm') + ' ago', cls: 'mute', tip: tip };
+  }
+  function councilWindowChip(cw){
+    if (!cw || !(Number(cw.until) > 0) || !(Number(cw.at) > 0)) return '';
+    return '<span class="chip cwin" data-until="' + Number(cw.until) + '" data-at="' + Number(cw.at) + '">Council window</span>';
+  }
+  function paintCouncilWindow(root, now){
+    if (!root || !root.querySelectorAll) return;
+    var els = root.querySelectorAll('.cwin');
+    for (var i = 0; i < els.length; i++) {
+      var v = councilWindowView(els[i].getAttribute('data-until'), els[i].getAttribute('data-at'), now);
+      if (!v) continue;
+      if (els[i].textContent !== v.text) els[i].textContent = v.text;
+      var cls = 'chip cwin ' + v.cls;
+      if (els[i].className !== cls) els[i].className = cls;
+      if (els[i].title !== v.tip) els[i].title = v.tip;
+    }
+  }
+  setInterval(function(){ paintCouncilWindow(document, Date.now()); }, 1000);
   // ── Attack speed + the Suggested line (the guild lead, 2026-12-02: "mob attack speed into the target info ... suggest
   // Warrior or knight tank, CH or fast heals ... use our past kills and who tanked"). Every number is the bot's ESTIMATE
   // from the catalog (utils/mobCombat.js: attack_delay in tenths of a second, max_dps_est = max hit x swings a round / delay).
@@ -2208,6 +2251,7 @@
       chips += slowMitChip(mob);
       chips += socialChip(mob);
       chips += scriptChips(mi.script_mechanics);
+      chips += councilWindowChip(mi.council_window);
       chips += attackChip(mob);
       chips += hitsChip(mi.target_hits);   // after the specials: seen in the fight, not catalogued
       if (chips) spec = '<div class="spec">'+chips+'</div>';
@@ -2306,6 +2350,7 @@
     bodyEl.__wpHtml = html;
     paintRange(mi);
     paintMez(bodyEl, Date.now());
+    paintCouncilWindow(bodyEl, Date.now());
     _fitHeight();
   }
   // The live half of the range block: the distance number and the Area Rampage chip's red. Both are filled

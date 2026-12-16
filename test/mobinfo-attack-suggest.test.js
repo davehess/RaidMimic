@@ -129,7 +129,7 @@ describe('suggestHtml', () => {
 describe('wiring', () => {
   const s = stripJs(html);
   it('the Stats tab draws the chip with the others and the suggestions under them', () => {
-    expect(s).toMatch(/chips \+= scriptChips\(mi\.script_mechanics\);\s*chips \+= attackChip\(mob\);/);
+    expect(s).toMatch(/chips \+= scriptChips\(mi\.script_mechanics\);\s*chips \+= councilWindowChip\(mi\.council_window\);\s*chips \+= attackChip\(mob\);/);
     expect(s).toMatch(/spec \+= suggestHtml\(mob, mi\.script_mechanics\);/);
   });
   it('the agent passes the whole catalog row on, live and past, so the new keys ride along', () => {
