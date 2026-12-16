@@ -195,6 +195,36 @@ A web browser with no Mimic and no account can WATCH a code party.
   name (damage, healing, roster HP, trigger-fire text, timers). Treat a code like a link to the party's overlay, share it
   accordingly. `/health` is unchanged.
 
+## Claim, cap and presence first (1.4.0, DECISIONS §715-716)
+
+Three changes to auto mode. Code parties, viewers, member sessions and guests are unchanged.
+
+- **Auto-claim — PARKED, off (DECISIONS §720).** The relay code is in place behind `RELAY_CLAIM=on` (off by default) and the
+  `relay_claim_character` function is NOT in the database: `relay_owns_character` counts every proof except `contested`, so an
+  anon-executable claim RPC would let any player-session holder own a name by calling it directly, switch or no switch.
+  `test/raidmimic-relay.test.js` fails if a migration defines it. It waits on a proof of ownership (Decision Desk `claim-proof`).
+  The design below is what was drafted. A raidmimic.com player session (scope `player`) in auto mode whose character fails
+  `relay_owns_character` calls `relay_claim_character(p_token, p_name)` and joins when it returns true: playing the character is
+  the claim. The RPC is SECURITY DEFINER, anon + service_role only, and answers a bare
+  boolean. It accepts only a live `player` session with a discord id, finds that player's `hub_players` row (a player session
+  always has one; with none it answers false and creates nothing), refuses an 11th character (10 held with proof `claimed` or
+  `proven`), and inserts `hub_characters` as `claimed` with `ON CONFLICT DO NOTHING`. Claims are NOT exclusive: two players may
+  hold one name and the function never writes `contested`. A successful claim evicts the cached "no" for that token and name
+  (`cachedResolver.claim`). If the claim call itself errors the hello fails closed (`unavailable`).
+- **Who keeps a name (Lashing re-trial, §720).** A character already connected under another account answers
+  `character_in_use` (4409), except that a guild member (strong) replaces a raidmimic.com player or a claimant (weak,
+  `entry.weak`): a player's characters come from uploaded files or claims, which prove nothing. One account holds at most
+  `MAX_AUTOS_PER_ACCOUNT` (8) auto characters (`too_many_characters`, 4429). An auto entry that sends nothing for
+  `AUTO_IDLE_MS` (2 min) is closed with `idle` (4408); a live Mimic sends every 2 s while grouped.
+- **Cap.** At most `maxAutos` connected auto members (default 650, `RELAY_MAX_AUTOS`). A new auto hello over it is
+  `error {code:'relay_full'}` and close 4503, checked before any database call; a reconnect of a character already connected
+  replaces its entry and is always allowed. `/health` gains `autos`, `auto_cap`, `near_cap` (autos at or over 80% of the cap) and
+  `bytes_sent` (bytes of views sent since start); `auto` stays.
+- **Presence before data.** An auto member with no mutual match yet (its set is only itself) keeps just its `members` name list.
+  Its numbers, roster, timers, fires, target and casting are dropped, not stored, and its view carries none of them. The pub that
+  completes a match is itself kept (the list is applied first); the other side's data starts with its next pub. When the last
+  match leaves, the member's next pub clears what it had stored. A lone client therefore costs the relay a set of names.
+
 ## Not built
 
 The Railway project's own domain beyond the default, applying the migration if not yet applied, and a way for an operator to grant

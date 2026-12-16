@@ -451,6 +451,8 @@ client.once(Events.ClientReady, async (readyClient) => {
     setTimeout(_stallPass, 2 * 60_000).unref?.();
     setInterval(_stallPass, 60 * 60_000).unref?.();
   } catch { /* optional */ }
+  // Raid Mimic relay nearing its connection cap -> DM the site owner(s) (utils/relayWatch.js). Lease holder only (this runs after login).
+  try { require('./utils/relayWatch').startRelayWatch({ client: readyClient, supabase: require('./utils/supabase') }); } catch { /* optional */ }
   const { startWolfpackMembersSync } = require('./utils/wolfpackMembers');
   startWolfpackMembersSync(readyClient);
   startOpenDkpSync();

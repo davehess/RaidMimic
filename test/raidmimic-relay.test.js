@@ -464,7 +464,18 @@ describe('auto mode: the mutual rule', () => {
     const v = lib.validatePub({ type: 'pub', ...(list ? { members: list } : {}), ...extra }, at, name);
     if (!v.ok) throw new Error('fixture invalid: ' + v.reason);
     idx.ingest(e, v.pub, at);
+    e._fx = { list, extra, at, name };
     return e;
+  };
+  // Presence before data (1.4.0): a pub from a member with no mutual match yet is dropped, so a fixture built in order loses
+  // the first member's numbers. settle() re-publishes every fixture member's frame once the whole set is connected.
+  const settle = (idx) => {
+    for (const e of idx.byName.values()) {
+      if (!e._fx) continue;
+      const { list, extra, at, name } = e._fx;
+      const v = lib.validatePub({ type: 'pub', ...(list ? { members: list } : {}), ...extra }, at, name);
+      idx.ingest(e, v.pub, at + lib.MIN_PUB_GAP_MS);
+    }
   };
   const dmg = (n) => ({ perPlayer: { Mob: { dmg: n } } });
   const seen = (idx, e, now = T0 + 1000) => idx.view(e, now);
@@ -473,6 +484,7 @@ describe('auto mode: the mutual rule', () => {
     const idx = new lib.AutoIndex();
     const a = mk(idx, 'Aldenmar', ['Brackwyn'], dmg(100));
     const b = mk(idx, 'Brackwyn', ['Aldenmar'], { perPlayer: { Zed: { dmg: 40 } } });
+    settle(idx);
     expect(seen(idx, a).players.map((p) => p.name).sort()).toEqual(['Mob', 'Zed']);
     expect(seen(idx, b).players.map((p) => p.name).sort()).toEqual(['Mob', 'Zed']);
     expect(seen(idx, a).members).toBe(2);
@@ -483,8 +495,9 @@ describe('auto mode: the mutual rule', () => {
     const idx = new lib.AutoIndex();
     const a = mk(idx, 'Aldenmar', ['Brackwyn'], dmg(100));
     const b = mk(idx, 'Brackwyn', ['Corvale'], { perPlayer: { Zed: { dmg: 40 } } });     // B lists someone else, not A
-    expect(seen(idx, a).players.map((p) => p.name)).toEqual(['Mob']);
-    expect(seen(idx, b).players.map((p) => p.name)).toEqual(['Zed']);
+    settle(idx);
+    expect(seen(idx, a).players).toEqual([]);                          // unmatched: no numbers are kept, either way round
+    expect(seen(idx, b).players).toEqual([]);
     expect(seen(idx, a).members).toBe(1);
   });
 
@@ -492,8 +505,9 @@ describe('auto mode: the mutual rule', () => {
     const idx = new lib.AutoIndex();
     const a = mk(idx, 'Aldenmar', ['Brackwyn'], dmg(100));
     const x = mk(idx, 'Zarrin', ['Aldenmar', 'Brackwyn', 'Corvale'], { perPlayer: { Spy: { dmg: 1 } } });
-    expect(seen(idx, x).players.map((p) => p.name)).toEqual(['Spy']);
-    expect(seen(idx, a).players.map((p) => p.name)).toEqual(['Mob']);
+    settle(idx);
+    expect(seen(idx, x).players).toEqual([]);
+    expect(seen(idx, a).players).toEqual([]);
   });
 
   it('per-member views differ: C is in B\'s list and lists B, but A lists neither', () => {
@@ -501,6 +515,7 @@ describe('auto mode: the mutual rule', () => {
     const a = mk(idx, 'Aldenmar', ['Brackwyn'], { perPlayer: { Ann: { dmg: 1 } } });
     const b = mk(idx, 'Brackwyn', ['Aldenmar', 'Corvale'], { perPlayer: { Bob: { dmg: 2 } } });
     const c = mk(idx, 'Corvale', ['Aldenmar', 'Brackwyn'], { perPlayer: { Cat: { dmg: 3 } } });   // C lists A, A does not list C
+    settle(idx);
     const names = (e) => seen(idx, e).players.map((p) => p.name).sort();
     expect(names(a)).toEqual(['Ann', 'Bob']);
     expect(names(b)).toEqual(['Ann', 'Bob', 'Cat']);
@@ -511,9 +526,11 @@ describe('auto mode: the mutual rule', () => {
     const idx = new lib.AutoIndex();
     const a = mk(idx, 'Aldenmar', ['brackwyn'], dmg(100));
     mk(idx, 'Brackwyn', ['ALDENMAR'], { perPlayer: { Zed: { dmg: 40 } } });
+    settle(idx);
     expect(seen(idx, a).players.map((p) => p.name).sort()).toEqual(['Mob', 'Zed']);
     const solo = mk(idx, 'Nyssara', [], { perPlayer: { Own: { dmg: 5 } } });
-    expect(seen(idx, solo).players.map((p) => p.name)).toEqual(['Own']);
+    expect(seen(idx, solo).members).toBe(1);
+    expect(seen(idx, solo).players).toEqual([]);                       // alone: presence only, no numbers kept
   });
 
   it('uses the roster names when a frame has no members list, and keeps the last list when a frame has neither', () => {
@@ -554,6 +571,7 @@ describe('auto mode: the mutual rule', () => {
     const a = mk(idx, 'Aldenmar', ['Brackwyn', 'Corvale'], { timers: [tm('Aldenmar', 'Tashan')] });
     mk(idx, 'Brackwyn', ['Aldenmar'], { timers: [tm('Brackwyn', 'Malo')] });
     mk(idx, 'Corvale', ['Zarrin'], { timers: [tm('Corvale', 'Slow')] });         // C does not list A back
+    settle(idx);
     expect(seen(idx, a).timers.map((t) => t.spell)).toEqual(['Malo', 'Tashan']);
     expect(seen(idx, a, T0 + 6 * 60000).timers).toEqual([]);                    // expired timers are pruned from the view
   });
@@ -561,7 +579,9 @@ describe('auto mode: the mutual rule', () => {
   it('a newer frame\'s timer list replaces that member\'s timers (a snapshot), and no field keeps them', () => {
     const idx = new lib.AutoIndex();
     const tm = (spell) => ({ kind: 'buff', spell, target: 'Aldenmar', caster: 'Aldenmar', endsAt: T0 + 60000 });
-    const a = mk(idx, 'Aldenmar', [], { timers: [tm('Haste'), tm('Focus')] });
+    const a = mk(idx, 'Aldenmar', ['Brackwyn'], { timers: [tm('Haste'), tm('Focus')] });
+    mk(idx, 'Brackwyn', ['Aldenmar']);
+    settle(idx);
     idx.ingest(a, lib.validatePub({ type: 'pub' }, T0 + 1000, 'Aldenmar').pub, T0 + 1000);
     expect(seen(idx, a, T0 + 1500).timers).toHaveLength(2);
     idx.ingest(a, lib.validatePub({ type: 'pub', timers: [tm('Haste')] }, T0 + 2000, 'Aldenmar').pub, T0 + 2000);
@@ -574,9 +594,10 @@ describe('auto mode: the mutual rule', () => {
     const a = mk(idx, 'Aldenmar', ['Brackwyn'], { fires: [fire('Root broke'), fire('Same')] });
     const b = mk(idx, 'Brackwyn', ['Aldenmar'], { fires: [fire('Same'), fire('Mez broke', T0 - 500)] });
     const c = mk(idx, 'Corvale', ['Aldenmar'], { fires: [fire('Secret')] });      // one-sided
+    settle(idx);
     expect(seen(idx, a).fires.map((f) => f.text).sort()).toEqual(['Mez broke', 'Root broke', 'Same']);
     expect(seen(idx, b).fires).toEqual(seen(idx, a).fires);
-    expect(seen(idx, c).fires.map((f) => f.text)).toEqual(['Secret']);
+    expect(seen(idx, c).fires).toEqual([]);                                       // unmatched: kept nothing
   });
 
   it('merges by MAX within the set, never the sum, and ignores a stale frame', () => {
@@ -584,6 +605,7 @@ describe('auto mode: the mutual rule', () => {
     const a = mk(idx, 'Aldenmar', ['Brackwyn', 'Corvale'], { perPlayer: { Mob: { dmg: 1000 } } });
     mk(idx, 'Brackwyn', ['Aldenmar'], { perPlayer: { Mob: { dmg: 1200 } } });
     mk(idx, 'Corvale', ['Aldenmar'], { perPlayer: { Mob: { dmg: 9999 } } }, T0 - lib.SAMPLE_TTL_MS - 1);
+    settle(idx);
     expect(seen(idx, a).players.find((p) => p.name === 'Mob').dmg).toBe(1200);
   });
 
@@ -596,6 +618,41 @@ describe('auto mode: the mutual rule', () => {
     for (let i = 1; i < 100; i++) mk(idx, all[i], [all[0]]);
     const v = seen(idx, first);
     expect(v.members).toBe(72);
+  });
+
+  it('presence before data: an unmatched member keeps only its name list; once matched, pubs are stored', () => {
+    const idx = new lib.AutoIndex();
+    const tm = { kind: 'buff', spell: 'Haste', target: 'Aldenmar', caster: 'Aldenmar', endsAt: T0 + 60000 };
+    const full = { perPlayer: { Mob: { dmg: 100 } }, roster: [{ name: 'Brackwyn', hp: 50 }], target: 'a gnoll', casting: 'Tashan', timers: [tm], fires: [{ text: 'Root broke', at: T0 - 500 }] };
+    const a = mk(idx, 'Aldenmar', ['Brackwyn'], full);
+    expect(a.names.has('brackwyn')).toBe(true);                         // the list is kept
+    expect(a.pub.members).toEqual(['Brackwyn']);
+    expect(a.pub.perPlayer.size).toBe(0);
+    expect(a.pub.roster).toBeNull();
+    expect(a.pub.target).toBeNull();
+    expect(a.pub.casting).toBeNull();
+    expect(a.timers.size).toBe(0);
+    expect(a.fires).toEqual([]);
+    const v = seen(idx, a);
+    expect(v.players).toEqual([]);
+    expect(v.roster).toEqual([]);
+    expect(v.timers).toEqual([]);
+    expect(v.fires).toEqual([]);
+    expect(v.target).toBeNull();
+    // B arrives and lists A: from A's NEXT pub on, A is matched and its numbers are stored as before
+    const b = mk(idx, 'Brackwyn', ['Aldenmar'], { perPlayer: { Zed: { dmg: 40 } } });
+    expect(b.pub.perPlayer.size).toBe(1);                               // B's own pub completed the match, so it is kept
+    idx.ingest(a, lib.validatePub({ type: 'pub', members: ['Brackwyn'], ...full }, T0 + 1000, 'Aldenmar').pub, T0 + 1000);
+    const v2 = seen(idx, a, T0 + 1500);
+    expect(v2.players.map((p) => p.name).sort()).toEqual(['Mob', 'Zed']);
+    expect(v2.timers.map((t) => t.spell)).toEqual(['Haste']);
+    expect(v2.fires.map((f) => f.text)).toEqual(['Root broke']);
+    expect(v2.target).toBe('a gnoll');
+    // B leaves: A's next pub is unmatched again and its stored numbers go
+    idx.remove(b);
+    idx.ingest(a, lib.validatePub({ type: 'pub', ...full }, T0 + 2000, 'Aldenmar').pub, T0 + 2000);
+    expect(seen(idx, a, T0 + 2500).players).toEqual([]);
+    expect(a.timers.size).toBe(0);
   });
 
   it('computes 500 per-member views quickly', () => {
@@ -650,6 +707,53 @@ describe('ownership: the resolver\'s cache and the RPC client', () => {
     expect(await rpc.owns(TOKEN('a'), 'Aldenmar')).toBe(true);
     expect(seen[0][0]).toBe('https://x.supabase.co/rest/v1/rpc/relay_owns_character');
     expect(JSON.parse(seen[0][1].body)).toEqual({ p_token: TOKEN('a'), p_character: 'Aldenmar' });
+  });
+});
+
+describe('claiming a character: the resolver and the RPC client', () => {
+  const mkc = (answer) => {
+    let t = T0, owned = false, claims = 0, a = answer;
+    const rpc = { resolve: async () => null, startTrial: async () => null, owns: async () => owned,
+      claim: async () => { claims++; if (a instanceof Error) throw a; if (a === true) owned = true; return a; } };
+    return { c: lib.cachedResolver(rpc, { now: () => t }), claims: () => claims };
+  };
+  it('a yes evicts the cached "no" for that token and character, so the next owns sees it; a no leaves the cache alone', async () => {
+    const x = mkc(true);
+    expect(await x.c.owns(TOKEN('a'), 'Aldenmar')).toBe(false);          // cached no (60 s)
+    expect(await x.c.owns(TOKEN('a'), 'Aldenmar')).toBe(false);
+    expect(await x.c.claim(TOKEN('a'), 'aldenmar')).toBe(true);
+    expect(await x.c.owns(TOKEN('a'), 'Aldenmar')).toBe(true);           // not the stale no
+    const y = mkc(false);
+    expect(await y.c.owns(TOKEN('a'), 'Aldenmar')).toBe(false);
+    expect(await y.c.claim(TOKEN('a'), 'Aldenmar')).toBe(false);
+    expect(await y.c.owns(TOKEN('a'), 'Aldenmar')).toBe(false);
+  });
+  it('anything but a literal true is a no, an error throws, and nothing is cached', async () => {
+    expect(await mkc('true').c.claim(TOKEN('a'), 'Aldenmar')).toBe(false);
+    await expect(mkc(new lib.ResolveError('down')).c.claim(TOKEN('a'), 'Aldenmar')).rejects.toThrow();
+    const x = mkc(false);
+    await x.c.claim(TOKEN('a'), 'Aldenmar'); await x.c.claim(TOKEN('a'), 'Aldenmar');
+    expect(x.claims()).toBe(2);
+  });
+  it('the RPC client sends p_token and p_name to relay_claim_character', async () => {
+    const seen = [];
+    const rpc = lib.supabaseRpc({ url: 'https://x.supabase.co', anonKey: 'ANON', fetchImpl: async (u, o) => { seen.push([u, o]); return { ok: true, json: async () => true }; } });
+    expect(await rpc.claim(TOKEN('a'), 'Aldenmar')).toBe(true);
+    expect(seen[0][0]).toBe('https://x.supabase.co/rest/v1/rpc/relay_claim_character');
+    expect(JSON.parse(seen[0][1].body)).toEqual({ p_token: TOKEN('a'), p_name: 'Aldenmar' });
+  });
+  it('the auto cap defaults to 650', () => { expect(lib.MAX_AUTOS).toBe(650); });
+});
+
+// DECISIONS §720: relay_owns_character counts every proof except 'contested', so a claim RPC executable by anon would let any
+// player-session holder call it directly and own a name, whatever RELAY_CLAIM says at the relay. No migration may define it
+// until a proof of ownership exists and the owns check stops counting bare claims.
+describe('the claim RPC is not in the database yet', () => {
+  it('no migration defines relay_claim_character', () => {
+    const dir = path.join(root, 'supabase/migrations');
+    const hits = fs.readdirSync(dir).filter((f) => f.endsWith('.sql'))
+      .filter((f) => /function\s+("?public"?\s*\.\s*)?"?relay_claim_character\b/i.test(stripSql(fs.readFileSync(path.join(dir, f), 'utf8'))));
+    expect(hits).toEqual([]);
   });
 });
 
@@ -737,8 +841,12 @@ e2e('end to end', () => {
   const trials = [];
   // Ownership: by default every hello owns its character; a test sets `owns` to a function/Error to change that.
   let owns = () => true;
+  // Claiming (1.4.0): by default nothing can be claimed; a test sets `claim`. `claimed` records every name asked.
+  let claim = () => false;
+  const claimed = [];
   const stub = {
     owns: async (t, c) => { const r = owns(t, c); if (r instanceof Error) throw r; return r; },
+    claim: async (t, c) => { claimed.push(c); const r = claim(t, c); if (r instanceof Error) throw r; return r; },
     resolve: async (t) => identities[t] || null,
     startTrial: async (t) => {
       trials.push(t);
@@ -756,7 +864,9 @@ e2e('end to end', () => {
     for (const c of open.splice(0)) { try { c.terminate(); } catch { /* gone */ } }
     if (relay) { await relay.stop(); relay = null; }
     trials.length = 0;
+    claimed.length = 0;
     owns = () => true;
+    claim = () => false;
   });
 
   // A client that queues everything it receives.
@@ -779,7 +889,7 @@ e2e('end to end', () => {
   it('serves /health with counts and nothing secret', async () => {
     const port = await boot();
     const j = await (await fetch(`http://127.0.0.1:${port}/health`)).json();
-    expect(Object.keys(j).sort()).toEqual(['auto', 'clients', 'ok', 'parties', 'version']);
+    expect(Object.keys(j).sort()).toEqual(['auto', 'auto_cap', 'autos', 'bytes_sent', 'clients', 'near_cap', 'ok', 'parties', 'version']);
     expect(j.ok).toBe(true);
   });
 
@@ -943,18 +1053,22 @@ e2e('end to end', () => {
       expect(w).toMatchObject({ auto: true, party: null, member: 'Aldenmar' });
       const b = client(port); await b.opened; autoHello(b, TOKEN('b'), 'Brackwyn'); await next(b, 'welcome');
       const c = client(port); await c.opened; autoHello(c, TOKEN('c'), 'Corvale'); await next(c, 'welcome');
+      // presence first: the lists go up, and only once A and B match are their numbers kept
+      pubTo(a, { members: ['Brackwyn'] }); pubTo(b, { members: ['Aldenmar'] }); pubTo(c, { members: ['Aldenmar'] });     // C lists A, A does not list C
+      await until(() => [...a.inbox].reverse().find((m) => m.type === 'view' && m.members === 2));
+      await new Promise((r) => setTimeout(r, lib.MIN_PUB_GAP_MS + 100));
       pubTo(a, { members: ['Brackwyn'], perPlayer: { Mob: { dmg: 500, heal: 0, took: 0, threat: 0 } }, timers: [{ kind: 'debuff', spell: 'Tashan', target: 'a gnoll', caster: 'Aldenmar', endsAt: Date.now() + 300000 }] });
       pubTo(b, { members: ['Aldenmar'], perPlayer: { Mob: { dmg: 450, heal: 7, took: 0, threat: 0 } } });
-      pubTo(c, { members: ['Aldenmar'], perPlayer: { Other: { dmg: 99, heal: 0, took: 0, threat: 0 } } });     // C lists A, A does not list C
+      pubTo(c, { members: ['Aldenmar'], perPlayer: { Other: { dmg: 99, heal: 0, took: 0, threat: 0 } } });
       const va = await until(() => [...a.inbox].reverse().find((m) => m.type === 'view' && m.members === 2 && m.players.length && m.players[0].heal === 7));
       expect(va).toMatchObject({ auto: true, party: null });
       expect(va.players.map((p) => p.name)).toEqual(['Mob']);                     // never Other
       expect(va.players[0]).toMatchObject({ dmg: 500, heal: 7 });
       const vb = await until(() => [...b.inbox].reverse().find((m) => m.type === 'view' && m.members === 2 && m.players.length));
       expect(vb.timers.map((t) => t.spell)).toEqual(['Tashan']);
-      const vc = await until(() => [...c.inbox].reverse().find((m) => m.type === 'view' && m.players.length));
+      const vc = await until(() => [...c.inbox].reverse().find((m) => m.type === 'view'));
       expect(vc.members).toBe(1);
-      expect(vc.players.map((p) => p.name)).toEqual(['Other']);
+      expect(vc.players).toEqual([]);                                             // C is unmatched: its numbers were never kept
       expect(vc.timers).toEqual([]);
       expect(JSON.stringify([...a.inbox, ...b.inbox, ...c.inbox])).not.toContain('wpms_');
       const j = await (await fetch(`http://127.0.0.1:${port}/health`)).json();
@@ -1005,6 +1119,180 @@ e2e('end to end', () => {
       const x = client(port); await x.opened; hello(x, { token: TOKEN('d'), create: true, character: 'Zarrin' });
       expect((await next(x, 'error')).code).toBe('not_your_character');
       expect(trials).toEqual([]);
+    });
+
+    it('auto-claim: a player whose owns fails claims the character and joins; a refused claim is not_your_character', async () => {
+      owns = () => false;
+      claim = (t, c) => c === 'Zarrin';
+      const port = await boot({ claimEnabled: true });
+      const x = client(port); await x.opened; autoHello(x, TOKEN('b'), 'Zarrin');
+      expect((await next(x, 'welcome')).member).toBe('Zarrin');
+      expect(claimed).toEqual(['Zarrin']);
+      expect(relay.autos.size).toBe(1);
+      const y = client(port); await y.opened; autoHello(y, TOKEN('b'), 'Nyssara');
+      expect((await next(y, 'error')).code).toBe('not_your_character');
+      expect(await y.closed).toBe(4403);
+      expect(claimed).toEqual(['Zarrin', 'Nyssara']);
+      expect(relay.autos.size).toBe(1);
+    });
+
+    it('auto-claim is for auto-mode player sessions only: members, guests and code parties never call it', async () => {
+      identities[TOKEN('8')] = { player_id: null, display_name: 'Guest', scope: 'guest', guild_id: 'x', tier: 'free', trial_ends_at: null };
+      owns = () => false;
+      claim = () => true;                                         // would let anyone in if it were asked
+      const port = await boot({ claimEnabled: true });
+      const m = client(port); await m.opened; autoHello(m, TOKEN('a'), 'Aldenmar');
+      expect((await next(m, 'error')).code).toBe('not_your_character');
+      const g = client(port); await g.opened; autoHello(g, TOKEN('8'), 'Brackwyn');
+      expect((await next(g, 'error')).code).toBe('not_your_character');
+      const p = client(port); await p.opened; hello(p, { token: TOKEN('b'), create: true, character: 'Corvale' });
+      expect((await next(p, 'welcome')).party).toMatch(lib.CODE_RE);
+      expect(claimed).toEqual([]);
+      delete identities[TOKEN('8')];
+    });
+
+    it('claiming is OFF unless enabled: a player whose owns fails is refused and the claim is never asked (Lashing)', async () => {
+      owns = () => false;
+      claim = () => true;
+      const port = await boot();
+      const x = client(port); await x.opened; autoHello(x, TOKEN('b'), 'Zarrin');
+      expect((await next(x, 'error')).code).toBe('not_your_character');
+      expect(claimed).toEqual([]);
+      expect(relay.autos.size).toBe(0);
+    });
+
+    it('another account never takes over a live connection: the newcomer is refused character_in_use (Lashing)', async () => {
+      const port = await boot();
+      const a = client(port); await a.opened; autoHello(a, TOKEN('b'), 'Zarrin');
+      expect((await next(a, 'welcome')).member).toBe('Zarrin');
+      const c = client(port); await c.opened; autoHello(c, TOKEN('c'), 'Zarrin');
+      expect((await next(c, 'error')).code).toBe('character_in_use');
+      expect(await c.closed).toBe(4409);
+      expect(relay.autos.get('Zarrin').key).toMatch(/^p:pb:/);    // the first holder kept it
+    });
+
+    it('the same account reconnecting still replaces its own connection', async () => {
+      const port = await boot();
+      const a = client(port); await a.opened; autoHello(a, TOKEN('b'), 'Zarrin');
+      await next(a, 'welcome');
+      const b = client(port); await b.opened; autoHello(b, TOKEN('b'), 'Zarrin');
+      expect((await next(b, 'welcome')).member).toBe('Zarrin');
+      expect((await next(a, 'error')).code).toBe('replaced');
+    });
+
+    it('a guild member replaces a claim-only holder; a claimant never replaces the member', async () => {
+      owns = (t) => t === TOKEN('a');                             // member A owns Zarrin; player B can only claim it
+      claim = () => true;
+      const port = await boot({ claimEnabled: true });
+      const b = client(port); await b.opened; autoHello(b, TOKEN('b'), 'Zarrin');
+      await next(b, 'welcome');
+      expect(relay.autos.get('Zarrin').viaClaim).toBe(true);
+      const a = client(port); await a.opened; autoHello(a, TOKEN('a'), 'Zarrin');
+      expect((await next(a, 'welcome')).member).toBe('Zarrin');
+      expect((await next(b, 'error')).code).toBe('replaced');
+      const b2 = client(port); await b2.opened; autoHello(b2, TOKEN('b'), 'Zarrin');
+      expect((await next(b2, 'error')).code).toBe('character_in_use');
+    });
+
+    it('a raidmimic.com player holding a name through an uploaded file never locks the guild member out of it (Lashing re-trial)', async () => {
+      const port = await boot();                                  // claim OFF: B passes owns the way a hub_characters 'claimed' row does
+      const b = client(port); await b.opened; autoHello(b, TOKEN('b'), 'Zarrin');
+      await next(b, 'welcome');
+      expect(relay.autos.get('Zarrin').weak).toBe(true);
+      const a = client(port); await a.opened; autoHello(a, TOKEN('a'), 'Zarrin');
+      expect((await next(a, 'welcome')).member).toBe('Zarrin');
+      expect((await next(b, 'error')).code).toBe('replaced');
+      expect(relay.autos.get('Zarrin').weak).toBe(false);
+      const b2 = client(port); await b2.opened; autoHello(b2, TOKEN('b'), 'Zarrin');   // and cannot take it back
+      expect((await next(b2, 'error')).code).toBe('character_in_use');
+    });
+
+    it('one account holds at most 8 auto characters; the 9th is refused too_many_characters (Lashing re-trial)', async () => {
+      const port = await boot();
+      const names = ['Aldenmar', 'Brackwyn', 'Corvale', 'Rethlan', 'Nyssara', 'Zarrin', 'Orvalt', 'Penwick'];
+      for (const n of names) { const x = client(port); await x.opened; autoHello(x, TOKEN('b'), n); await next(x, 'welcome'); }
+      expect(lib.MAX_AUTOS_PER_ACCOUNT).toBe(8);
+      const ninth = client(port); await ninth.opened; autoHello(ninth, TOKEN('b'), 'Quillon');
+      expect((await next(ninth, 'error')).code).toBe('too_many_characters');
+      expect(await ninth.closed).toBe(4429);
+      const again = client(port); await again.opened; autoHello(again, TOKEN('b'), 'Aldenmar');   // a reconnect of a held one is fine
+      expect((await next(again, 'welcome')).member).toBe('Aldenmar');
+      const other = client(port); await other.opened; autoHello(other, TOKEN('c'), 'Quillon');    // and other accounts are unaffected
+      expect((await next(other, 'welcome')).member).toBe('Quillon');
+    });
+
+    it('an auto entry silent for 2 minutes gives its slot back; one that keeps publishing stays (Lashing re-trial)', async () => {
+      let clock = Date.now();
+      const port = await boot({ now: () => clock });
+      const quiet = client(port); await quiet.opened; autoHello(quiet, TOKEN('b'), 'Zarrin');
+      await next(quiet, 'welcome');
+      const live = client(port); await live.opened; autoHello(live, TOKEN('c'), 'Corvale');
+      await next(live, 'welcome');
+      for (let i = 0; i < 5; i++) {                               // 2.5 minutes: Corvale publishes every 30 s, Zarrin never
+        clock += 30_000;
+        live.send(JSON.stringify({ type: 'pub', members: ['Corvale'] }));
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      expect((await next(quiet, 'error')).code).toBe('idle');
+      expect(await quiet.closed).toBe(4408);
+      expect(relay.autos.get('Zarrin')).toBeUndefined();
+      expect(relay.autos.get('Corvale')).toBeDefined();
+    });
+
+    it('auto-claim fails CLOSED when the claim call itself errors', async () => {
+      owns = () => false;
+      claim = () => new lib.ResolveError('down');
+      const port = await boot({ claimEnabled: true });
+      const x = client(port); await x.opened; autoHello(x, TOKEN('b'), 'Zarrin');
+      expect((await next(x, 'error')).code).toBe('unavailable');
+      expect(await x.closed).toBe(1013);
+      expect(relay.autos.size).toBe(0);
+    });
+
+    it('the auto cap: the last seat is taken, one more is relay_full (4503), and a reconnect over the cap is allowed', async () => {
+      const port = await boot({ maxAutos: 3 });
+      const names = ['Aldenmar', 'Brackwyn', 'Corvale'];
+      const cs = [];
+      for (const n of names) { const c = client(port); await c.opened; autoHello(c, TOKEN('a'), n); await next(c, 'welcome'); cs.push(c); }
+      expect(relay.autos.size).toBe(3);
+      const extra = client(port); await extra.opened; autoHello(extra, TOKEN('a'), 'Rethlan');
+      expect((await next(extra, 'error')).code).toBe('relay_full');
+      expect(await extra.closed).toBe(4503);
+      expect(relay.autos.size).toBe(3);
+      const again = client(port); await again.opened; autoHello(again, TOKEN('a'), 'brackwyn');     // same character, new socket
+      expect((await next(again, 'welcome')).member).toBe('brackwyn');
+      expect((await next(cs[1], 'error')).code).toBe('replaced');
+      expect(relay.autos.size).toBe(3);
+      cs[0].close();                                                                                  // a seat frees up
+      await until(() => relay.autos.size === 2);
+      const late = client(port); await late.opened; autoHello(late, TOKEN('a'), 'Rethlan'); await next(late, 'welcome');
+      expect(relay.autos.size).toBe(3);
+    });
+
+    it('a full relay refuses before it asks the database anything', async () => {
+      const asked = [];
+      owns = (t, c) => { asked.push(c); return true; };
+      const port = await boot({ maxAutos: 1 });
+      const a = client(port); await a.opened; autoHello(a, TOKEN('a'), 'Aldenmar'); await next(a, 'welcome');
+      asked.length = 0;
+      const b = client(port); await b.opened; autoHello(b, TOKEN('a'), 'Brackwyn');
+      expect((await next(b, 'error')).code).toBe('relay_full');
+      expect(asked).toEqual([]);
+    });
+
+    it('health reports autos, the cap, near_cap at 80% and the bytes of views sent', async () => {
+      const port = await boot({ maxAutos: 5 });
+      const get = async () => (await fetch(`http://127.0.0.1:${port}/health`)).json();
+      expect(await get()).toMatchObject({ autos: 0, auto: 0, auto_cap: 5, near_cap: false, bytes_sent: 0 });
+      const cs = [];
+      for (const n of ['Aldenmar', 'Brackwyn', 'Corvale']) { const c = client(port); await c.opened; autoHello(c, TOKEN('a'), n); await next(c, 'welcome'); cs.push(c); }
+      expect((await get()).near_cap).toBe(false);                                                    // 3 of 5 = 60%
+      const d = client(port); await d.opened; autoHello(d, TOKEN('a'), 'Rethlan'); await next(d, 'welcome');
+      await until(async () => (await get()).bytes_sent > 0);
+      const j = await get();
+      expect(j).toMatchObject({ autos: 4, auto_cap: 5, near_cap: true });                          // 4 of 5 = 80%
+      const sent = j.bytes_sent;
+      await until(async () => (await get()).bytes_sent > sent);                                      // it only grows
     });
 
     it('when the ownership lookup itself fails: auto fails CLOSED, a code party fails OPEN', async () => {

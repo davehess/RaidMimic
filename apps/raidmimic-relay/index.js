@@ -37,7 +37,9 @@ function log(ev, fields = {}) { process.stdout.write(JSON.stringify({ t: new Dat
 
 // `rpc` is { resolve(token), startTrial(token) } (lib.cachedResolver in production, a stub in the tests).
 function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxClients = lib.MAX_CLIENTS, viewEveryMs = VIEW_EVERY_MS, quiet = false,
-  maxViewersPerParty = lib.MAX_VIEWERS_PER_PARTY, maxViewers = lib.MAX_VIEWERS } = {}) {
+  maxViewersPerParty = lib.MAX_VIEWERS_PER_PARTY, maxViewers = lib.MAX_VIEWERS, maxAutos = lib.MAX_AUTOS,
+  claimEnabled = process.env.RELAY_CLAIM === 'on' } = {}) {
+  let bytesSent = 0;                         // bytes of views sent since start (health)
   const parties = new Map();                 // code → Party
   let viewerTotal = 0;                       // viewers across every party (the global cap)
   const autos = new lib.AutoIndex();         // auto mode: every auto member, by character (no party)
@@ -73,6 +75,9 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
     say('leave', { party: p.code, members: p.members.size });
   }
 
+  // A new auto character over the cap is refused; a reconnect of one already connected replaces its entry and is always allowed.
+  const autoFull = (character) => autos.size >= maxAutos && !autos.get(character);
+
   async function onHello(ws, msg, ip) {
     const h = lib.validateHello(msg);
     if (!h.ok) { limiter.fail(ip, now()); return fail(ws, h.code); }
@@ -91,6 +96,9 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
       return;
     }
 
+    // Cap (1.4.0): checked before any RPC so a full relay spends nothing on a hello it will refuse.
+    if (hello.auto && autoFull(hello.character)) return fail(ws, 'relay_full', 4503);
+
     let identity;
     try { identity = await rpc.resolve(hello.token); } catch { return fail(ws, 'unavailable', 1013); }
     if (!identity) { limiter.fail(ip, now()); say('hello_rejected', { why: 'unknown_session' }); return fail(ws, 'unknown_session', 4401); }
@@ -106,6 +114,7 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
     // A raidmimic.com player (no guild) in a code party is not checked either (the guild lead, 2026-12-15: other guilds
     // joining a party for one raid night should not have to register each character first). The code is the opt-in, as
     // for a guest; auto mode still checks every player, because there the game's raid list decides who sees whom.
+    let viaClaim = false;
     if (hello.auto || (identity.scope !== 'guest' && identity.scope !== 'player')) {
       let owned;
       try { owned = await rpc.owns(hello.token, hello.character); }
@@ -114,17 +123,44 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
         say('owns_unavailable', { mode: 'code', open: true });
         owned = true;
       }
+      // Auto-claim (1.4.0): a raidmimic.com player whose character the database does not hold yet claims it by playing it.
+      // Not exclusive (two players may hold one name) and capped per player inside the RPC. Fail closed on an error.
+      // OFF unless RELAY_CLAIM=on (Lashing, 2026-12-16): nothing proves a claimed name is really yours, so a claimant could
+      // list a raid's members and be matched with them. It stays off until a proof of ownership is chosen (Decision Desk).
+      if (!owned && claimEnabled && hello.auto && identity.scope === 'player' && typeof rpc.claim === 'function') {
+        try { owned = await rpc.claim(hello.token, hello.character); }
+        catch { return fail(ws, 'unavailable', 1013); }
+        if (owned) { viaClaim = true; say('claim', { auto: true }); }
+      }
       if (!owned) { limiter.fail(ip, now()); say('hello_rejected', { why: 'not_your_character', auto: hello.auto }); return fail(ws, 'not_your_character', 4403); }
       if (ws.readyState !== 1) return;
     }
 
     // Auto mode: no party. One entry per character; a second connection of the same character replaces the first.
     if (hello.auto) {
+      if (autoFull(hello.character)) return fail(ws, 'relay_full', 4503);
       const t = now();
       const member = lib.memberFrom(identity, hello.token, hello.character, t);
       const existing = autos.get(member.character);
+      // A raidmimic.com player's hold on a name is WEAK: their characters come from uploaded files (hub_characters 'claimed')
+      // or a claim, and neither proves the name is theirs (Lashing re-trial, 2026-12-16). A guild member's is strong.
+      const weak = viaClaim || identity.scope === 'player';
+      // Another ACCOUNT never takes a live connection over (Lashing, 2026-12-16): only the same account (a reconnect), a dead
+      // socket, or a strong holder replacing a weak one. So a squatter can never lock a guild member out of their own name.
+      // Otherwise the newcomer is refused and its client retries; the live holder keeps the name.
+      if (existing && existing.key !== member.key && existing.ws.readyState === 1 && !(existing.weak && !weak)) {
+        say('hello_rejected', { why: 'character_in_use', auto: true });
+        return fail(ws, 'character_in_use', 4409);
+      }
+      const acct = member.key.slice(0, member.key.lastIndexOf(':') + 1);
+      let held = 0;
+      for (const e of autos.byName.values()) if (e !== existing && e.key.startsWith(acct)) held++;
+      if (held >= lib.MAX_AUTOS_PER_ACCOUNT) {
+        say('hello_rejected', { why: 'too_many_characters', auto: true });
+        return fail(ws, 'too_many_characters', 4429);
+      }
       if (existing) { send(existing.ws, { type: 'error', code: 'replaced' }); existing.ws.close(4000, 'replaced'); leave(existing.ws); }
-      ws.auto = autos.add({ ...member, ws });
+      ws.auto = autos.add({ ...member, ws, viaClaim, weak, joinedAt: t });
       ws.helloed = true;
       clearTimeout(ws.helloTimer);
       send(ws, { type: 'welcome', auto: true, party: null, tier: lib.memberTier(member, t), member: member.character });
@@ -216,16 +252,30 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
       const view = p.view(t);                                   // built once; a viewer's copy only drops the trial date
       if (p.members.size) {
         const body = JSON.stringify(view);
-        for (const m of p.members.values()) if (m.ws.readyState === 1) m.ws.send(body);
+        const len = Buffer.byteLength(body);
+        for (const m of p.members.values()) if (m.ws.readyState === 1) { m.ws.send(body); bytesSent += len; }
       }
       if (p.viewers.size) {
         const body = JSON.stringify({ ...view, trial_ends_at: null });
+        const len = Buffer.byteLength(body);
         // A browser that stops reading is skipped, not queued for: views are replaced every tick anyway.
-        for (const v of p.viewers) if (v.readyState === 1 && v.bufferedAmount < VIEWER_BACKLOG_MAX) v.send(body);
+        for (const v of p.viewers) if (v.readyState === 1 && v.bufferedAmount < VIEWER_BACKLOG_MAX) { v.send(body); bytesSent += len; }
       }
     }
+    // An auto entry silent for AUTO_IDLE_MS gives its slot back (a dead client or a squatter; a live Mimic sends every 2 s).
+    for (const e of autos.byName.values()) {
+      if (t - (e.lastPubAt || e.joinedAt || t) <= lib.AUTO_IDLE_MS) continue;
+      send(e.ws, { type: 'error', code: 'idle' });
+      try { e.ws.close(4408, 'idle'); } catch { /* gone */ }
+      leave(e.ws);
+    }
     // Auto members: a view per member (each one's mutual set differs), computed from the one index.
-    for (const e of autos.byName.values()) if (e.ws.readyState === 1) e.ws.send(JSON.stringify(autos.view(e, t)));
+    for (const e of autos.byName.values()) {
+      if (e.ws.readyState !== 1) continue;
+      const body = JSON.stringify(autos.view(e, t));
+      e.ws.send(body);
+      bytesSent += Buffer.byteLength(body);
+    }
   }
 
   function heartbeat(clientSet = clients) {
@@ -242,7 +292,10 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
     return !o || allowedOrigins.includes(o);                    // Mimic is not a browser and sends no Origin
   };
 
-  function health() { return { ok: true, version: VERSION, parties: parties.size, clients: clients.size, auto: autos.size }; }
+  function health() {
+    return { ok: true, version: VERSION, parties: parties.size, clients: clients.size, auto: autos.size,
+      autos: autos.size, auto_cap: maxAutos, near_cap: autos.size >= maxAutos * 0.8, bytes_sent: bytesSent };
+  }
 
   const server = http.createServer((req, res) => {
     if (req.method === 'GET' && (req.url === '/health' || req.url === '/')) {
