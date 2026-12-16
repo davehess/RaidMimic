@@ -141,7 +141,7 @@ class FakeWS {
   terminate() { this.closed = this.closed || 1006; this.readyState = 3; }
   open() { this.onopen && this.onopen(); }
   say(o) { this.onmessage && this.onmessage(JSON.stringify(o)); }
-  drop() { this.readyState = 3; this.onclose && this.onclose({ code: 1006, reason: 'closed' }); }
+  drop(code = 1006) { this.readyState = 3; this.onclose && this.onclose({ code, reason: 'closed' }); }
 }
 FakeWS.all = [];
 
@@ -785,22 +785,70 @@ describe('auto mode: the client state machine', () => {
     expect(last().sent[0]).not.toHaveProperty('party');
   });
 
-  it('leaves after MORE than 2 minutes alone, not before, and a regroup resets the clock', () => {
+  it('alone means nothing is sent: it leaves at once (no grace), and rejoins when someone joins the group', () => {
     const c = mk(); c.setShare(true); const w = join(c);
-    const alive = (ms) => { for (let n = 0; n < ms; n += 5000) { advance(5000); w.say({ type: 'view', members: 1, players: [], roster: [], fires: [] }); } };   // the relay's 2 s view keeps the socket alive
-    mem = ['Aldenmar']; advance(2000);                     // first alone tick starts the clock
-    alive(100_000);
-    expect(c.status().status).toBe('joined');
-    mem = GROUPED; advance(2000);                          // regrouped: the clock is cleared
-    mem = ['Aldenmar']; advance(2000); alive(110_000);
-    expect(c.status().status).toBe('joined');
-    alive(15_000);
+    w.say({ type: 'view', members: 2, players: [], roster: [], fires: [] });
+    const sentBefore = w.sent.length;
+    mem = ['Aldenmar']; advance(2000);                     // the very next tick: no 2-minute clock
     expect(c.status()).toMatchObject({ status: 'off', mode: null });
     expect(w.sent[w.sent.length - 1]).toEqual({ type: 'bye' });
     expect(w.closed).not.toBeNull();
-    expect(c.status().share).toBe(true);                   // the setting stays on: it rejoins when grouped again
+    advance(120_000);
+    expect(w.sent.length).toBe(sentBefore + 1);            // only the bye; no pub while alone
+    expect(FakeWS.all).toHaveLength(1);
+    expect(c.status().share).toBe(true);                   // the setting stays on
     mem = GROUPED; advance(2000);
     expect(FakeWS.all).toHaveLength(2);
+  });
+
+  it('presence first: only `{type:pub, members}` until a view says members > 1, then full frames, and back to presence at members <= 1', () => {
+    const full = { perPlayer: { Aldenmar: row(500) }, roster: [{ name: 'Brackwyn', hp_pct: 80 }] };
+    const c = mk({ collect: () => full }); c.setShare(true); const w = join(c);
+    advance(2000);
+    let pubs = () => w.sent.filter((m) => m.type === 'pub');
+    expect(pubs().at(-1)).toEqual({ type: 'pub', members: GROUPED });          // no stats before a match
+    w.say({ type: 'view', members: 1, players: [], roster: [], fires: [] }); advance(2000);
+    expect(pubs().at(-1)).toEqual({ type: 'pub', members: GROUPED });          // 1 = alone in the relay's eyes
+    w.say({ type: 'view', members: 2, players: [], roster: [], fires: [] }); advance(2000);
+    expect(pubs().at(-1)).toMatchObject({ type: 'pub', members: GROUPED, perPlayer: { Aldenmar: { dmg: 500 } }, roster: [{ name: 'Brackwyn', hp: 80 }] });
+    w.say({ type: 'view', members: 1, players: [], roster: [], fires: [] }); advance(2000);
+    expect(pubs().at(-1)).toEqual({ type: 'pub', members: GROUPED });          // back to presence only
+  });
+
+  it('a code party is unchanged: full frames from the first publish, no members key', () => {
+    const c = mk({ collect: () => ({ perPlayer: { Aldenmar: row(7) } }) });
+    c.join('K7M2QX'); advance(100); const w = last(); w.open(); w.say({ type: 'welcome', tier: 'free', party: 'K7M2QX' });
+    advance(2000);
+    const p = w.sent.filter((m) => m.type === 'pub').at(-1);
+    expect(p.perPlayer.Aldenmar.dmg).toBe(7);
+    expect(p).not.toHaveProperty('members');
+  });
+
+  it('relay_full: not for good; a plain message, and a retry after 10 minutes, not at once and not never', () => {
+    const c = mk(); c.setShare(true); mem = GROUPED; advance(2000);
+    last().open(); last().say({ type: 'error', code: 'relay_full' }); last().drop();
+    const s = c.status();
+    expect(s.status).toBe('reconnecting');
+    expect(s.error).toMatchObject({ code: 'relay_full', message: 'The party relay is full right now. Mimic keeps working on your PC and will try again in 10 minutes.' });
+    expect(s.retry_in_ms).toBeGreaterThanOrEqual(10 * 60_000);
+    advance(9 * 60_000); expect(FakeWS.all).toHaveLength(1);                   // not before 10 minutes
+    advance(2 * 60_000 + 60_000); expect(FakeWS.all).toHaveLength(2);          // and then it does try again
+    expect(agent.PARTY_FATAL).not.toHaveProperty('relay_full');
+  });
+
+  it('relay_full by its close code alone (4503) gets the same 10-minute wait', () => {
+    const c = mk(); c.setShare(true); mem = GROUPED; advance(2000);
+    last().open(); last().drop(4503);
+    expect(c.status().error).toMatchObject({ code: 'relay_full' });
+    expect(c.status().retry_in_ms).toBeGreaterThanOrEqual(10 * 60_000);
+  });
+
+  it('applyShareDefault turns sharing on and writes the store, which then stays even after turning it off', () => {
+    const c = mk(); c.applyShareDefault();
+    expect(c.status().share).toBe(true);
+    expect(saved[saved.length - 1]).toEqual({ share: true });
+    c.setShare(false);
+    expect(saved[saved.length - 1]).toEqual({ share: false });   // a file remains, so the default cannot apply again
   });
 
   it('turning the setting off leaves at once and forgets it', () => {
@@ -882,6 +930,13 @@ describe('auto mode: the client state machine', () => {
     expect(last().sent[0]).toMatchObject({ auto: true });
   });
 
+  it('a store that existed keeps its file after sharing is turned off (so the new-install default cannot come back)', () => {
+    store = { v: 2, share: true };
+    const c = mk(); c.resume();
+    c.setShare(false);
+    expect(saved[saved.length - 1]).toEqual({ share: false });
+  });
+
   it('setting it on while blocked is kept and connects by itself once the block lifts', () => {
     blocked = 'signed_out';
     const c = mk(); expect(c.setShare(true)).toEqual({ ok: true });
@@ -916,16 +971,60 @@ describe('auto mode: the agent wiring', () => {
     expect(agent._partyMembers()).toEqual(['Aldenmar']);
   });
   it('POST share turns it on and off, is remembered in the party file, and shows on /api/state; default is off', async () => {
-    expect(agent._partyShareState()).toEqual({ on: false, waiting: false });
+    expect(agent._partyShareState()).toEqual({ on: false, waiting: false, offer: 0 });
     let r = res(); await agent._partyRoute(req('POST', '/api/party', '{"action":"share","on":true}'), r);
     expect(r.status).toBe(200); expect(r.json()).toMatchObject({ ok: true, share: true });
-    expect(agent._partyShareState()).toEqual({ on: true, waiting: true });
+    expect(agent._partyShareState()).toEqual({ on: true, waiting: true, offer: 0 });
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'party.json'), 'utf8'))).toMatchObject({ share: true });
     r = res(); await agent._partyRoute(req('GET', '/api/party'), r); expect(r.json().share).toBe(true);
     r = res(); await agent._partyRoute(req('POST', '/api/party', '{"action":"share","on":"yes"}'), r); expect(r.status).toBe(400);
     r = res(); await agent._partyRoute(req('POST', '/api/party', '{"action":"share","on":false}'), r);
     expect(r.json().share).toBe(false);
     expect(fs.existsSync(path.join(dir, 'party.json'))).toBe(false);
+  });
+  it('new-install default: the flag with NO store file turns sharing on once and writes the store; with a store, or no flag, it does not', async () => {
+    const f = path.join(dir, 'party.json');
+    try {
+      process.env.WOLFPACK_PARTY_SHARE_DEFAULT = '1';
+      agent._partyBoot();
+      expect(agent._partyShareState().on).toBe(true);
+      expect(JSON.parse(fs.readFileSync(f, 'utf8'))).toMatchObject({ share: true });
+      // the raider turns it off: the store stays (share:false), so the next start does not re-apply the default
+      await agent._partyRoute(req('POST', '/api/party', '{"action":"share","on":false}'), res());
+      expect(JSON.parse(fs.readFileSync(f, 'utf8'))).toMatchObject({ share: false });
+      agent._partyResetForTest(); agent._partyBoot();
+      expect(agent._partyShareState().on).toBe(false);
+      // a store file already there (share off) with the flag set stays off
+      agent._partyResetForTest(); fs.writeFileSync(f, JSON.stringify({ v: 2, share: false })); agent._partyBoot();
+      expect(agent._partyShareState().on).toBe(false);
+      // a store file that exists but cannot be read is still "a store exists": the default does not overwrite it
+      agent._partyResetForTest(); fs.writeFileSync(f, '{torn'); agent._partyBoot();
+      expect(agent._partyShareState().on).toBe(false);
+      expect(fs.readFileSync(f, 'utf8')).toBe('{torn');
+      // an existing install with no store file and NO flag keeps sharing off and writes nothing
+      agent._partyResetForTest(); fs.rmSync(f); delete process.env.WOLFPACK_PARTY_SHARE_DEFAULT; agent._partyBoot();
+      expect(agent._partyShareState().on).toBe(false);
+      expect(fs.existsSync(f)).toBe(false);
+    } finally { delete process.env.WOLFPACK_PARTY_SHARE_DEFAULT; }
+  });
+  it('the offer: others in the group while sharing is off and signed in; Not now hides it; sharing on or signed out shows none', async () => {
+    const now = Date.now();
+    agent._setZealStateForTest('Aldenmar', { updatedAt: now, group_members: [{ name: 'Brackwyn' }, { name: 'Corvale' }], gauges: [] });
+    expect(agent._partyShareState().offer).toBe(2);
+    agent._setMimicSessionForTest('');
+    expect(agent._partyShareState().offer).toBe(0);
+    agent._setMimicSessionForTest(TOKEN('a'));
+    agent._setZealStateForTest('Aldenmar', { updatedAt: now, group_members: [], gauges: [] });
+    expect(agent._partyShareState().offer).toBe(0);                      // alone: no offer
+    agent._setZealStateForTest('Aldenmar', { updatedAt: now, group_members: [{ name: 'Brackwyn' }], gauges: [] });
+    expect(agent._partyShareState().offer).toBe(1);
+    let r = res(); await agent._partyRoute(req('POST', '/api/party', '{"action":"offer_dismiss"}'), r);
+    expect(r.status).toBe(200);
+    expect(agent._partyShareState().offer).toBe(0);                      // hidden until the agent restarts
+    agent._partyResetForTest();                                          // (a restart)
+    expect(agent._partyShareState().offer).toBe(1);
+    r = res(); await agent._partyRoute(req('POST', '/api/party', '{"action":"share","on":true}'), r);
+    expect(agent._partyShareState().offer).toBe(0);                      // sharing on: no offer
   });
   it('a restart with the setting on brings the client back', () => {
     fs.writeFileSync(path.join(dir, 'party.json'), JSON.stringify({ v: 2, share: true }));
@@ -966,6 +1065,16 @@ describe('auto mode: the surfaces carry it', () => {
     expect(dash).toMatch(/action: 'share'/);
     expect(dash).toMatch(/s\.partyShare/);
     expect(agentSrc).toMatch(/partyShare:\s+_partyShareState\(\)/);
+  });
+  it('the card offers sharing to a grouped raider: "You\'re grouped with N others. Share with them?" with Turn on and Not now', () => {
+    const card = dash.slice(dash.indexOf('function wpPtAutoHtml'), dash.indexOf('function wpPtRepaint'));
+    expect(card).toMatch(/s\.partyShare\.offer/);
+    expect(card).toMatch(/grouped with <b>/);
+    expect(card).toMatch(/Share with them\?/);
+    expect(card).toMatch(/onclick="wpPtShare\(true\)">Turn on/);
+    expect(card).toMatch(/onclick="wpPtOfferNo\(\)">Not now/);
+    expect(dash).toMatch(/action: 'offer_dismiss'/);
+    expect(card).not.toMatch(/two minutes/);
   });
   it('the card\'s auto section prints nothing that ticks', () => {
     const card = dash.slice(dash.indexOf('function wpPtAutoHtml'), dash.indexOf('function wpPtRepaint'));

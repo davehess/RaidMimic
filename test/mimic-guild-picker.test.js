@@ -457,3 +457,55 @@ describe('the no-guild choice: a link for a player in no hosted guild', () => {
     expect(s).toMatch(/Signed in to Raid Mimic \(flag sync\)/);
   });
 });
+
+// ── 3. a NEW install is "No guild" with party sharing on; an existing one keeps what it had (2026-12-16) ─────────────
+describe('a new install starts with no guild and party sharing on; an existing install keeps its own', () => {
+  const main = read('apps/mimic/main.js');
+  const block = main.slice(main.indexOf('function defaultConfig() {'), main.indexOf('// The config fields that change where EverQuest is searched for'));
+  // Run the real defaultConfig / _readConfigRaw / _configFileExisted / freshInstallConfig / loadConfig over a fake disk.
+  const make = (files) => {
+    const fsFake = { existsSync: (f) => Object.prototype.hasOwnProperty.call(files, f), readFileSync: (f) => { if (!(f in files)) throw new Error('ENOENT'); return files[f]; } };
+    // eslint-disable-next-line no-new-func
+    return new Function('fs', 'hubs', 'CONFIG_FILE', '_chatMigrateBreakouts', 'appendAgentLog', block + '\nreturn { loadConfig, defaultConfig };')(fsFake, hubs, () => 'C:/cfg/config.json', () => {}, () => {});
+  };
+  const FILE = 'C:/cfg/config.json';
+
+  it('no config file at all: the no-guild hub, the hosted bot address, and the party-share flag', () => {
+    const cfg = make({}).loadConfig();
+    expect(cfg.hub).toEqual({ ...hubs.PLAYER_HUB });
+    expect(hubs.isPlayerHub(hubs.hubOf(cfg))).toBe(true);
+    expect(cfg.botUrl).toBe(WOLF.url + '/api/agent/encounter');
+    expect(cfg.partyShareDefault).toBe(true);
+    expect(cfg.token).toBeUndefined();
+  });
+  it('an existing config with no hub key keeps today\'s Wolf Pack behaviour and carries no flag', () => {
+    const cfg = make({ [FILE]: JSON.stringify({ tourSeen: true, showHud: true }) }).loadConfig();
+    expect(hubs.hubOf(cfg)).toEqual(WOLF);
+    expect(cfg.partyShareDefault).toBeUndefined();
+    expect(cfg.showHud).toBe(true);
+  });
+  it('a saved Wolf Pack hub stays Wolf Pack; a saved guild and a saved no-guild choice stay as saved', () => {
+    const alpha = { slug: 'alpha', display_name: 'Alpha', url: 'https://alpha.example', site: '' };
+    const wolf = make({ [FILE]: JSON.stringify({ hub: WOLF, botUrl: WOLF.url + '/api/agent/encounter' }) }).loadConfig();
+    expect(hubs.hubOf(wolf)).toEqual(WOLF);
+    expect(wolf.partyShareDefault).toBeUndefined();
+    const al = make({ [FILE]: JSON.stringify({ hub: alpha, botUrl: 'https://alpha.example/api/agent/encounter' }) }).loadConfig();
+    expect(hubs.hubOf(al)).toEqual(alpha);
+    const pl = make({ [FILE]: JSON.stringify({ hub: hubs.PLAYER_HUB }) }).loadConfig();
+    expect(hubs.isPlayerHub(hubs.hubOf(pl))).toBe(true);
+  });
+  it('a config that is there but unreadable (torn) is an existing install, not a new one', () => {
+    const cfg = make({ [FILE]: '{"hub": ' }).loadConfig();
+    expect(hubs.hubOf(cfg)).toEqual(WOLF);
+    expect(cfg.partyShareDefault).toBeUndefined();
+  });
+  it('the bare defaultConfig() stays Wolf Pack with no flag (only a missing file is new)', () => {
+    const cfg = make({}).defaultConfig();
+    expect(cfg.hub).toEqual(WOLF);
+    expect(cfg.partyShareDefault).toBeUndefined();
+  });
+  it('the flag reaches the agent as WOLFPACK_PARTY_SHARE_DEFAULT=1 at spawn, and is cleared otherwise', () => {
+    const src = stripJs(main);
+    expect(src).toMatch(/delete env\.WOLFPACK_PARTY_SHARE_DEFAULT;\s*if \(cfg\.partyShareDefault === true\) env\.WOLFPACK_PARTY_SHARE_DEFAULT = '1';/);
+  });
+});

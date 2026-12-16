@@ -5805,7 +5805,14 @@ function wpPtAutoHtml(s, p) {
   var h = '<div id="wpPtAuto" style="margin:8px 0"><label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer">'
     + '<input type="checkbox" id="wpPtShare"' + (on ? ' checked' : '') + ' onchange="wpPtShare(this.checked)" style="margin-top:3px">'
     + '<span><b>Share with my in-game group and raid</b><br><span class="dim" style="font-size:12px">'
-    + 'Shares only with people in your group or raid who also use Mimic. It follows your group by itself: it connects when you group up and leaves after two minutes on your own. Off by default.</span></span></label>';
+    + 'Shares only with people in your group or raid who also use Mimic. It follows your group by itself: it connects when you group up and sends nothing while you are on your own. New installs start with it on.</span></span></label>';
+  var offer = !on && s && s.partyShare ? (s.partyShare.offer | 0) : 0;
+  if (offer > 0) {
+    h += '<div id="wpPtOffer" style="margin:8px 0 0 24px;padding:6px 10px;border:1px solid var(--blue);border-radius:6px;font-size:13px">'
+      + 'You\'re grouped with <b>' + offer + '</b> other' + (offer === 1 ? '' : 's') + '. Share with them? '
+      + '<button type="button" class="wp-btn pri" onclick="wpPtShare(true)">Turn on</button> '
+      + '<button type="button" class="wp-btn" onclick="wpPtOfferNo()">Not now</button></div>';
+  }
   if (on) {
     var line;
     if (p && p.auto_stopped && p.error && p.error.message) line = '<span style="color:var(--orange)">' + esc(p.error.message) + '</span>';
@@ -5879,6 +5886,7 @@ function wpPtAct(body, okNote) {
   }, function () { _wpPt.note = 'The agent did not answer.'; _wpPt.tone = ''; wpPtRefresh(); });
 }
 function wpPtShare(on) { wpPtAct({ action: 'share', on: !!on }, on ? 'Sharing with your group and raid is on.' : 'Sharing with your group and raid is off.'); }
+function wpPtOfferNo() { wpPtAct({ action: 'offer_dismiss' }, ''); }
 function wpPtCreate() { wpPtAct({ action: 'create' }, ''); }
 function wpPtJoin() { var inp = document.getElementById('wpPtCode'); wpPtAct({ action: 'join', code: inp ? inp.value : '' }, ''); }
 function wpPtLeave() { wpPtAct({ action: 'leave' }, 'Left the party.'); }
