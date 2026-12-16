@@ -104,7 +104,7 @@ next touch one rather than assuming a missing row means a missing doc.
 
 ## The work ledger
 
-- **🧪 2026-12-16 — Ginto's 84-hour council window, bot half (bot 4.1.51; the Mimic half is on `claude/ginto-window-beta`).**
+- **🧪 2026-12-16 — Ginto's 84-hour council window, bot half (bot 4.1.52; the Mimic half is on `claude/ginto-window-beta`).**
   The guild lead: *"add Ginto's 84 hour council window to Mob Info."* The server's script depops a hidden marker when Warlord
   Gintolaken dies and brings it back 84 h later; while it is up the Rathe Councilmen never advance their damage stages
   (`#Warlord_Gintolaken.lua:61-67`, `A_Rathe_Councilman.lua:91-94`, quarm-quests 05a3ec0). Most raiders' logs never print the
