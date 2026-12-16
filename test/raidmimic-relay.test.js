@@ -752,7 +752,7 @@ describe('the claim RPC is not in the database yet', () => {
   it('no migration defines relay_claim_character', () => {
     const dir = path.join(root, 'supabase/migrations');
     const hits = fs.readdirSync(dir).filter((f) => f.endsWith('.sql'))
-      .filter((f) => /function\s+public\.relay_claim_character\b/i.test(stripSql(fs.readFileSync(path.join(dir, f), 'utf8'))));
+      .filter((f) => /function\s+("?public"?\s*\.\s*)?"?relay_claim_character\b/i.test(stripSql(fs.readFileSync(path.join(dir, f), 'utf8'))));
     expect(hits).toEqual([]);
   });
 });
@@ -1180,18 +1180,63 @@ e2e('end to end', () => {
       expect((await next(a, 'error')).code).toBe('replaced');
     });
 
-    it('an owner the database vouches for replaces a claim-only holder; a claimant never replaces an owner', async () => {
-      owns = (t) => t === TOKEN('c');                             // C owns Zarrin; B can only claim it
+    it('a guild member replaces a claim-only holder; a claimant never replaces the member', async () => {
+      owns = (t) => t === TOKEN('a');                             // member A owns Zarrin; player B can only claim it
       claim = () => true;
       const port = await boot({ claimEnabled: true });
       const b = client(port); await b.opened; autoHello(b, TOKEN('b'), 'Zarrin');
       await next(b, 'welcome');
       expect(relay.autos.get('Zarrin').viaClaim).toBe(true);
-      const c = client(port); await c.opened; autoHello(c, TOKEN('c'), 'Zarrin');
-      expect((await next(c, 'welcome')).member).toBe('Zarrin');
+      const a = client(port); await a.opened; autoHello(a, TOKEN('a'), 'Zarrin');
+      expect((await next(a, 'welcome')).member).toBe('Zarrin');
       expect((await next(b, 'error')).code).toBe('replaced');
       const b2 = client(port); await b2.opened; autoHello(b2, TOKEN('b'), 'Zarrin');
       expect((await next(b2, 'error')).code).toBe('character_in_use');
+    });
+
+    it('a raidmimic.com player holding a name through an uploaded file never locks the guild member out of it (Lashing re-trial)', async () => {
+      const port = await boot();                                  // claim OFF: B passes owns the way a hub_characters 'claimed' row does
+      const b = client(port); await b.opened; autoHello(b, TOKEN('b'), 'Zarrin');
+      await next(b, 'welcome');
+      expect(relay.autos.get('Zarrin').weak).toBe(true);
+      const a = client(port); await a.opened; autoHello(a, TOKEN('a'), 'Zarrin');
+      expect((await next(a, 'welcome')).member).toBe('Zarrin');
+      expect((await next(b, 'error')).code).toBe('replaced');
+      expect(relay.autos.get('Zarrin').weak).toBe(false);
+      const b2 = client(port); await b2.opened; autoHello(b2, TOKEN('b'), 'Zarrin');   // and cannot take it back
+      expect((await next(b2, 'error')).code).toBe('character_in_use');
+    });
+
+    it('one account holds at most 8 auto characters; the 9th is refused too_many_characters (Lashing re-trial)', async () => {
+      const port = await boot();
+      const names = ['Aldenmar', 'Brackwyn', 'Corvale', 'Rethlan', 'Nyssara', 'Zarrin', 'Orvalt', 'Penwick'];
+      for (const n of names) { const x = client(port); await x.opened; autoHello(x, TOKEN('b'), n); await next(x, 'welcome'); }
+      expect(lib.MAX_AUTOS_PER_ACCOUNT).toBe(8);
+      const ninth = client(port); await ninth.opened; autoHello(ninth, TOKEN('b'), 'Quillon');
+      expect((await next(ninth, 'error')).code).toBe('too_many_characters');
+      expect(await ninth.closed).toBe(4429);
+      const again = client(port); await again.opened; autoHello(again, TOKEN('b'), 'Aldenmar');   // a reconnect of a held one is fine
+      expect((await next(again, 'welcome')).member).toBe('Aldenmar');
+      const other = client(port); await other.opened; autoHello(other, TOKEN('c'), 'Quillon');    // and other accounts are unaffected
+      expect((await next(other, 'welcome')).member).toBe('Quillon');
+    });
+
+    it('an auto entry silent for 2 minutes gives its slot back; one that keeps publishing stays (Lashing re-trial)', async () => {
+      let clock = Date.now();
+      const port = await boot({ now: () => clock });
+      const quiet = client(port); await quiet.opened; autoHello(quiet, TOKEN('b'), 'Zarrin');
+      await next(quiet, 'welcome');
+      const live = client(port); await live.opened; autoHello(live, TOKEN('c'), 'Corvale');
+      await next(live, 'welcome');
+      for (let i = 0; i < 5; i++) {                               // 2.5 minutes: Corvale publishes every 30 s, Zarrin never
+        clock += 30_000;
+        live.send(JSON.stringify({ type: 'pub', members: ['Corvale'] }));
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      expect((await next(quiet, 'error')).code).toBe('idle');
+      expect(await quiet.closed).toBe(4408);
+      expect(relay.autos.get('Zarrin')).toBeUndefined();
+      expect(relay.autos.get('Corvale')).toBeDefined();
     });
 
     it('auto-claim fails CLOSED when the claim call itself errors', async () => {

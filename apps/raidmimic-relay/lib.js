@@ -42,6 +42,11 @@ const MAX_CLIENTS = 2000;
 const MAX_VIEWERS_PER_PARTY = Number(process.env.RELAY_MAX_VIEWERS_PER_PARTY) || 20;
 const MAX_VIEWERS = Number(process.env.RELAY_MAX_VIEWERS) || 500;
 const MAX_AUTOS = Number(process.env.RELAY_MAX_AUTOS) || 650;     // connected auto members at once (1.4.0); over it a new hello is relay_full
+// Lashing re-trial (2026-12-16): one account may hold at most this many auto characters at once (a boxer's whole group), and an
+// auto entry that has sent nothing for AUTO_IDLE_MS is closed. A grouped Mimic sends its member list every 2 s and leaves on its
+// own after 45 s alone, so a silent entry is a dead client or a squatter, and neither may keep a slot of the cap.
+const MAX_AUTOS_PER_ACCOUNT = 8;
+const AUTO_IDLE_MS = 2 * 60_000;
 const MAX_AUTO_NAMES = 72;               // a raid is at most 72: the size of one member's group + raid list, and of one auto view
 
 const PARTY_GRACE_MS = 15 * 60 * 1000;      // a party dies this long after its last member leaves
@@ -563,6 +568,6 @@ module.exports = {
   PARTY_GRACE_MS, SAMPLE_TTL_MS, STALE_MS, HISTORY_STEP_MS, HISTORY_SPAN_MS, MIN_PUB_GAP_MS,
   RESOLVE_HIT_MS, RESOLVE_MISS_MS, FAILED_HELLOS_PER_MIN,
   makeCode, normalizeCode, parseFrame, validateHello, validatePub,
-  MAX_VIEWERS_PER_PARTY, MAX_VIEWERS, MAX_AUTOS, MAX_AUTO_NAMES, mergeMembers, playerTier, memberTier, partyTier, capForTier, Party, AutoIndex, FailLimiter,
+  MAX_VIEWERS_PER_PARTY, MAX_VIEWERS, MAX_AUTOS, MAX_AUTOS_PER_ACCOUNT, AUTO_IDLE_MS, MAX_AUTO_NAMES, mergeMembers, playerTier, memberTier, partyTier, capForTier, Party, AutoIndex, FailLimiter,
   ResolveError, supabaseRpc, cachedResolver, identityKey, memberFrom,
 };

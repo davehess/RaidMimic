@@ -142,15 +142,25 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
       const t = now();
       const member = lib.memberFrom(identity, hello.token, hello.character, t);
       const existing = autos.get(member.character);
+      // A raidmimic.com player's hold on a name is WEAK: their characters come from uploaded files (hub_characters 'claimed')
+      // or a claim, and neither proves the name is theirs (Lashing re-trial, 2026-12-16). A guild member's is strong.
+      const weak = viaClaim || identity.scope === 'player';
       // Another ACCOUNT never takes a live connection over (Lashing, 2026-12-16): only the same account (a reconnect), a dead
-      // socket, or an owner the database vouches for replacing a claim-only holder. Otherwise the newcomer is refused and
-      // its client retries; the live holder keeps the name.
-      if (existing && existing.key !== member.key && existing.ws.readyState === 1 && !(existing.viaClaim && !viaClaim)) {
+      // socket, or a strong holder replacing a weak one. So a squatter can never lock a guild member out of their own name.
+      // Otherwise the newcomer is refused and its client retries; the live holder keeps the name.
+      if (existing && existing.key !== member.key && existing.ws.readyState === 1 && !(existing.weak && !weak)) {
         say('hello_rejected', { why: 'character_in_use', auto: true });
         return fail(ws, 'character_in_use', 4409);
       }
+      const acct = member.key.slice(0, member.key.lastIndexOf(':') + 1);
+      let held = 0;
+      for (const e of autos.byName.values()) if (e !== existing && e.key.startsWith(acct)) held++;
+      if (held >= lib.MAX_AUTOS_PER_ACCOUNT) {
+        say('hello_rejected', { why: 'too_many_characters', auto: true });
+        return fail(ws, 'too_many_characters', 4429);
+      }
       if (existing) { send(existing.ws, { type: 'error', code: 'replaced' }); existing.ws.close(4000, 'replaced'); leave(existing.ws); }
-      ws.auto = autos.add({ ...member, ws, viaClaim });
+      ws.auto = autos.add({ ...member, ws, viaClaim, weak, joinedAt: t });
       ws.helloed = true;
       clearTimeout(ws.helloTimer);
       send(ws, { type: 'welcome', auto: true, party: null, tier: lib.memberTier(member, t), member: member.character });
@@ -251,6 +261,13 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
         // A browser that stops reading is skipped, not queued for: views are replaced every tick anyway.
         for (const v of p.viewers) if (v.readyState === 1 && v.bufferedAmount < VIEWER_BACKLOG_MAX) { v.send(body); bytesSent += len; }
       }
+    }
+    // An auto entry silent for AUTO_IDLE_MS gives its slot back (a dead client or a squatter; a live Mimic sends every 2 s).
+    for (const e of autos.byName.values()) {
+      if (t - (e.lastPubAt || e.joinedAt || t) <= lib.AUTO_IDLE_MS) continue;
+      send(e.ws, { type: 'error', code: 'idle' });
+      try { e.ws.close(4408, 'idle'); } catch { /* gone */ }
+      leave(e.ws);
     }
     // Auto members: a view per member (each one's mutual set differs), computed from the one index.
     for (const e of autos.byName.values()) {

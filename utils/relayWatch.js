@@ -96,7 +96,7 @@ function createRelayWatch({ client, supabase, env = process.env, fetchFn = globa
           if (user && await user.send({ content: dmText(d.alert, health) }).then(() => true).catch(() => false)) ok = true;
         }
         if (!ok) return { alert: d.alert, sent: false };   // nobody reachable: stay armed, try next pass
-        log(`[relay-watch] ${d.alert} alert sent (${health.autos}/${health.auto_cap})`);
+        log(`[relay-watch] ${d.alert} alert sent (${Number(health.autos)}/${Number(health.auto_cap)})`);
       }
       if (changed) { state = d.state; await saveState(); }
       return { alert: d.alert, sent: !!d.alert };

@@ -210,8 +210,12 @@ Three changes to auto mode. Code parties, viewers, member sessions and guests ar
   always has one; with none it answers false and creates nothing), refuses an 11th character (10 held with proof `claimed` or
   `proven`), and inserts `hub_characters` as `claimed` with `ON CONFLICT DO NOTHING`. Claims are NOT exclusive: two players may
   hold one name and the function never writes `contested`. A successful claim evicts the cached "no" for that token and name
-  (`cachedResolver.claim`). If the claim call itself errors the hello fails closed (`unavailable`). A character already connected
-  under another account answers `character_in_use` (4409); a claim-only holder never replaces an owner.
+  (`cachedResolver.claim`). If the claim call itself errors the hello fails closed (`unavailable`).
+- **Who keeps a name (Lashing re-trial, §720).** A character already connected under another account answers
+  `character_in_use` (4409), except that a guild member (strong) replaces a raidmimic.com player or a claimant (weak,
+  `entry.weak`): a player's characters come from uploaded files or claims, which prove nothing. One account holds at most
+  `MAX_AUTOS_PER_ACCOUNT` (8) auto characters (`too_many_characters`, 4429). An auto entry that sends nothing for
+  `AUTO_IDLE_MS` (2 min) is closed with `idle` (4408); a live Mimic sends every 2 s while grouped.
 - **Cap.** At most `maxAutos` connected auto members (default 650, `RELAY_MAX_AUTOS`). A new auto hello over it is
   `error {code:'relay_full'}` and close 4503, checked before any database call; a reconnect of a character already connected
   replaces its entry and is always allowed. `/health` gains `autos`, `auto_cap`, `near_cap` (autos at or over 80% of the cap) and
