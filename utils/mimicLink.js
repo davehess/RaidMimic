@@ -143,9 +143,10 @@ function guestRouteAllowed(method, url, raidView = _guestRaidView) {
 // it is PAID_HUB_ROUTES only, and a session is paid when its guild's plan is 'managed'. Kills (bosskill, lockout) are
 // the next slice and stay refused until then.
 const FREE_ROUTES = [
-  ['GET',  '/api/agent/poll'],            // the agent's one poll loop; answers the kill switch + version floor, no streams
+  ['GET',  '/api/agent/poll'],            // the agent's one poll loop; the kill switch + version floor, and the `map` stream only
   ['GET',  '/api/agent/latest-version'],  // update prompts
   ['POST', '/api/agent/pop_flags'],       // flag syncing: the free product (utils/hubSync.js)
+  ['POST', '/api/agent/map-sync'],        // spawn-point events, instance copies only for a non-member (utils/mapBoard.js, §718)
   ['POST', '/api/mimic-link/start'],
   ['POST', '/api/mimic-link/poll'],
   ['POST', '/api/mimic-link/revoke'],
