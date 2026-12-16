@@ -15,6 +15,7 @@ import { GUILD_TAG } from '@/lib/guild';
 import { makeLimiter } from '@/lib/popRecitalSave';
 import { profileOf } from '@/lib/hubRegistry';
 import { importAllowed } from '@/lib/hubImportLimit';
+import { issueProofCode } from '@/lib/hubProofCode';
 import { importInventory, MAX_INV_FILES, MAX_INV_FILE_BYTES, type InvResult } from '@/lib/hubInventory';
 import { replaceRows } from '@/lib/hubInventoryDb';
 import { unlistCharacter } from '@/lib/playerDirectoryWrite';
@@ -175,4 +176,35 @@ export async function removeCharacter(formData: FormData): Promise<{ ok: boolean
   if (await unlistCharacter(admin, player.player_id as string, lc)) return { ok: false, error: 'Removed, but it is still in the player directory. Use Remove all there, or try again in a minute.' };
   revalidatePath('/characters');
   return { ok: true };
+}
+
+/** Ask for a claim-proof code (DECISIONS §721) for one of the signed-in player's characters: say it once in raid chat and a
+ *  Mimic user who owns their own character vouches for it. The player is the session's, both limiter layers apply, and the
+ *  rules are web/lib/hubProofCode.ts. Only that player's own rows are read or written. */
+export async function requestProofCode(name: string): Promise<{ ok: true; code: string; expiresAt: string; name: string } | { ok: false; error: string }> {
+  const clean = String(name ?? '').trim();
+  if (!NAME_RX.test(clean)) return { ok: false, error: 'Not a character name.' };
+  const s = await openPlayer();
+  if ('error' in s) return { ok: false, error: s.error };
+  const { admin, playerId } = s;
+  const r = await issueProofCode(clean, {
+    now: Date.now,
+    async heldProof(lc) {
+      const { data, error } = await admin.from('hub_characters').select('proof').eq('player_id', playerId).eq('name_lc', lc).maybeSingle();
+      return error ? undefined : (data ? String(data.proof) : null);
+    },
+    async recentCount(sinceIso) {
+      const { count, error } = await admin.from('hub_proof_codes').select('id', { count: 'exact', head: true }).eq('player_id', playerId).gte('issued_at', sinceIso);
+      return error ? null : (count ?? 0);
+    },
+    async retire(lc, nowIso) {
+      const { error } = await admin.from('hub_proof_codes').update({ used_at: nowIso }).eq('player_id', playerId).eq('name_lc', lc).is('used_at', null);
+      return error ? error.message : null;
+    },
+    async insert(row) {
+      const { error } = await admin.from('hub_proof_codes').insert({ ...row, player_id: playerId });
+      return error ? error.message : null;
+    },
+  });
+  return r.ok ? { ok: true, code: r.code, expiresAt: r.expiresAt, name: clean } : r;
 }
