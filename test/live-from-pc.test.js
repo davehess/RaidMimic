@@ -89,6 +89,9 @@ describe('/live log reader', () => {
     expect(log).toMatch(/visibilityState !== 'visible' \|\| zealBusy\.current \|\| !h/);
     expect(log).toMatch(/if \(!snap \|\| snap\.seq === zealMod\.current\) return;/);
     expect(log).toMatch(/`zeal_live_\$\{character\}\.json`\.toLowerCase\(\)/);   // case-insensitive name match
+    // The live eqlog sits in the EverQuest folder, Zeal's file in its Logs subfolder: both places are searched.
+    expect(log).toMatch(/e\.kind === 'directory' && e\.name\.toLowerCase\(\) === 'logs'\) logs = e as DirHandle/);
+    expect(log).toMatch(/for await \(const e of logs\.values\(\)\)/);
     expect(log).toMatch(/await refreshZeal\(dir, current\.current\?\.character\)/);   // re-listed on the 4 s rescan
     expect(log).toContain('Health, mana and target show here with /pipefile on');
     expect(log).toContain("'Zeal stopped' : 'Zeal live'");
