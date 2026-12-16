@@ -10517,6 +10517,13 @@ async function _handleAgentPopZoneFlags(req, res) {
   res.writeHead(out ? 200 : 400, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(out || { error: 'not a gated zone' }));
 }
+// Claim proof (DECISIONS §721, utils/hubProof.js): ask for a code to say in chat, and vouch for one seen in a log. Any
+// signed-in session but a guest may call them (FREE_ROUTES); the handlers check who the session is.
+async function _handleAgentCharProof(req, res, which) {
+  const identity = await mimicLink.requireAgentAuth(req, res);
+  if (!identity) return;
+  return require('./utils/hubProof').handleRequest(which, req, res, identity, { supabase: require('./utils/supabase') });
+}
 async function _handleAgentPopFlags(req, res) {
   const identity = await mimicLink.requireAgentAuth(req, res);
   if (!identity) return;
@@ -27402,6 +27409,15 @@ const httpServer = http.createServer(async (req, res) => {
     try { return await _handleAgentPopFlags(req, res); }
     catch (err) {
       console.error('[pop-flags] handler error:', err);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'internal error' }));
+    }
+  }
+
+  if (req.method === 'POST' && (req.url === '/api/agent/char-proof/start' || req.url === '/api/agent/char-vouch')) {
+    try { return await _handleAgentCharProof(req, res, req.url === '/api/agent/char-vouch' ? 'vouch' : 'start'); }
+    catch (err) {
+      console.error('[char-proof] handler error:', err);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'internal error' }));
     }

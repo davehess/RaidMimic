@@ -146,6 +146,8 @@ const FREE_ROUTES = [
   ['GET',  '/api/agent/poll'],            // the agent's one poll loop; the kill switch + version floor, and the `map` stream only
   ['GET',  '/api/agent/latest-version'],  // update prompts
   ['POST', '/api/agent/pop_flags'],       // flag syncing: the free product (utils/hubSync.js)
+  ['POST', '/api/agent/char-proof/start'], // claim proof: a code to say in chat (utils/hubProof.js, §721)
+  ['POST', '/api/agent/char-vouch'],      // claim proof: vouch for a code seen in a log
   ['POST', '/api/agent/map-sync'],        // spawn-point events, instance copies only for a non-member (utils/mapBoard.js, §718)
   ['POST', '/api/mimic-link/start'],
   ['POST', '/api/mimic-link/poll'],

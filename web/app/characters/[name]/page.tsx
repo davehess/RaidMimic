@@ -23,6 +23,7 @@ import HostFrame from '@/components/RaidmimicFrame';
 import FlagsBody from '../FlagsBody';
 import InventoryUpload from '../InventoryUpload';
 import MimicNote from '../MimicNote';
+import VerifyControl, { ProvenBadge } from '../VerifyControl';
 import InventoryView from './InventoryView';
 
 const TITLE = 'Character';
@@ -90,11 +91,13 @@ export default async function CharacterPage({ params }: { params: { name: string
     <HostFrame onHost={onHost}>
       <div className="mx-auto max-w-3xl px-1 py-2 pb-12">
         <p className="text-xs"><Link href="/characters" className="text-blue">&larr; My characters</Link></p>
-        <h1 className="mt-1 text-2xl text-gold">{view.name}</h1>
+        <h1 className="mt-1 flex flex-wrap items-baseline gap-x-3 text-2xl text-gold">{view.name}{view.proof === 'proven' && <ProvenBadge />}</h1>
         <p className="mt-1 text-sm text-dim">
           {view.flagCount} flag{view.flagCount === 1 ? '' : 's'}{view.lastExport ? ` · export of ${view.lastExport.slice(0, 10)}` : ''}
           {view.proof === 'contested' ? ' · name claimed by another player too' : ''}. Only you can see this page.
         </p>
+
+        {view.proof !== 'proven' && <section aria-label="Verify" className={`mt-4 ${CARD}`}><h2 className="text-lg text-text">Verify this character</h2><VerifyControl name={view.name} /></section>}
 
         <section aria-label="PoP flags" className={`mt-4 ${CARD}`}>
           <h2 className="text-lg text-text">Planes of Power flags</h2>

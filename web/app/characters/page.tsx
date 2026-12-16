@@ -24,6 +24,7 @@ import { GATES } from '@/lib/popGatePieces';
 import { gateKeyOr } from '@/lib/popGateStatus';
 import { matrixRows, overallRows, wantsOverall } from '@/lib/hubCharactersView';
 import RemoveButton from './RemoveButton';
+import VerifyControl, { ProvenBadge } from './VerifyControl';
 import FlagsBody from './FlagsBody';
 import DirectoryBlock from './DirectoryBlock';
 import { loadDirectoryState } from '@/lib/playerDirectoryOwned';
@@ -114,6 +115,7 @@ export default async function CharactersPage({ searchParams }: { searchParams?: 
                 <span aria-hidden className="text-dim transition-transform group-open:rotate-90">▸</span>
                 <span className="text-lg text-text">{c.name}</span>
                 <span className="text-xs text-dim">{c.flagCount} flag{c.flagCount === 1 ? '' : 's'}{c.lastExport ? ` · export of ${c.lastExport.slice(0, 10)}` : ''}</span>
+                {c.proof === 'proven' && <ProvenBadge />}
                 {c.proof === 'contested' && <span className="rounded border border-orange/50 px-2 text-xs text-orange">name claimed by another player too</span>}
               </summary>
 
@@ -127,6 +129,8 @@ export default async function CharactersPage({ searchParams }: { searchParams?: 
                   {withGear.has(c.name.toLowerCase()) ? 'Open' : 'Add gear'}
                 </Link>
               </p>
+
+              {c.proof !== 'proven' && <VerifyControl name={c.name} />}
 
               <RemoveButton name={c.name} />
             </details>
