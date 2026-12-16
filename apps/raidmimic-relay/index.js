@@ -37,7 +37,8 @@ function log(ev, fields = {}) { process.stdout.write(JSON.stringify({ t: new Dat
 
 // `rpc` is { resolve(token), startTrial(token) } (lib.cachedResolver in production, a stub in the tests).
 function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxClients = lib.MAX_CLIENTS, viewEveryMs = VIEW_EVERY_MS, quiet = false,
-  maxViewersPerParty = lib.MAX_VIEWERS_PER_PARTY, maxViewers = lib.MAX_VIEWERS, maxAutos = lib.MAX_AUTOS } = {}) {
+  maxViewersPerParty = lib.MAX_VIEWERS_PER_PARTY, maxViewers = lib.MAX_VIEWERS, maxAutos = lib.MAX_AUTOS,
+  claimEnabled = process.env.RELAY_CLAIM === 'on' } = {}) {
   let bytesSent = 0;                         // bytes of views sent since start (health)
   const parties = new Map();                 // code → Party
   let viewerTotal = 0;                       // viewers across every party (the global cap)
@@ -113,6 +114,7 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
     // A raidmimic.com player (no guild) in a code party is not checked either (the guild lead, 2026-12-15: other guilds
     // joining a party for one raid night should not have to register each character first). The code is the opt-in, as
     // for a guest; auto mode still checks every player, because there the game's raid list decides who sees whom.
+    let viaClaim = false;
     if (hello.auto || (identity.scope !== 'guest' && identity.scope !== 'player')) {
       let owned;
       try { owned = await rpc.owns(hello.token, hello.character); }
@@ -123,10 +125,12 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
       }
       // Auto-claim (1.4.0): a raidmimic.com player whose character the database does not hold yet claims it by playing it.
       // Not exclusive (two players may hold one name) and capped per player inside the RPC. Fail closed on an error.
-      if (!owned && hello.auto && identity.scope === 'player' && typeof rpc.claim === 'function') {
+      // OFF unless RELAY_CLAIM=on (Lashing, 2026-12-16): nothing proves a claimed name is really yours, so a claimant could
+      // list a raid's members and be matched with them. It stays off until a proof of ownership is chosen (Decision Desk).
+      if (!owned && claimEnabled && hello.auto && identity.scope === 'player' && typeof rpc.claim === 'function') {
         try { owned = await rpc.claim(hello.token, hello.character); }
         catch { return fail(ws, 'unavailable', 1013); }
-        if (owned) say('claim', { auto: true });
+        if (owned) { viaClaim = true; say('claim', { auto: true }); }
       }
       if (!owned) { limiter.fail(ip, now()); say('hello_rejected', { why: 'not_your_character', auto: hello.auto }); return fail(ws, 'not_your_character', 4403); }
       if (ws.readyState !== 1) return;
@@ -138,8 +142,15 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
       const t = now();
       const member = lib.memberFrom(identity, hello.token, hello.character, t);
       const existing = autos.get(member.character);
+      // Another ACCOUNT never takes a live connection over (Lashing, 2026-12-16): only the same account (a reconnect), a dead
+      // socket, or an owner the database vouches for replacing a claim-only holder. Otherwise the newcomer is refused and
+      // its client retries; the live holder keeps the name.
+      if (existing && existing.key !== member.key && existing.ws.readyState === 1 && !(existing.viaClaim && !viaClaim)) {
+        say('hello_rejected', { why: 'character_in_use', auto: true });
+        return fail(ws, 'character_in_use', 4409);
+      }
       if (existing) { send(existing.ws, { type: 'error', code: 'replaced' }); existing.ws.close(4000, 'replaced'); leave(existing.ws); }
-      ws.auto = autos.add({ ...member, ws });
+      ws.auto = autos.add({ ...member, ws, viaClaim });
       ws.helloed = true;
       clearTimeout(ws.helloTimer);
       send(ws, { type: 'welcome', auto: true, party: null, tier: lib.memberTier(member, t), member: member.character });

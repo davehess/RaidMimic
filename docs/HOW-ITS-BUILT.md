@@ -3655,6 +3655,11 @@ Personal data lives on each player's PC; the hub keeps the shared raid record. N
   `partyView` on `/api/state`), dashboard Logsync tab card `#wpParty` (`dashboard.html`, `wpPt*`), DPS HUD Party switch (`apps/mimic/overlay.html`,
   `tabParty` / `PARTY_ON` / `_ageDot`), tray item `_partyTrayItems` and Settings button `openPartyBtn` (`apps/mimic/main.js`, `settings.html`,
   IPC `open-party-card`). Free for everyone; the tier shows as a small tag. Test: `test/party-client.test.js`.
+  **Option B (relay 1.4.0, bot 4.1.51, agent 4.1.30, 2026-12-16; DECISIONS §715-720):** relay cap `MAX_AUTOS` / `autoFull()`
+  (`apps/raidmimic-relay/lib.js`, `index.js`), presence guard in `AutoIndex.ingest`, `character_in_use`; bot cap watch
+  `utils/relayWatch.js` (started in `ClientReady`); Mimic new-install defaults `freshInstallConfig` (`apps/mimic/main.js`);
+  agent `PARTY_AUTO_SOLO_MS` (45 s), `PARTY_FULL_RETRY_MS` / `S.fullUntil`, share offer (`_partyShareState.offer`, card in
+  `dashboard.html`). Claim-by-playing is parked behind `RELAY_CLAIM` with no database function (§720).
   **Auto mode (agent 4.0.89, 2026-11-15; relay 1.2.0):** setting "Share with my in-game group and raid" (default off; `S.share` in `createPartyClient`,
   `logsync.party.json`), `_partyMembers` (Zeal type 6 + 5 → `partyMembersList`, 72 max) → `members` on each frame, `hello {auto:true}`,
   `autoTick` (connect when grouped, leave after 2 min alone / setting off), `not_your_character` stop; `partyShare` on `/api/state`,

@@ -745,33 +745,15 @@ describe('claiming a character: the resolver and the RPC client', () => {
   it('the auto cap defaults to 650', () => { expect(lib.MAX_AUTOS).toBe(650); });
 });
 
-describe('the claim migration', () => {
-  const raw = fs.readFileSync(path.join(root, 'supabase/migrations/20261216120000_relay_claim_character.sql'), 'utf8');
-  const sql = stripSql(raw);
-  it('is a definer function returning a boolean, with a pinned search_path and grants like the ownership one', () => {
-    expect(sql).toMatch(/create or replace function public\.relay_claim_character\(p_token text, p_name text\)\s+returns boolean/);
-    expect(sql).toMatch(/security definer/);
-    expect(sql).toMatch(/set search_path = public(, pg_temp)?\s/);
-    expect(sql).toMatch(/revoke all on function public\.relay_claim_character\(text, text\) from public, anon, authenticated/);
-    expect(sql).toMatch(/grant execute on function public\.relay_claim_character\(text, text\) to anon, service_role/);
-    expect(sql).not.toMatch(/\bgrant\b[^;]*\bauthenticated\b/);
-  });
-  it('only a live player session: token shape, name shape, revoked, expired, scope player', () => {
-    expect(sql).toMatch(/p_token !~ '\^wpms_\[0-9a-f\]\{64\}\$'/);
-    expect(sql).toMatch(/p_name !~ '\^\[A-Za-z''\]\{3,24\}\$'/);
-    expect(sql).toMatch(/s\.revoked_at is not null/);
-    expect(sql).toMatch(/s\.expires_at <= now\(\)/);
-    expect(sql).toMatch(/s\.scope is distinct from 'player'/);
-    expect(sql).toMatch(/s\.discord_id is null/);
-  });
-  it('caps a player at 10 held characters, inserts as claimed, never exclusive and never contested', () => {
-    expect(sql).toMatch(/proof in \('claimed', 'proven'\)\) >= 10/);
-    expect(sql).toMatch(/insert into public\.hub_characters[\s\S]*'claimed'[\s\S]*on conflict \(player_id, name_lc\) do nothing/);
-    expect(sql).not.toMatch(/'contested'/);
-  });
-  it('is non-destructive: no delete, drop or truncate anywhere, comments included', () => {
-    expect(raw).not.toMatch(/\b(delete|drop|truncate)\b/i);
-    expect(sql).not.toMatch(/\bupdate\b/i);
+// DECISIONS §720: relay_owns_character counts every proof except 'contested', so a claim RPC executable by anon would let any
+// player-session holder call it directly and own a name, whatever RELAY_CLAIM says at the relay. No migration may define it
+// until a proof of ownership exists and the owns check stops counting bare claims.
+describe('the claim RPC is not in the database yet', () => {
+  it('no migration defines relay_claim_character', () => {
+    const dir = path.join(root, 'supabase/migrations');
+    const hits = fs.readdirSync(dir).filter((f) => f.endsWith('.sql'))
+      .filter((f) => /function\s+public\.relay_claim_character\b/i.test(stripSql(fs.readFileSync(path.join(dir, f), 'utf8'))));
+    expect(hits).toEqual([]);
   });
 });
 
@@ -1142,7 +1124,7 @@ e2e('end to end', () => {
     it('auto-claim: a player whose owns fails claims the character and joins; a refused claim is not_your_character', async () => {
       owns = () => false;
       claim = (t, c) => c === 'Zarrin';
-      const port = await boot();
+      const port = await boot({ claimEnabled: true });
       const x = client(port); await x.opened; autoHello(x, TOKEN('b'), 'Zarrin');
       expect((await next(x, 'welcome')).member).toBe('Zarrin');
       expect(claimed).toEqual(['Zarrin']);
@@ -1158,7 +1140,7 @@ e2e('end to end', () => {
       identities[TOKEN('8')] = { player_id: null, display_name: 'Guest', scope: 'guest', guild_id: 'x', tier: 'free', trial_ends_at: null };
       owns = () => false;
       claim = () => true;                                         // would let anyone in if it were asked
-      const port = await boot();
+      const port = await boot({ claimEnabled: true });
       const m = client(port); await m.opened; autoHello(m, TOKEN('a'), 'Aldenmar');
       expect((await next(m, 'error')).code).toBe('not_your_character');
       const g = client(port); await g.opened; autoHello(g, TOKEN('8'), 'Brackwyn');
@@ -1169,10 +1151,53 @@ e2e('end to end', () => {
       delete identities[TOKEN('8')];
     });
 
+    it('claiming is OFF unless enabled: a player whose owns fails is refused and the claim is never asked (Lashing)', async () => {
+      owns = () => false;
+      claim = () => true;
+      const port = await boot();
+      const x = client(port); await x.opened; autoHello(x, TOKEN('b'), 'Zarrin');
+      expect((await next(x, 'error')).code).toBe('not_your_character');
+      expect(claimed).toEqual([]);
+      expect(relay.autos.size).toBe(0);
+    });
+
+    it('another account never takes over a live connection: the newcomer is refused character_in_use (Lashing)', async () => {
+      const port = await boot();
+      const a = client(port); await a.opened; autoHello(a, TOKEN('b'), 'Zarrin');
+      expect((await next(a, 'welcome')).member).toBe('Zarrin');
+      const c = client(port); await c.opened; autoHello(c, TOKEN('c'), 'Zarrin');
+      expect((await next(c, 'error')).code).toBe('character_in_use');
+      expect(await c.closed).toBe(4409);
+      expect(relay.autos.get('Zarrin').key).toMatch(/^p:pb:/);    // the first holder kept it
+    });
+
+    it('the same account reconnecting still replaces its own connection', async () => {
+      const port = await boot();
+      const a = client(port); await a.opened; autoHello(a, TOKEN('b'), 'Zarrin');
+      await next(a, 'welcome');
+      const b = client(port); await b.opened; autoHello(b, TOKEN('b'), 'Zarrin');
+      expect((await next(b, 'welcome')).member).toBe('Zarrin');
+      expect((await next(a, 'error')).code).toBe('replaced');
+    });
+
+    it('an owner the database vouches for replaces a claim-only holder; a claimant never replaces an owner', async () => {
+      owns = (t) => t === TOKEN('c');                             // C owns Zarrin; B can only claim it
+      claim = () => true;
+      const port = await boot({ claimEnabled: true });
+      const b = client(port); await b.opened; autoHello(b, TOKEN('b'), 'Zarrin');
+      await next(b, 'welcome');
+      expect(relay.autos.get('Zarrin').viaClaim).toBe(true);
+      const c = client(port); await c.opened; autoHello(c, TOKEN('c'), 'Zarrin');
+      expect((await next(c, 'welcome')).member).toBe('Zarrin');
+      expect((await next(b, 'error')).code).toBe('replaced');
+      const b2 = client(port); await b2.opened; autoHello(b2, TOKEN('b'), 'Zarrin');
+      expect((await next(b2, 'error')).code).toBe('character_in_use');
+    });
+
     it('auto-claim fails CLOSED when the claim call itself errors', async () => {
       owns = () => false;
       claim = () => new lib.ResolveError('down');
-      const port = await boot();
+      const port = await boot({ claimEnabled: true });
       const x = client(port); await x.opened; autoHello(x, TOKEN('b'), 'Zarrin');
       expect((await next(x, 'error')).code).toBe('unavailable');
       expect(await x.closed).toBe(1013);
