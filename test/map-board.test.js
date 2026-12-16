@@ -64,9 +64,11 @@ describe('who sees what', () => {
 });
 
 describe('the cursor', () => {
+  const clock = () => { const c = { now: T0 }; c.board = new MapBoard({ now: () => c.now }); return c; };
   it('a reader gets only rows newer than its cursor, then "unchanged" until the next push', () => {
-    const b = board();
+    const c = clock(), b = c.board;
     b.add('potactics', [row(), row()]);
+    c.now += 3000;   // past the settle window
     const first = b.read('potactics', { member: true, inst: COPY }, HOME);
     expect(first.events).toHaveLength(2);
     const again = b.read('potactics', { sinceId: first.since_id, member: true, inst: COPY }, HOME);
@@ -75,9 +77,26 @@ describe('the cursor', () => {
     const next = b.read('potactics', { sinceId: first.since_id, member: true, inst: COPY }, HOME);
     expect(next.events.map(e => e.point_id)).toEqual([99]);
   });
+  it('two pushes that finish out of id order: the lower id still reaches a reader who already saw the higher one', () => {
+    const c = clock(), b = c.board;
+    const ten = row(), eleven = row();
+    b.add('potactics', [eleven]);                                  // id 11 lands first
+    const r1 = b.read('potactics', { member: true, inst: COPY }, HOME);
+    expect(r1.events.map(e => e.id)).toEqual([eleven.id]);
+    expect(r1.since_id).toBe(0);                                   // not settled: the cursor does not pass it yet
+    b.add('potactics', [ten]);                                     // id 10 lands a moment later
+    const r2 = b.read('potactics', { sinceId: r1.since_id, member: true, inst: COPY }, HOME);
+    expect(r2.events.map(e => e.id)).toEqual([ten.id, eleven.id]);
+    c.now += 3000;
+    const r3 = b.read('potactics', { sinceId: r2.since_id, member: true, inst: COPY }, HOME);
+    expect(r3.events.map(e => e.id)).toEqual([ten.id, eleven.id]);
+    expect(r3.since_id).toBe(eleven.id);
+    expect(b.read('potactics', { sinceId: r3.since_id, member: true, inst: COPY }, HOME).unchanged).toBe(true);
+  });
   it('the cursor moves past rows the reader may not see, so they are never scanned again', () => {
-    const b = board();
+    const c = clock(), b = c.board;
     b.add('potactics', [row({ guild_id: '~player', inst: OTHER_COPY })]);
+    c.now += 3000;
     const r = b.read('potactics', { member: false, inst: COPY }, HOME);
     expect(r.unchanged).toBe(true);
     expect(r.since_id).toBeGreaterThan(0);
@@ -99,26 +118,97 @@ describe('the cursor', () => {
 });
 
 describe('the window and the cold read', () => {
-  it('rows older than 8 h fall off the board', () => {
+  it('rows older than 8 h fall off the board, a late re-send with an old time included', () => {
     let now = T0;
     const b = new MapBoard({ now: () => now });
     b.add('poair', [row({ at: new Date(T0 - 60000).toISOString() })]);
+    b.add('poair', [row({ at: new Date(T0 - 9 * 60 * 60 * 1000).toISOString() })]);   // re-sent late: new id, old time
+    expect(b.read('poair', { member: true }, HOME).events).toHaveLength(1);
     now = T0 + 9 * 60 * 60 * 1000;
     expect(b.read('poair', { member: true }, HOME).unchanged).toBe(true);
   });
-  it('a zone is read from the database once, concurrent readers share that read, and a failed read is tried again', async () => {
+  it('a cold zone answers "not ready" at once, starts ONE read, and is ready when it lands; a failed read is tried again', async () => {
     const b = board();
     let calls = 0;
-    const failing = async () => { calls++; return null; };
-    expect(await b.load('poair', failing)).toBe(false);
+    expect(b.ensure('poair', async () => { calls++; return null; })).toBe(false);
+    await new Promise(r => setTimeout(r, 0));
     let resolve;
     const slow = () => { calls++; return new Promise(r => { resolve = r; }); };
-    const p1 = b.load('poair', slow), p2 = b.load('poair', slow);
+    expect(b.ensure('poair', slow)).toBe(false);
+    expect(b.ensure('poair', slow)).toBe(false);                   // still loading: no second read
+    await new Promise(r => setTimeout(r, 0));
     resolve([row({ point_id: 5 })]);
-    expect(await p1).toBe(true); expect(await p2).toBe(true);
-    expect(await b.load('poair', slow)).toBe(true);
+    await new Promise(r => setTimeout(r, 0));
+    expect(b.ensure('poair', slow)).toBe(true);
     expect(calls).toBe(2);
     expect(b.read('poair', { member: true }, HOME).events.map(e => e.point_id)).toEqual([5]);
     expect(b.snapshot()).toMatchObject({ zones: 1, held: 1, db_loads: 1 });
+  });
+  it('made-up zone names cannot grow the board or flood the database: zones are capped, cold reads are capped per minute', () => {
+    let now = T0;
+    const b = new MapBoard({ now: () => now, maxZones: 5, coldPerMin: 3 });
+    let calls = 0;
+    const loader = async () => { calls++; return []; };
+    for (let i = 0; i < 50; i++) b.ensure('fake' + i, loader);
+    expect(b.zones.size).toBe(5);
+    expect(calls).toBeLessThanOrEqual(3);
+    expect(b.snapshot().cold_deferred).toBeGreaterThan(0);
+    now += 61_000;
+    b.ensure('another', loader);
+    expect(calls).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('strangers cannot crowd out the guild (Flame, 2026-12-15)', () => {
+  it('a stranger\'s read of a zone the board does not hold makes no entry and starts no read', () => {
+    const b = board();
+    const r = b.read('fake1', { member: false, inst: COPY }, HOME);
+    expect(r).toEqual({ zone: 'fake1', since_id: 0, unchanged: true });
+    expect(b.has('fake1')).toBe(false);
+  });
+  it('zones made by strangers\' pushes are capped, the oldest of them going first', () => {
+    let now = T0;
+    const b = new MapBoard({ now: () => now, maxOtherZones: 3 });
+    for (let i = 0; i < 6; i++) { now += 1000; b.add('fake' + i, [row({ guild_id: '~player' })], false); }
+    expect([...b.zones.keys()]).toEqual(['fake3', 'fake4', 'fake5']);
+  });
+  it('a full board never evicts a zone a member used in the last 10 minutes; strangers\' zones go first, then idle ones', () => {
+    let now = T0;
+    const b = new MapBoard({ now: () => now, maxZones: 3, maxOtherZones: 3 });
+    b.add('potactics', [row()], true);
+    b.add('poearthb', [row()], true);
+    now += 1000;
+    b.add('fake0', [row({ guild_id: '~player' })], false);
+    now += 1000;
+    b.add('fake1', [row({ guild_id: '~player' })], false);   // full: the stranger zone fake0 goes, not the members'
+    expect([...b.zones.keys()].sort()).toEqual(['fake1', 'poearthb', 'potactics']);
+    b.add('fake2', [row({ guild_id: '~player' })], false);   // fake1 goes
+    expect(b.has('potactics') && b.has('poearthb')).toBe(true);
+    now += 11 * 60 * 1000;
+    b.read('poearthb', { member: true }, HOME);              // poearthb in use; potactics idle 11 min
+    b.add('hohonora', [row()], true);                         // the stranger zone goes first
+    b.add('poair', [row()], true);                            // then the idle member zone
+    expect(b.has('potactics')).toBe(false);
+    expect(b.has('poearthb')).toBe(true);
+  });
+  it('with only busy member zones there is no room: a new zone is refused, nothing in use is dropped', () => {
+    let now = T0;
+    const b = new MapBoard({ now: () => now, maxZones: 2 });
+    b.add('potactics', [row()], true); b.add('poearthb', [row()], true);
+    b.add('hohonora', [row()], true);
+    expect([...b.zones.keys()]).toEqual(['potactics', 'poearthb']);
+    expect(b.snapshot().no_room).toBe(1);
+  });
+});
+
+describe('eviction order', () => {
+  it('a stranger\'s zone goes before an idle member zone, even a newer one', () => {
+    let now = T0;
+    const b = new MapBoard({ now: () => now, maxZones: 2, maxOtherZones: 5 });
+    b.add('potactics', [row()], true);
+    now += 11 * 60 * 1000;                                     // potactics now idle
+    b.add('fake0', [row({ guild_id: '~player' })], false);    // newer than potactics
+    b.add('poearthb', [row()], true);                          // needs room
+    expect([...b.zones.keys()].sort()).toEqual(['poearthb', 'potactics']);
   });
 });

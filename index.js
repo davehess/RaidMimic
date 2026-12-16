@@ -19194,6 +19194,17 @@ async function _mapBoardLoad(zone, floorIso) {
     `zone=eq.${zone}&at=gt.${encodeURIComponent(floorIso)}` +
     '&select=id,guild_id,point_id,kind,spawn_id,npc_name,at,by_character,inst&order=id.desc&limit=1000');
 }
+// A read the poll may wait on only briefly: past _MAP_POLL_WAIT_MS it answers null and the read finishes on its own
+// (warming its cache for the next poll). A failed read is null too.
+const _MAP_POLL_WAIT_MS = 300;
+let _mapPollFaultAt = 0;   // the stream's fault line, once a minute
+function _mapPollQuick(p) {
+  let timer;
+  return Promise.race([
+    Promise.resolve(p).catch(() => null),
+    new Promise((resolve) => { timer = setTimeout(() => resolve(null), _MAP_POLL_WAIT_MS); }),
+  ]).finally(() => clearTimeout(timer));
+}
 // The ★ watches and corpses a member's Map shows, with a version so an unchanged pair costs a few bytes on the stream.
 async function _mapExtrasFor(zone, now) {
   const watches = require('./utils/mapWatch').liveWatches(await _mapWatchList(zone).catch(() => null), now);
@@ -19237,7 +19248,7 @@ async function _handleAgentMapSyncPost(req, res) {
     .catch(err => { console.error('[map-sync] insert failed:', err?.message || err); return null; });
   if (!Array.isArray(written)) return _ptsJson(res, 503, { error: 'try again shortly' });
   _mapSyncCache.delete(v.zone);
-  _mapBoardGet().add(v.zone, written);
+  _mapBoardGet().add(v.zone, written, mapBoard.isMember(identity));
 
   // Retention: this zone's rows past 24 h. Best-effort — never fails the push.
   try {
@@ -22968,36 +22979,47 @@ async function _handleAgentPoll(req, res) {
   // map — the spawn board (utils/mapBoard.js, DECISIONS §718): only the spawn-point events newer than the agent's
   // `map_since_id` for `map_zone`, from bot memory, on the poll the agent already makes (no separate 10 s pull). A member
   // also gets the ★ watches and corpses when their version differs from `map_extras_ver`. A zone not yet loaded after a
-  // restart is read once; if that read fails the stream is left out and the agent asks again next time.
+  // restart starts its one read and answers `loading` (the agent asks again in 3 s). NOTHING here makes the poll wait on
+  // a database read (Flame, 2026-12-15): the poll also carries the raid's callouts every 1.5 s. Targets and extras get
+  // _MAP_POLL_WAIT_MS; one that is slower is left out this time while its read finishes and warms its cache. A fault in
+  // this block drops the map answer, never the poll.
   if (_pollStreamDecision('map', want, tune, null, null) === 'send') {
-    const mapSync = require('./utils/mapSync');
-    const mapBoard = require('./utils/mapBoard');
-    const zone = url.searchParams.get('map_zone') || '';
-    if (mapSync.ZONE_RE.test(zone) && await _mapBoardGet().load(zone, _mapBoardLoad)) {
-      const instRaw = url.searchParams.get('map_inst') || '';
+    try {
+      const mapSync = require('./utils/mapSync');
+      const mapBoard = require('./utils/mapBoard');
+      const zone = url.searchParams.get('map_zone') || '';
+      const sinceId = parseInt(url.searchParams.get('map_since_id') || '0', 10) || 0;
       const member = mapBoard.isMember(identity);
-      const m = _mapBoardGet().read(zone, {
-        sinceId: parseInt(url.searchParams.get('map_since_id') || '0', 10) || 0,
-        member, inst: mapSync.INST_RE.test(instRaw) ? instRaw : null,
-      }, _mapSyncGuildId());
-      if (member) {
-        // The raid's targets and escort trails are live positions, not events: the agent asks for them with
-        // `map_targets=1` no more than every 10 s (its old pull's cadence), so the separate GET can stop.
-        if (url.searchParams.get('map_targets') === '1') {
+      // Only a member's poll may start a zone's cold read; a stranger's poll reads what the board already holds.
+      if (mapSync.ZONE_RE.test(zone) && member && !_mapBoardGet().ensure(zone, _mapBoardLoad)) {
+        out.streams.map = { zone, since_id: sinceId, loading: true };
+      } else if (mapSync.ZONE_RE.test(zone)) {
+        const instRaw = url.searchParams.get('map_inst') || '';
+        const m = _mapBoardGet().read(zone, { sinceId, member, inst: mapSync.INST_RE.test(instRaw) ? instRaw : null }, _mapSyncGuildId());
+        if (member) {
+          // The raid's targets and escort trails are live positions, not events: the agent asks for them with
+          // `map_targets=1` no more than every 10 s (its old pull's cadence), so the separate GET can stop. Both reads run
+          // side by side, so the poll waits _MAP_POLL_WAIT_MS at most.
+          const wantTargets = url.searchParams.get('map_targets') === '1';
           const tsp = new URLSearchParams({ character: url.searchParams.get('map_character') || '', tsince: url.searchParams.get('map_tsince') || '' });
-          try { Object.assign(m, await _raidTargetsFor(identity, zone, tsp)); delete m.unchanged; }
-          catch (err) { console.warn('[map-board] raid targets failed:', err && err.message); }
-        }
-        const extras = await _mapExtrasFor(zone, Date.now()).catch(() => null);
-        if (extras) {
-          m.extras_ver = extras.extras_ver;
-          if (extras.extras_ver !== (url.searchParams.get('map_extras_ver') || '')) {
-            m.watches = extras.watches; m.corpses = extras.corpses; delete m.unchanged;
+          const [t, extras] = await Promise.all([
+            wantTargets ? _mapPollQuick(_raidTargetsFor(identity, zone, tsp)) : null,
+            _mapPollQuick(_mapExtrasFor(zone, Date.now())),
+          ]);
+          if (t) { Object.assign(m, t); delete m.unchanged; }
+          if (extras) {
+            m.extras_ver = extras.extras_ver;
+            if (extras.extras_ver !== (url.searchParams.get('map_extras_ver') || '')) {
+              m.watches = extras.watches; m.corpses = extras.corpses; delete m.unchanged;
+            }
           }
         }
+        _mapBoardGet().noteBytes(JSON.stringify(m).length);
+        out.streams.map = m;
       }
-      _mapBoardGet().noteBytes(JSON.stringify(m).length);
-      out.streams.map = m;
+    } catch (err) {
+      // An expected-to-be-rare fault: logged once a minute on stdout (CLAUDE.md "every bot error line is a bug").
+      if (Date.now() - _mapPollFaultAt > 60_000) { _mapPollFaultAt = Date.now(); console.log('[map-board] stream failed:', err && err.message); }
     }
   }
   // pet_owners (FB-35) — the owners pooled from every raider's uploads, so one
