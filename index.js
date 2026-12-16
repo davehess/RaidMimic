@@ -19173,6 +19173,33 @@ const _MAP_SYNC_CACHE_MS = 3000;                  // many agents poll the same z
 const _MAP_SYNC_LIMIT = 500;
 const _mapSyncCache = new Map();                  // zone -> { at, events: newest-last, last 8 h }
 function _mapSyncGuildId() { return process.env.DISCORD_GUILD_ID || require('./utils/supabase').guildId(); }
+// The spawn board (utils/mapBoard.js, DECISIONS §718): every push lands here too, and the poll's `map` stream answers
+// from it, so a Map gets only what changed on the poll it already makes instead of re-reading the table every 10 s.
+// One cold read per zone after a restart. Its counters (requests, bytes, the legacy GET beside it) go on /health and
+// an hourly [map-board] line, to measure what A costs.
+// Made on first use (and its hourly line started then), so loading this file does neither.
+let _mapBoardOne = null;
+function _mapBoardGet() {
+  if (_mapBoardOne) return _mapBoardOne;
+  _mapBoardOne = new (require('./utils/mapBoard').MapBoard)();
+  setInterval(() => {
+    const s = _mapBoardOne.snapshot();
+    if (s.reads || s.pushes || s.legacy_gets) console.log('[map-board]', JSON.stringify(s));
+  }, 60 * 60 * 1000).unref();
+  return _mapBoardOne;
+}
+// The cold read after a restart: the newest 1,000 of the last 8 h (the row cap; a busy zone holds ~500 a night).
+async function _mapBoardLoad(zone, floorIso) {
+  return require('./utils/supabase').select('map_spawn_events',
+    `zone=eq.${zone}&at=gt.${encodeURIComponent(floorIso)}` +
+    '&select=id,guild_id,point_id,kind,spawn_id,npc_name,at,by_character,inst&order=id.desc&limit=1000');
+}
+// The ★ watches and corpses a member's Map shows, with a version so an unchanged pair costs a few bytes on the stream.
+async function _mapExtrasFor(zone, now) {
+  const watches = require('./utils/mapWatch').liveWatches(await _mapWatchList(zone).catch(() => null), now);
+  const corpses = require('./utils/mapCorpses').liveCorpses(await _mapCorpseList(zone).catch(() => null), now);
+  return { watches, corpses, extras_ver: _pollTuningVersion({ watches, corpses }) };
+}
 
 async function _handleAgentMapSyncPost(req, res) {
   const identity = await mimicLink.requireAgentAuth(req, res);
@@ -19188,7 +19215,14 @@ async function _handleAgentMapSyncPost(req, res) {
   if (!v.events.length) return _ptsJson(res, 200, { ok: true, stored: 0 });
   if (!supabase.isEnabled()) return _ptsJson(res, 503, { error: 'database unavailable' });
 
-  const guildId = _mapSyncGuildId();
+  // A home-guild member posts as the guild, as before. Anyone else (a raidmimic.com player, another guild's session) posts
+  // under their own key and only from an instance copy: open-world rows from a non-member are dropped (utils/mapBoard.js).
+  const mapBoard = require('./utils/mapBoard');
+  const guildId = mapBoard.postGuildId(identity, _mapSyncGuildId());
+  const kept = v.events.filter(e => mapBoard.acceptsPost(identity, e.inst));
+  _mapBoardGet().stats.refused_open_world += v.events.length - kept.length;
+  if (!kept.length) return _ptsJson(res, 200, { ok: true, stored: 0 });
+  v.events = kept;
   // The agent HOLDS events the bot did not answer for and sends them again (agent 4.0.24+), so a repeat of one already stored
   // is normal and is skipped, not an error: insertIgnoreDuplicates against map_spawn_events_dedup_idx (same guild, zone,
   // point, kind, spawn id, `at` and reporting character; migration 20261026160000). `representation` returns only the rows
@@ -19203,6 +19237,7 @@ async function _handleAgentMapSyncPost(req, res) {
     .catch(err => { console.error('[map-sync] insert failed:', err?.message || err); return null; });
   if (!Array.isArray(written)) return _ptsJson(res, 503, { error: 'try again shortly' });
   _mapSyncCache.delete(v.zone);
+  _mapBoardGet().add(v.zone, written);
 
   // Retention: this zone's rows past 24 h. Best-effort — never fails the push.
   try {
@@ -19255,6 +19290,8 @@ async function _handleAgentMapSyncGet(req, res) {
   // query per pull. Best-effort: a failure leaves the events exactly as before.
   try { Object.assign(out, await _raidTargetsFor(identity, zone, sp)); }
   catch (err) { console.warn('[map-sync] raid targets failed:', err && err.message); }
+  _mapBoardGet().stats.legacy_gets++;
+  _mapBoardGet().stats.legacy_bytes += JSON.stringify(out).length;   // before gzip, the same measure as the stream's
   return _ptsJson(res, 200, out);
 }
 
@@ -22841,6 +22878,9 @@ async function _handleAgentPoll(req, res) {
   // The guild theme (DESIGN-theming section 4) is the one exception for a hub session: it is keyed by the session's own
   // guild and is only colours, so a member of another guild still gets their guild's palette. A guest gets none.
   const themeWanted = want.has('theme') && identity.scope !== 'guest';
+  // The spawn board (`map`, DECISIONS §718) is the other exception: a player or another guild's session reads it too,
+  // and utils/mapBoard.js shows it only the rows from the instance copy it is standing in. A guest gets none.
+  const mapWanted = want.has('map') && identity.scope !== 'guest';
   // While an officer has the visitors' raid view on (flag_guest_raid_view, DECISIONS §700), a guest keeps the raid's
   // callouts and triggers and nothing else; the tuning bundle stays withheld (it carries the tag-channel spec).
   if (identity.scope === 'guest') {
@@ -22855,6 +22895,7 @@ async function _handleAgentPoll(req, res) {
   // '~player' marker, so the theme stream above answers { theme: null } and never falls back to this process's guild.
   if (identity.scope === 'player') want.clear();
   if (themeWanted) want.add('theme');
+  if (mapWanted) want.add('map');
 
   // One tuning read powers the control plane, the shed checks, and the tuning
   // stream. 60s-cached — cheap on every fast poll. Fail-open to defaults.
@@ -22923,6 +22964,41 @@ async function _handleAgentPoll(req, res) {
     const version = _pollTuningVersion(theme);
     const dec = _pollStreamDecision('theme', want, tune, url.searchParams.get('theme_ver'), version);
     out.streams.theme = dec === 'unchanged' ? { version, unchanged: true } : { version, theme };
+  }
+  // map — the spawn board (utils/mapBoard.js, DECISIONS §718): only the spawn-point events newer than the agent's
+  // `map_since_id` for `map_zone`, from bot memory, on the poll the agent already makes (no separate 10 s pull). A member
+  // also gets the ★ watches and corpses when their version differs from `map_extras_ver`. A zone not yet loaded after a
+  // restart is read once; if that read fails the stream is left out and the agent asks again next time.
+  if (_pollStreamDecision('map', want, tune, null, null) === 'send') {
+    const mapSync = require('./utils/mapSync');
+    const mapBoard = require('./utils/mapBoard');
+    const zone = url.searchParams.get('map_zone') || '';
+    if (mapSync.ZONE_RE.test(zone) && await _mapBoardGet().load(zone, _mapBoardLoad)) {
+      const instRaw = url.searchParams.get('map_inst') || '';
+      const member = mapBoard.isMember(identity);
+      const m = _mapBoardGet().read(zone, {
+        sinceId: parseInt(url.searchParams.get('map_since_id') || '0', 10) || 0,
+        member, inst: mapSync.INST_RE.test(instRaw) ? instRaw : null,
+      }, _mapSyncGuildId());
+      if (member) {
+        // The raid's targets and escort trails are live positions, not events: the agent asks for them with
+        // `map_targets=1` no more than every 10 s (its old pull's cadence), so the separate GET can stop.
+        if (url.searchParams.get('map_targets') === '1') {
+          const tsp = new URLSearchParams({ character: url.searchParams.get('map_character') || '', tsince: url.searchParams.get('map_tsince') || '' });
+          try { Object.assign(m, await _raidTargetsFor(identity, zone, tsp)); delete m.unchanged; }
+          catch (err) { console.warn('[map-board] raid targets failed:', err && err.message); }
+        }
+        const extras = await _mapExtrasFor(zone, Date.now()).catch(() => null);
+        if (extras) {
+          m.extras_ver = extras.extras_ver;
+          if (extras.extras_ver !== (url.searchParams.get('map_extras_ver') || '')) {
+            m.watches = extras.watches; m.corpses = extras.corpses; delete m.unchanged;
+          }
+        }
+      }
+      _mapBoardGet().noteBytes(JSON.stringify(m).length);
+      out.streams.map = m;
+    }
   }
   // pet_owners (FB-35) — the owners pooled from every raider's uploads, so one
   // "My leader is <Owner>" seen by anyone names that pet on every client's live meter.
@@ -27551,6 +27627,7 @@ const httpServer = http.createServer(async (req, res) => {
     // detail needs a valid per-user session token.
     const _detailed = (await mimicLink.peekAgentAuth(req)) ? {
       supabase_breaker: breaker, supabase_row_cap: rowCap, guild_rls: guildRls, budgets, mem,
+      map_board: _mapBoardGet().snapshot(),   // what the spawn board serves, beside the legacy GET (DECISIONS §718)
     } : {};
     res.writeHead(ready ? 200 : 503, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({

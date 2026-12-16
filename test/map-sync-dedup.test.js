@@ -54,13 +54,14 @@ function post(db, body, who = { discord_id: '1001' }) {
   const req = {};
   const fakeRequire = (m) => (m === './utils/supabase' ? db : nodeRequire(m));
   // eslint-disable-next-line no-new-func
-  const f = new Function('mimicLink', '_ptsReadBody', '_ptsJson', '_mapSyncGuildId', '_mapSyncCache', 'require', 'console',
+  const board = { stats: { refused_open_world: 0 }, added: [], add(zone, rows) { this.added.push(...rows); } };
+  const f = new Function('mimicLink', '_ptsReadBody', '_ptsJson', '_mapSyncGuildId', '_mapSyncCache', '_mapBoardGet', 'require', 'console',
     HANDLER + '\nreturn _handleAgentMapSyncPost;');
   const handler = f(
     { requireAgentAuth: async () => who },
     async () => ({ text: JSON.stringify(body) }),
     (res, status, obj) => { out.status = status; out.body = obj; },
-    () => 'guild-1', cache, fakeRequire, { error() {}, warn() {} });
+    () => 'guild-1', cache, () => board, fakeRequire, { error() {}, warn() {} });
   return handler(req, {}).then(() => ({ ...out, cacheHasZone: cache.has('lavastorm') }));
 }
 
@@ -160,5 +161,28 @@ describe('the migration', () => {
 
   it('is the only thing it does: no table is dropped or altered', () => {
     expect(sql).not.toMatch(/drop |alter table|truncate/i);
+  });
+});
+
+describe('a stranger posts only from an instance copy (DECISIONS §718)', () => {
+  const COPY = 'pq.projectquarm.pq3.projectquarm.com:10123';
+  const player = { discord_id: '3003', scope: 'player', guild_id: '~player' };
+  it('a raidmimic.com player in the open world stores nothing', async () => {
+    const db = fakeSupabase();
+    const r = await post(db, batch([ev()]), player);
+    expect(r.status).toBe(200);
+    expect(r.body.stored).toBe(0);
+    expect(db.rows).toEqual([]);
+  });
+  it('a player in a raid instance stores under their own key, never the guild\'s', async () => {
+    const db = fakeSupabase();
+    const r = await post(db, batch([ev({ inst: COPY }), ev({ point_id: 18 })]), player);
+    expect(r.body.stored).toBe(1);
+    expect(db.rows).toEqual([expect.objectContaining({ guild_id: '~player', inst: COPY, point_id: 17 })]);
+  });
+  it('a member still posts as the guild, open world included', async () => {
+    const db = fakeSupabase();
+    await post(db, batch([ev()]), { discord_id: '1', scope: 'member' });
+    expect(db.rows).toEqual([expect.objectContaining({ guild_id: 'guild-1' })]);
   });
 });
