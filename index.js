@@ -15991,6 +15991,31 @@ async function _handleAgentRaidFights(req, res) {
   return res.end(out.body);
 }
 
+// GET /api/agent/ginto-kill → { at: <ms of the newest CONFIRMED Warlord Gintolaken kill, or null>, source: 'raid' }
+// (the guild lead, 2026-12-16: "add Ginto's 84 hour council window to Mob Info"). The server's quest script
+// (#Warlord_Gintolaken.lua:61-67, quarm-quests 05a3ec0) depops a hidden marker on his death and brings it back 84 h
+// later; while it is up the Rathe Councilmen never advance their damage stages (A_Rathe_Councilman.lua:91-94). Most
+// raiders' logs never print the kill, so the guild's own parse (ended_at set = a confirmed kill, never a wipe) is the
+// source every Mimic can read. A guild-only route (in no guest or hub list), one 1-column row read per guild per minute.
+const GINTO_NPC_ID = 222038;
+const _gintoKillCache = new Map();
+async function _handleAgentGintoKill(req, res) {
+  const identity = await mimicLink.requireAgentAuth(req, res);
+  if (!identity) return;
+  const supabase = require('./utils/supabase');
+  const guildId = process.env.SUPABASE_GUILD_ID || 'wolfpack';
+  const out = await require('./utils/ttlCache').cached(_gintoKillCache, guildId, 60_000, async () => {
+    const rows = await supabase.select('encounters',
+      `guild_id=eq.${encodeURIComponent(guildId)}&npc_id=eq.${GINTO_NPC_ID}`
+      + '&ended_at=not.is.null&is_wipe=eq.false&select=ended_at&order=ended_at.desc&limit=1').catch(() => null);
+    if (!Array.isArray(rows)) return { status: 502, body: JSON.stringify({ error: 'unavailable' }), keep: false };
+    const at = rows.length ? Date.parse(rows[0].ended_at) : NaN;
+    return { status: 200, body: JSON.stringify({ at: Number.isFinite(at) ? at : null, source: 'raid' }), keep: true };
+  }, { shouldCache: (r) => r.keep, max: 10 });
+  res.writeHead(out.status, { 'Content-Type': 'application/json' });
+  return res.end(out.body);
+}
+
 // The live raid split (§124, utils/raidGroups.js): which raid each uploader and raider is in when
 // two or more run at once. The buff queue computes it from the roster it already reads and leaves
 // it here; other handlers read it here, and fetch only the last RAID_LIVE_MS of uploads (the only
@@ -26675,6 +26700,14 @@ const httpServer = http.createServer(async (req, res) => {
     try { return await _handleAgentRaidFights(req, res); }
     catch (err) {
       console.error('[raid-fights] handler error:', err);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'internal error' }));
+    }
+  }
+  if (req.method === 'GET' && req.url.split('?')[0] === '/api/agent/ginto-kill') {
+    try { return await _handleAgentGintoKill(req, res); }
+    catch (err) {
+      console.error('[ginto-kill] handler error:', err);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'internal error' }));
     }

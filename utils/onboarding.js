@@ -29,6 +29,9 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.51': [
+    'Raid: the bot now tells Mimic when Warlord Gintolaken last died in a guild raid, so Mob Info can show how long the Rathe Council can still be weakened (with the next beta Mimic).',
+  ],
   '4.1.50': [
     'Mimic Map: spawn timers from your raid now arrive with Mimic\'s regular check-in instead of a separate pull every 10 seconds (with the next beta Mimic).',
   ],

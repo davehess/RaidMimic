@@ -104,6 +104,14 @@ next touch one rather than assuming a missing row means a missing doc.
 
 ## The work ledger
 
+- **🧪 2026-12-16 — Ginto's 84-hour council window, bot half (bot 4.1.51; the Mimic half is on `claude/ginto-window-beta`).**
+  The guild lead: *"add Ginto's 84 hour council window to Mob Info."* The server's script depops a hidden marker when Warlord
+  Gintolaken dies and brings it back 84 h later; while it is up the Rathe Councilmen never advance their damage stages
+  (`#Warlord_Gintolaken.lua:61-67`, `A_Rathe_Councilman.lua:91-94`, quarm-quests 05a3ec0). Most raiders' logs never print the
+  kill, so the bot answers `GET /api/agent/ginto-kill` → `{ at, source: 'raid' }` from the newest confirmed (`ended_at` set,
+  not a wipe) Gintolaken encounter of the guild; one 1-column read a minute. Guild sessions only (no guest or hub list).
+  `test/ginto-kill-route.test.js`. Open: the Mimic side draws the chip; nothing shows until that beta ships.
+
 - **🧪 2026-12-11 — Target Info: "reaches you in ~Ns" beside Distance (Mimic beta, no agent change).** The guild lead:
   *"if we can figure out when a mob will reach you if stationary from calculated runspeed and position can we give how many
   seconds until they reach you in a straight line? for knowing how long a camp out could take you easy"*. Straight-line
