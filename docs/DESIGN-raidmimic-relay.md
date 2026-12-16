@@ -195,6 +195,28 @@ A web browser with no Mimic and no account can WATCH a code party.
   name (damage, healing, roster HP, trigger-fire text, timers). Treat a code like a link to the party's overlay, share it
   accordingly. `/health` is unchanged.
 
+## Claim, cap and presence first (1.4.0, DECISIONS §715-716)
+
+Three changes to auto mode. Code parties, viewers, member sessions and guests are unchanged.
+
+- **Auto-claim.** A raidmimic.com player session (scope `player`) in auto mode whose character fails `relay_owns_character`
+  calls `relay_claim_character(p_token, p_name)` (`supabase/migrations/20261216120000_relay_claim_character.sql`) and joins when it
+  returns true: playing the character is the claim. The RPC is SECURITY DEFINER, anon + service_role only, and answers a bare
+  boolean. It accepts only a live `player` session with a discord id, finds that player's `hub_players` row (a player session
+  always has one; with none it answers false and creates nothing), refuses an 11th character (10 held with proof `claimed` or
+  `proven`), and inserts `hub_characters` as `claimed` with `ON CONFLICT DO NOTHING`. Claims are NOT exclusive: two players may
+  hold one name and the function never writes `contested`. A successful claim evicts the cached "no" for that token and name
+  (`cachedResolver.claim`). If the claim call itself errors the hello fails closed (`unavailable`). Apply the migration BEFORE the
+  1.4.0 deploy.
+- **Cap.** At most `maxAutos` connected auto members (default 650, `RELAY_MAX_AUTOS`). A new auto hello over it is
+  `error {code:'relay_full'}` and close 4503, checked before any database call; a reconnect of a character already connected
+  replaces its entry and is always allowed. `/health` gains `autos`, `auto_cap`, `near_cap` (autos at or over 80% of the cap) and
+  `bytes_sent` (bytes of views sent since start); `auto` stays.
+- **Presence before data.** An auto member with no mutual match yet (its set is only itself) keeps just its `members` name list.
+  Its numbers, roster, timers, fires, target and casting are dropped, not stored, and its view carries none of them. The pub that
+  completes a match is itself kept (the list is applied first); the other side's data starts with its next pub. When the last
+  match leaves, the member's next pub clears what it had stored. A lone client therefore costs the relay a set of names.
+
 ## Not built
 
 The Railway project's own domain beyond the default, applying the migration if not yet applied, and a way for an operator to grant

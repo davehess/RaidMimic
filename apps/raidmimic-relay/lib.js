@@ -41,7 +41,8 @@ const MAX_CLIENTS = 2000;
 // Viewers (1.3.0): browsers that only watch. They never count toward a party's size or keep it alive.
 const MAX_VIEWERS_PER_PARTY = Number(process.env.RELAY_MAX_VIEWERS_PER_PARTY) || 20;
 const MAX_VIEWERS = Number(process.env.RELAY_MAX_VIEWERS) || 500;
-const MAX_AUTO_NAMES = 72;                // a raid is at most 72: the size of one member's group + raid list, and of one auto view
+const MAX_AUTOS = Number(process.env.RELAY_MAX_AUTOS) || 650;     // connected auto members at once (1.4.0); over it a new hello is relay_full
+const MAX_AUTO_NAMES = 72;               // a raid is at most 72: the size of one member's group + raid list, and of one auto view
 
 const PARTY_GRACE_MS = 15 * 60 * 1000;      // a party dies this long after its last member leaves
 const SAMPLE_TTL_MS = 30 * 1000;            // a member's frame stops counting toward the merge after this
@@ -371,13 +372,23 @@ class AutoIndex {
   remove(entry) { if (this.byName.get(entry.lower) === entry) this.byName.delete(entry.lower); }
 
   // Latest wins per member. Returns false when dropped for arriving too fast, like Party.ingest.
+  // Presence before data (1.4.0): an entry with no mutual match yet keeps ONLY its name list. Its numbers, roster, timers,
+  // fires, target and casting are dropped, not stored, so a lone client costs the relay a Set of names and nothing else.
+  // The list is applied first, so the pub that completes a match is itself kept.
   ingest(entry, pub, now) {
     if (entry.lastPubAt && now - entry.lastPubAt < MIN_PUB_GAP_MS) return false;
     entry.lastPubAt = now;
-    entry.pub = pub; entry.pubAt = now;
     // The list is `members`, else the roster's names. A frame carrying neither keeps the last known list.
     const list = pub.members || (pub.roster && pub.roster.map((r) => r.name));
     if (list) entry.names = new Set(list.slice(0, MAX_AUTO_NAMES).map((n) => n.toLowerCase()));
+    if (this.mutualSet(entry).length <= 1) {
+      entry.pub = { perPlayer: new Map(), target: null, casting: null, roster: null, members: pub.members, fires: [], timers: null };
+      entry.pubAt = now;
+      entry.timers = new Map();
+      entry.fires = [];
+      return true;
+    }
+    entry.pub = pub; entry.pubAt = now;
     if (pub.timers) {
       entry.timers = new Map();
       for (const t of pub.timers) entry.timers.set(timerKey(t), t);
@@ -466,6 +477,7 @@ function supabaseRpc({ url, anonKey, fetchImpl = fetch, timeoutMs = 5000 }) {
     resolve: (token) => call('relay_resolve_session', token),
     startTrial: (token) => call('relay_start_trial', token),
     owns: (token, character) => call('relay_owns_character', token, { p_character: character }),
+    claim: (token, character) => call('relay_claim_character', token, { p_name: character }),
   };
 }
 
@@ -517,6 +529,14 @@ function cachedResolver(rpc, { now = Date.now, hitMs = RESOLVE_HIT_MS, missMs = 
       ownInflight.set(k, p);
       return p;
     },
+    // Claims the character for this session's player (1.4.0). Never cached; a yes forgets the cached "no" so the next owns
+    // (and a reconnect) sees it at once. A failed ask throws, like owns.
+    async claim(token, character) {
+      const v = await rpc.claim(token, character);
+      const ok = v === true;
+      if (ok) ownCache.delete(`${token}|${String(character).toLowerCase()}`);
+      return ok;
+    },
     size: () => cache.size,
   };
 }
@@ -543,6 +563,6 @@ module.exports = {
   PARTY_GRACE_MS, SAMPLE_TTL_MS, STALE_MS, HISTORY_STEP_MS, HISTORY_SPAN_MS, MIN_PUB_GAP_MS,
   RESOLVE_HIT_MS, RESOLVE_MISS_MS, FAILED_HELLOS_PER_MIN,
   makeCode, normalizeCode, parseFrame, validateHello, validatePub,
-  MAX_VIEWERS_PER_PARTY, MAX_VIEWERS, MAX_AUTO_NAMES, mergeMembers, playerTier, memberTier, partyTier, capForTier, Party, AutoIndex, FailLimiter,
+  MAX_VIEWERS_PER_PARTY, MAX_VIEWERS, MAX_AUTOS, MAX_AUTO_NAMES, mergeMembers, playerTier, memberTier, partyTier, capForTier, Party, AutoIndex, FailLimiter,
   ResolveError, supabaseRpc, cachedResolver, identityKey, memberFrom,
 };

@@ -37,7 +37,8 @@ function log(ev, fields = {}) { process.stdout.write(JSON.stringify({ t: new Dat
 
 // `rpc` is { resolve(token), startTrial(token) } (lib.cachedResolver in production, a stub in the tests).
 function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxClients = lib.MAX_CLIENTS, viewEveryMs = VIEW_EVERY_MS, quiet = false,
-  maxViewersPerParty = lib.MAX_VIEWERS_PER_PARTY, maxViewers = lib.MAX_VIEWERS } = {}) {
+  maxViewersPerParty = lib.MAX_VIEWERS_PER_PARTY, maxViewers = lib.MAX_VIEWERS, maxAutos = lib.MAX_AUTOS } = {}) {
+  let bytesSent = 0;                         // bytes of views sent since start (health)
   const parties = new Map();                 // code → Party
   let viewerTotal = 0;                       // viewers across every party (the global cap)
   const autos = new lib.AutoIndex();         // auto mode: every auto member, by character (no party)
@@ -73,6 +74,9 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
     say('leave', { party: p.code, members: p.members.size });
   }
 
+  // A new auto character over the cap is refused; a reconnect of one already connected replaces its entry and is always allowed.
+  const autoFull = (character) => autos.size >= maxAutos && !autos.get(character);
+
   async function onHello(ws, msg, ip) {
     const h = lib.validateHello(msg);
     if (!h.ok) { limiter.fail(ip, now()); return fail(ws, h.code); }
@@ -90,6 +94,9 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
       say('join', { viewer: true, party: vp.code, viewers: vp.viewers.size });
       return;
     }
+
+    // Cap (1.4.0): checked before any RPC so a full relay spends nothing on a hello it will refuse.
+    if (hello.auto && autoFull(hello.character)) return fail(ws, 'relay_full', 4503);
 
     let identity;
     try { identity = await rpc.resolve(hello.token); } catch { return fail(ws, 'unavailable', 1013); }
@@ -114,12 +121,20 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
         say('owns_unavailable', { mode: 'code', open: true });
         owned = true;
       }
+      // Auto-claim (1.4.0): a raidmimic.com player whose character the database does not hold yet claims it by playing it.
+      // Not exclusive (two players may hold one name) and capped per player inside the RPC. Fail closed on an error.
+      if (!owned && hello.auto && identity.scope === 'player' && typeof rpc.claim === 'function') {
+        try { owned = await rpc.claim(hello.token, hello.character); }
+        catch { return fail(ws, 'unavailable', 1013); }
+        if (owned) say('claim', { auto: true });
+      }
       if (!owned) { limiter.fail(ip, now()); say('hello_rejected', { why: 'not_your_character', auto: hello.auto }); return fail(ws, 'not_your_character', 4403); }
       if (ws.readyState !== 1) return;
     }
 
     // Auto mode: no party. One entry per character; a second connection of the same character replaces the first.
     if (hello.auto) {
+      if (autoFull(hello.character)) return fail(ws, 'relay_full', 4503);
       const t = now();
       const member = lib.memberFrom(identity, hello.token, hello.character, t);
       const existing = autos.get(member.character);
@@ -216,16 +231,23 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
       const view = p.view(t);                                   // built once; a viewer's copy only drops the trial date
       if (p.members.size) {
         const body = JSON.stringify(view);
-        for (const m of p.members.values()) if (m.ws.readyState === 1) m.ws.send(body);
+        const len = Buffer.byteLength(body);
+        for (const m of p.members.values()) if (m.ws.readyState === 1) { m.ws.send(body); bytesSent += len; }
       }
       if (p.viewers.size) {
         const body = JSON.stringify({ ...view, trial_ends_at: null });
+        const len = Buffer.byteLength(body);
         // A browser that stops reading is skipped, not queued for: views are replaced every tick anyway.
-        for (const v of p.viewers) if (v.readyState === 1 && v.bufferedAmount < VIEWER_BACKLOG_MAX) v.send(body);
+        for (const v of p.viewers) if (v.readyState === 1 && v.bufferedAmount < VIEWER_BACKLOG_MAX) { v.send(body); bytesSent += len; }
       }
     }
     // Auto members: a view per member (each one's mutual set differs), computed from the one index.
-    for (const e of autos.byName.values()) if (e.ws.readyState === 1) e.ws.send(JSON.stringify(autos.view(e, t)));
+    for (const e of autos.byName.values()) {
+      if (e.ws.readyState !== 1) continue;
+      const body = JSON.stringify(autos.view(e, t));
+      e.ws.send(body);
+      bytesSent += Buffer.byteLength(body);
+    }
   }
 
   function heartbeat(clientSet = clients) {
@@ -242,7 +264,10 @@ function createRelay({ rpc, allowedOrigins = [], now = Date.now, randomInt, maxC
     return !o || allowedOrigins.includes(o);                    // Mimic is not a browser and sends no Origin
   };
 
-  function health() { return { ok: true, version: VERSION, parties: parties.size, clients: clients.size, auto: autos.size }; }
+  function health() {
+    return { ok: true, version: VERSION, parties: parties.size, clients: clients.size, auto: autos.size,
+      autos: autos.size, auto_cap: maxAutos, near_cap: autos.size >= maxAutos * 0.8, bytes_sent: bytesSent };
+  }
 
   const server = http.createServer((req, res) => {
     if (req.method === 'GET' && (req.url === '/health' || req.url === '/')) {
