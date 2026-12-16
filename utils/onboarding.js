@@ -29,6 +29,9 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.50': [
+    'Mimic Map: spawn timers from your raid now arrive with Mimic\'s regular check-in instead of a separate pull every 10 seconds (with the next beta Mimic).',
+  ],
   '4.1.49': [
     'Mimic (beta): your Zeal watch list and the Zeal source you picked now follow your Discord account to any PC.',
   ],
