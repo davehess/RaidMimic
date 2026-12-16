@@ -70,7 +70,30 @@ describe('agent web bridge', () => {
     expect(r.headers['access-control-allow-origin']).toBe(SITE);
     const j = JSON.parse(r.body);
     expect(j.error).toBe('not_allowed');
-    expect(j.allow_url).toBe(`http://127.0.0.1:${port}/bridge`);
+    expect(j.allow_url).toBe(`http://127.0.0.1:${port}/bridge?site=${encodeURIComponent(SITE)}`);
+  });
+
+  // The guild lead, 2026-12-16: /live went to production and raidmimic.com. Each site is its own origin, allowed on its own.
+  it('production and raidmimic.com are let through too, each asking for its own Allow', async () => {
+    for (const site of ['https://wolfpack.quest', 'https://raidmimic.com', 'https://www.raidmimic.com', 'https://b.raidmimic.com']) {
+      const r = await call('GET', '/api/web-bridge', { origin: site });
+      expect(r.status, site).toBe(403);
+      expect(r.headers['access-control-allow-origin'], site).toBe(site);
+      expect(JSON.parse(r.body).allow_url, site).toBe(`http://127.0.0.1:${port}/bridge?site=${encodeURIComponent(site)}`);
+    }
+    for (const site of ['http://raidmimic.com', 'https://raidmimic.com.evil.example', 'https://x.wolfpack.quest']) {
+      expect((await call('GET', '/api/web-bridge', { origin: site })).status, site).toBe(403);
+      expect((await call('GET', '/api/web-bridge', { origin: site })).body, site).toBe('{"error":"forbidden"}');
+    }
+  });
+
+  it('the allow page names the site it was opened for, and only a listed one', async () => {
+    const rm = await call('GET', `/bridge?site=${encodeURIComponent('https://raidmimic.com')}`);
+    expect(rm.body).toContain('<b>raidmimic.com</b> asks');
+    expect(rm.body).toContain('origin:"https://raidmimic.com"');
+    const evil = await call('GET', `/bridge?site=${encodeURIComponent('https://evil.example')}`);
+    expect(evil.body).not.toContain('evil.example');
+    expect(evil.body).toContain(`<b>${new URL(SITE).host}</b> asks`);
   });
 
   it('our site gets nothing else on the port: other routes, other methods, the allow switch', async () => {

@@ -59,6 +59,14 @@ describe('/live page', () => {
     expect(tabs).toMatch(/try \{[\s\S]*localStorage\.getItem/);
     expect(tabs).toMatch(/try \{ localStorage\.setItem/);
   });
+
+  // The guild lead, 2026-12-16: "we need this available on raidmimic.com too". Every path a raidmimic host does not
+  // list is rewritten to its landing page, so /live must be on the open list (exactly /live, nothing that merely starts so).
+  it('is served on raidmimic.com, not rewritten to the landing page', async () => {
+    const { isRaidmimicOpenPath } = await import('../web/lib/raidmimicHost.ts');
+    expect(isRaidmimicOpenPath('/live')).toBe(true);
+    for (const p of ['/lively', '/live/x', '/liv']) expect(isRaidmimicOpenPath(p), p).toBe(false);
+  });
 });
 
 describe('/live log reader', () => {
