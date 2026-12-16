@@ -473,10 +473,23 @@ function _readConfigRaw() {
   }
   return null;
 }
+// A config that does not exist yet is a NEW install (the guild lead's pick B, 2026-12-16): no guild ("just sync my PoP flags")
+// and sharing with the in-game group on. defaultConfig() stays Wolf Pack with no flag, so a saved config with no `hub` key
+// (every install from before the picker) keeps Wolf Pack, and a saved hub stays whatever it was. A config file that is there
+// but unreadable is an existing install, not a new one.
+function _configFileExisted() {
+  const file = CONFIG_FILE();
+  return [file, file + '.bak', file + '.tmp'].some((f) => { try { return fs.existsSync(f); } catch { return true; } });
+}
+function freshInstallConfig() {
+  const c = hubs.applyHub(defaultConfig(), hubs.PLAYER_HUB);
+  c.partyShareDefault = true;   // handed to the agent as WOLFPACK_PARTY_SHARE_DEFAULT; it applies once, and only with no party store
+  return c;
+}
 function loadConfig() {
   try {
     const raw = _readConfigRaw();
-    if (!raw) return defaultConfig();
+    if (!raw) return _configFileExisted() ? defaultConfig() : freshInstallConfig();
     // Migration: old `tellsEnabled` boolean → `tellsMode` string.
     if (raw.tellsEnabled !== undefined && raw.tellsMode === undefined) {
       raw.tellsMode = raw.tellsEnabled ? 'local' : 'off';
@@ -4863,6 +4876,10 @@ async function launchAgent() {
     WOLFPACK_LOCAL_SECRET:  _LOCAL_SECRET,
   };
   if (primaryEqDir) env.WOLFPACK_EQ_DIR = primaryEqDir;
+  // A brand-new install starts with party sharing on (cfg.partyShareDefault, written only for a config that did not exist).
+  // The agent applies it once, and only when it has no party store file yet.
+  delete env.WOLFPACK_PARTY_SHARE_DEFAULT;
+  if (cfg.partyShareDefault === true) env.WOLFPACK_PARTY_SHARE_DEFAULT = '1';
   // The guild the dashboard names. The agent shows it only once a token or sign-in exists (its _guildForUi).
   delete env.WOLFPACK_GUILD_NAME; delete env.WOLFPACK_GUILD_SITE;
   { const hub = hubs.hubOf(cfg); if (!hubs.isPlayerHub(hub)) { env.WOLFPACK_GUILD_NAME = hub.display_name; if (hub.site) env.WOLFPACK_GUILD_SITE = hub.site; } }

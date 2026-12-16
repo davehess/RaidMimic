@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.30": ["Party sharing: new installs start with \"Share with my in-game group and raid\" on. If yours is off, Mimic offers it while you are grouped; Not now hides it until Mimic restarts.", "Nothing is sent while you are on your own, and your numbers go out only once someone in your group or raid is sharing too.", "If the group-sharing server is full, Mimic keeps working on your PC and tries again in 10 minutes."],
   "4.1.29": ["Map: spawn timers and watches from your guild now arrive with Mimic's regular check-in instead of a separate request every 10 seconds, so the Map is lighter on your connection.", "Map: only a kill Mimic has tied to a spawn point is shared with the guild; a best-guess kill still starts your own timer."],
   "4.1.28": ["Command Center: a Your cooldowns line shows every cooldown the HUD has (kick, taunt, shield, mend and the rest) beside your discipline, green when ready."],
   "4.1.27": ["With the newest Zeal test build, your cooldowns start the moment you press the skill, even when nothing shows in chat (a taunt or feign death that fails, a hide).", "New timers once you use them: Hide, Sneak, Instill Doubt, Forage, Fishing, Sense and Disarm Traps, Beg and Pick Pocket."],
@@ -28825,7 +28826,14 @@ function wpPtAutoHtml(s, p) {
   var h = '<div id="wpPtAuto" style="margin:8px 0"><label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer">'
     + '<input type="checkbox" id="wpPtShare"' + (on ? ' checked' : '') + ' onchange="wpPtShare(this.checked)" style="margin-top:3px">'
     + '<span><b>Share with my in-game group and raid</b><br><span class="dim" style="font-size:12px">'
-    + 'Shares only with people in your group or raid who also use Mimic. It follows your group by itself: it connects when you group up and leaves after two minutes on your own. Off by default.</span></span></label>';
+    + 'Shares only with people in your group or raid who also use Mimic. It follows your group by itself: it connects when you group up and sends nothing while you are on your own.</span></span></label>';
+  var offer = !on && s && s.partyShare ? (s.partyShare.offer | 0) : 0;
+  if (offer > 0) {
+    h += '<div id="wpPtOffer" style="margin:8px 0 0 24px;padding:6px 10px;border:1px solid var(--blue);border-radius:6px;font-size:13px">'
+      + '<b>' + offer + '</b> other' + (offer === 1 ? ' is' : 's are') + ' in your group or raid. Turn on sharing? It works with those who also use Mimic. '
+      + '<button type="button" class="wp-btn pri" onclick="wpPtShare(true)">Turn on</button> '
+      + '<button type="button" class="wp-btn" onclick="wpPtOfferNo()">Not now</button></div>';
+  }
   if (on) {
     var line;
     if (p && p.auto_stopped && p.error && p.error.message) line = '<span style="color:var(--orange)">' + esc(p.error.message) + '</span>';
@@ -28899,6 +28907,7 @@ function wpPtAct(body, okNote) {
   }, function () { _wpPt.note = 'The agent did not answer.'; _wpPt.tone = ''; wpPtRefresh(); });
 }
 function wpPtShare(on) { wpPtAct({ action: 'share', on: !!on }, on ? 'Sharing with your group and raid is on.' : 'Sharing with your group and raid is off.'); }
+function wpPtOfferNo() { wpPtAct({ action: 'offer_dismiss' }, ''); }
 function wpPtCreate() { wpPtAct({ action: 'create' }, ''); }
 function wpPtJoin() { var inp = document.getElementById('wpPtCode'); wpPtAct({ action: 'join', code: inp ? inp.value : '' }, ''); }
 function wpPtLeave() { wpPtAct({ action: 'leave' }, 'Left the party.'); }
@@ -78008,10 +78017,13 @@ function _localIconRoute(req, res, o) {
 //   * AUTO mode (the guild lead, 2026-11-15: "where we check session against zeal pipes party members"): with "Share with my
 //     in-game group and raid" on (default OFF), the client connects with hello {auto:true} and NO code whenever the Zeal pipe
 //     shows the character in a group or raid, publishes `members` (self + raid + group names, up to 72) on every frame, and
-//     leaves after more than 2 minutes alone or when the setting goes off. The relay shares a member's data only with
+//     leaves at once when alone (nothing is sent while solo) or when the setting goes off. Until a view says `members` > 1
+//     (a mutual match) it publishes presence only, `{type:'pub', members}`, then full frames. New installs start with sharing
+//     on (Mimic's partyShareDefault, applied once, only when no party store file exists). The relay shares a member's data only with
 //     members who list each other, and answers `not_your_character` when the hello character is not on the signed-in
 //     account. A code party is the explicit opt-in and wins while it lasts; the setting is kept in logsync.party.json.
-const PARTY_AUTO_SOLO_MS = 2 * 60_000, PARTY_MAX_MEMBERS = 72;
+const PARTY_AUTO_SOLO_MS = 45_000, PARTY_MAX_MEMBERS = 72;   // solo: nothing is sent at once; the socket leaves after 45 s
+const PARTY_FULL_RETRY_MS = 10 * 60_000;                 // relay_full: try again after this, not at once and not never
 const PARTY_RELAY_URL = 'wss://raidmimic-relay-production.up.railway.app/v1/party';   // WOLFPACK_PARTY_RELAY_URL overrides (dev, tests)
 const PARTY_FILE = path.join(__dirname, 'logsync.party.json');
 const PARTY_PUB_MS = 2000;
@@ -78036,6 +78048,9 @@ const PARTY_FATAL = {
   no_party:        'That party is gone (it ended 15 minutes after its last member left, or the relay restarted). Create a new one or ask for a fresh code.',
   not_your_character: "This character isn't linked to your account — link it on raidmimic.com/characters or your guild's site.",
 };
+// `relay_full` (relay 1.4.0, close 4503): over the relay's raider cap. Not in PARTY_FATAL: it is not for good, so the client
+// waits PARTY_FULL_RETRY_MS and tries again.
+const PARTY_FULL_TEXT = 'The group-sharing server is full right now. Mimic keeps working on your PC and will try again in 10 minutes.';
 const PARTY_BLOCK_TEXT = {
   signed_out:   'Sign in with Discord in Mimic to use a party.',
   dry_run:      'Dry-run mode sends nothing, so a party cannot connect.',
@@ -78281,6 +78296,7 @@ function createPartyClient(d) {
   const pubMs = d.pubMs || PARTY_PUB_MS;
   const S = {
     share: false,          // the setting "Share with my in-game group and raid" (default off), kept in the store
+    keep: false,           // the store file is kept even when empty (the new-install default was applied, or a store existed)
     soloSince: 0,          // auto mode: when the character was first seen alone (0 = not alone)
     autoBlock: null,       // auto mode: "character|token" whose connection the relay refused for good; not retried until that changes
     want: null,            // null | { create: true } | { code } | { auto: true }
@@ -78304,6 +78320,9 @@ function createPartyClient(d) {
       const o = {};
       if (S.want && S.want.code) { o.code = S.want.code; o.at = now(); }
       if (S.share) o.share = true;
+      // `keep`: the new-install default was applied (or a store already existed), so the file stays even with sharing off;
+      // deleting it would let the default apply again at the next start.
+      if (S.keep && !Object.keys(o).length) o.share = false;
       d.store.save(Object.keys(o).length ? o : null);
     } catch (e) { void e; }
   }
@@ -78351,7 +78370,7 @@ function createPartyClient(d) {
       let m; try { m = JSON.parse(text); } catch { return; }
       if (!m || typeof m !== 'object') return;
       if (m.type === 'welcome') {
-        S.tier = m.tier || null; S.status = 'joined'; S.attempts = 0; S.retryAt = 0; setError(null);
+        S.tier = m.tier || null; S.status = 'joined'; S.attempts = 0; S.retryAt = 0; S.members = 0; setError(null);
         if (S.want.auto) { S.code = null; return; }   // auto mode has no code: a reconnect says hello {auto} again
         S.code = String(m.party || '');
         S.want = { code: S.code };            // from here on a reconnect JOINS this party, never mints another
@@ -78360,20 +78379,32 @@ function createPartyClient(d) {
         S.view = m; S.viewAt = now(); S.tier = m.tier || S.tier; S.members = Number(m.members) || 0; S.trialEndsAt = m.trial_ends_at || null;
       } else if (m.type === 'error') {
         const code = String(m.code || '');
-        if (PARTY_FATAL[code]) end(code);
+        if (code === 'relay_full') { setError(code, PARTY_FULL_TEXT); S.fullUntil = now() + PARTY_FULL_RETRY_MS; scheduleRetry(PARTY_FULL_RETRY_MS); }
+        else if (PARTY_FATAL[code]) end(code);
         else { setError(code, 'The relay said ' + code + '; trying again.'); scheduleRetry(code === 'slow_down' ? 30_000 : 0); }
       }
     };
-    sock.onclose = () => { if (live() && S.want && S.status !== 'ended') scheduleRetry(); };
+    sock.onclose = (ev) => {
+      if (!live() || !S.want || S.status === 'ended') return;
+      if (ev && ev.code === 4503) { setError('relay_full', PARTY_FULL_TEXT); S.fullUntil = now() + PARTY_FULL_RETRY_MS; scheduleRetry(PARTY_FULL_RETRY_MS); } else scheduleRetry();
+    };
     sock.onerror = (e) => { if (live()) setError('network', 'Could not reach the party relay (' + String((e && e.message) || e).slice(0, 80) + ').'); };
   }
   function publish() {
     if (!ws || S.status !== 'joined' || ws.readyState !== 1) return;
+    if (S.want && S.want.auto && S.soloSince) return;   // alone: nothing at all is sent while the socket waits to leave
     let src = null;
-    try { src = d.collect(); } catch { src = null; }
     if (S.want && S.want.auto) {            // who we are grouped with rides every frame: the relay pairs members who list each other
       let mem = null; try { mem = d.members ? d.members() : null; } catch { mem = null; }
-      if (Array.isArray(mem) && mem.length > 1) src = Object.assign({}, src, { members: mem });
+      if (!(S.members > 1)) {               // presence first: no stats until the relay says someone matched us (view.members > 1)
+        const f = partyBuildPub({ members: mem }, now());
+        if (f) ws.sendText(JSON.stringify(f));
+        return;
+      }
+      try { src = d.collect(); } catch { src = null; }
+      src = Object.assign({}, src, { members: mem });
+    } else {
+      try { src = d.collect(); } catch { src = null; }
     }
     const frame = src ? partyBuildPub(src, now()) : null;
     if (frame) ws.sendText(JSON.stringify(frame));
@@ -78392,11 +78423,15 @@ function createPartyClient(d) {
     let mem = null; try { mem = d.members ? d.members() : null; } catch { mem = null; }
     if (Array.isArray(mem) && mem.length > 1) {
       S.soloSince = 0;
-      if (!auto && !d.blocked() && S.autoBlock !== autoKey()) {
+      // `fullUntil` survives stopAuto, so leaving and regrouping cannot skip the relay_full wait (Flame, 2026-12-16).
+      if (!auto && !d.blocked() && S.autoBlock !== autoKey() && now() >= (S.fullUntil || 0)) {
         Object.assign(S, { want: { auto: true }, code: null, view: null, viewAt: 0, members: 0, tier: null, trialEndsAt: null, error: null, attempts: 0, retryAt: 0, pausedFor: null });
         connect();
       }
     } else if (auto) {
+      // Alone: nothing is sent from the first solo tick (publish checks soloSince). The connection itself waits
+      // PARTY_AUTO_SOLO_MS before leaving, so a Zeal pipe that goes quiet for a few seconds mid-fight does not drop and
+      // rejoin (Flame, 2026-12-16).
       if (!S.soloSince) S.soloSince = now();
       else if (now() - S.soloSince > PARTY_AUTO_SOLO_MS) stopAuto();
     }
@@ -78441,6 +78476,12 @@ function createPartyClient(d) {
       if (S.share) tick();
       return { ok: true };
     },
+    // A brand-new install (Mimic's partyShareDefault) starts with sharing on. Only when no store exists: that is the caller's check.
+    // Writes the store at once, so the default is applied once and never again.
+    applyShareDefault() {
+      S.keep = true;
+      return api.setShare(true);
+    },
     leave() {
       if (S.want && S.want.auto) { S.share = false; S.autoBlock = null; }   // leaving an auto connection turns the sharing off, or it would reconnect at the next tick
       if (ws && ws.readyState === 1) { try { ws.sendText(JSON.stringify({ type: 'bye' })); } catch (e) { void e; } }
@@ -78452,6 +78493,7 @@ function createPartyClient(d) {
     // Resume a party remembered across an agent restart.
     resume() {
       let saved = null; try { saved = d.store && d.store.load(); } catch { saved = null; }
+      if (saved) S.keep = true;
       if (saved && saved.share === true) { S.share = true; start(); }
       if (!saved || !PARTY_CODE_RX.test(String(saved.code)) || !(now() - Number(saved.at) < PARTY_REJOIN_MAX_AGE_MS)) return S.share;
       Object.assign(S, { want: { code: saved.code }, code: saved.code, status: 'connecting' });
@@ -78603,7 +78645,14 @@ function _partyClient() {
   return _partyClientInst;
 }
 // The boot hook (main): a party remembered from before an agent restart rejoins by itself; otherwise the client does not exist.
-function _partyBoot() { if (_partyStoreFile(_partyFile).load()) _partyClient().resume(); }
+// A NEW install (Mimic sets WOLFPACK_PARTY_SHARE_DEFAULT=1 only for a config that did not exist before) starts with sharing on,
+// once: only when no store file exists, and the default writes the store, so it never applies again. An install with no store file
+// and no flag keeps sharing off.
+function _partyBoot() {
+  const store = _partyStoreFile(_partyFile);
+  if (store.load()) _partyClient().resume();
+  else if (process.env.WOLFPACK_PARTY_SHARE_DEFAULT === '1' && !fs.existsSync(_partyFile)) _partyClient().applyShareDefault();
+}
 // null when there is no party, else the status plus the merged view for the DPS HUD (/api/state, GET /api/party).
 function _partyStateForDashboard() {
   if (!_partyClientInst) return null;
@@ -78612,9 +78661,16 @@ function _partyStateForDashboard() {
   return { ...st, ..._partyClientInst.view() };
 }
 // The setting alone, for the dashboard card (partyView is null while idle). `waiting`: on, and no group or raid to share with yet.
+// `offer`: how many OTHERS the Zeal pipe shows in the group or raid, only while sharing is off, Mimic is signed in and the
+// raider has not pressed "Not now" since this agent started; else 0. It changes only when the group does, so the card stays byte-stable.
+let _partyOfferDismissed = false;
 function _partyShareState() {
   const on = !!(_partyClientInst && _partyClientInst.status().share);
-  return { on, waiting: on && _partyClientInst.status().status === 'off' };
+  let offer = 0;
+  if (!on && !_partyOfferDismissed && _mimicSessionToken) {
+    try { const m = _partyMembers(); if (Array.isArray(m) && m.length > 1) offer = m.length - 1; } catch (e) { void e; }
+  }
+  return { on, waiting: on && _partyClientInst.status().status === 'off', offer };
 }
 // Returns true when it answered. Called from the dashboard router, after the local guard.
 async function _partyRoute(req, res) {
@@ -78626,7 +78682,8 @@ async function _partyRoute(req, res) {
   let body = {};
   try { const raw = await _readBody(req, 2 * 1024); if (raw && raw.trim()) body = JSON.parse(raw); } catch { return send(400, { error: 'invalid json' }); }
   const act = body && body.action;
-  if (act !== 'create' && act !== 'join' && act !== 'leave' && act !== 'share') return send(400, { error: 'action must be create, join, leave or share' });
+  if (act === 'offer_dismiss') { _partyOfferDismissed = true; _stateJsonCache = { at: 0, body: null }; return send(200, { ok: true }); }
+  if (act !== 'create' && act !== 'join' && act !== 'leave' && act !== 'share') return send(400, { error: 'action must be create, join, leave, share or offer_dismiss' });
   if (act === 'share' && typeof body.on !== 'boolean') return send(400, { error: 'share needs on: true or false' });
   const c = _partyClient();
   const r = act === 'share' ? c.setShare(body.on) : act === 'leave' ? c.leave() : act === 'create' ? c.create() : c.join(body.code);
@@ -78643,7 +78700,7 @@ module.exports = {
   // Raid Mimic party (2026-11-15): see the block above module.exports.
   _buffQueueTtl, _buffQueueFast, _maybeUploadRaidRoster, _resetBuffQueueFastForTest: () => { _buffQueueFastUntil = 0; },
   MiniWebSocket, createPartyClient, partyBuildPub, partyMembersList, _partyMembers, _partyShareState, _setRaidPipeForTest: (v) => { _lastRaidPipe = v; }, PARTY_AUTO_SOLO_MS, PARTY_MAX_MEMBERS, _partyOwnTimers, partyBackoffMs, _partyRoute, _partyStateForDashboard, _partyCollect, _partyBlocked, _partyBoot,
-  _partyResetForTest: () => { if (_partyClientInst) _partyClientInst.destroy(); _partyClientInst = null; },
+  _partyResetForTest: () => { if (_partyClientInst) _partyClientInst.destroy(); _partyClientInst = null; _partyOfferDismissed = false; },
   _partySetFileForTest: (f) => { _partyFile = f || PARTY_FILE; },
   _partyCharacterForTest: (c) => { _partyCharacterOverride = c || null; },
   _setMimicSessionForTest: (t) => { _mimicSessionToken = t || ''; },
