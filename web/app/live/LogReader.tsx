@@ -328,7 +328,7 @@ export default function LogReader() {
           ) : null}
         </div>
       ) : reading ? (
-        <p className="text-sm text-text2">Health, mana and target show here with /pipefile on (Wolf Pack Zeal test build).</p>
+        <p className="text-sm text-text2">Health, mana and target show here with /pipefile on (Raid Mimic Zeal build).</p>
       ) : null}
 
       {reading ? (

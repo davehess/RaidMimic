@@ -85,6 +85,12 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   `docs/DESIGN-raidmimic-relay.md`); `?party=CODE` links open it directly. `test/eq-log-live.test.js`, `test/live-from-pc.test.js`.
   **Zeal file (web 2.2.75, beta)**: when the Logs folder also holds `zeal_live_<Character>.json` (Zeal's opt-in `/pipefile`), the log tab polls it
   every 500 ms while visible and shows health, mana, target and group bars from it (`web/lib/zealSnapshot.ts`, `test/zeal-snapshot.test.js`); "Zeal stopped" after 5 s without a rewrite.
+  **Live on `main` and raidmimic.com (web 2.2.77, 2026-12-16)**: the guild lead: *"push the live fix to production"*, *"we need this available
+  on raidmimic.com too"*. Served at `https://wolfpack.quest/live` and `https://raidmimic.com/live` (`RAIDMIMIC_LIVE_PATH` in
+  `web/lib/raidmimicHost.ts`; without it a raidmimic host rewrites the path to its landing page). "My log file" also looks in the picked
+  folder's `Logs` subfolder for Zeal's file (`findZeal`). The Mimic tab answers only where the agent's `WEB_BRIDGE_ORIGINS` lists the site:
+  agent 4.1.30 (beta) adds wolfpack.quest and raidmimic.com (+ www, b.), each allowed on its own (the 403's `allow_url` is
+  `/bridge?site=<origin>`, and the allow page names and allows only a listed site); older agents list `b.wolfpack.quest` only.
 - **Visitor passes: ask, then an officer allows or denies (bot 4.1.43 + web 2.2.64, 2026-12-13, §699/§701)**. Table `visitor_passes`
   (migration `20261213180000_visitor_passes.sql`; service role only). A Discord member holding a role in `VISITOR_ROLE_IDS` who signs in from
   Mimic's link page fails the role gate in `web/app/auth/callback/route.ts` and lands in the visitor branch (`web/lib/visitorPass.ts`): it
