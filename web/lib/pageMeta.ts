@@ -103,6 +103,7 @@ const STATIC_META: Record<string, PageMeta> = {
   '/about':        { title: 'About', description: 'How a Discord bot that answered one question grew into a four-part raid platform for Project Quarm, and what it does now.' },
   '/shortabout':   { title: 'The short version', description: 'The Wolf Pack platform in two minutes: how it grew, where it lives, and the numbers.' },
   '/start':        { title: 'Getting started', description: 'Install Wolf Pack miMIC and start uploading, step by step.' },
+  '/live':         { title: '[beta] Live from your PC', description: 'Your character live in a web page: from Raid Mimic on your PC, from your own EverQuest log folder read in your browser, or from a shared raid by party code.' },
   '/visit':        { title: '[beta] Raiding with Wolf Pack tonight', description: 'Visiting a Wolf Pack raid? Four steps, about ten minutes: turn on your log, install Raid Mimic, get a guest pass from an officer, and join the party code.' },
   '/privacy':      { title: 'Privacy', description: 'Plain-words privacy statement for Mimic, the Discord bot and wolfpack.quest: what stays on your machine and what the guild sees.' },
   '/platform':     { title: 'The Platform', description: 'From a Discord respawn timer to a four-component raid intelligence platform: the map of everything Wolf Pack built.' },

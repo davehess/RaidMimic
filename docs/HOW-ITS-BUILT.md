@@ -68,6 +68,29 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   guest without officer notes or authors (`_guestTriggerBundle`). Kept closed (Lashing trial, 2026-12-13): raid-roster and mob-ticks writes (spoofable
   member names), extended-target and raid-buff-queue (`?character=` reads any member's zone), target-buffs (unescaped ilike), character live-state,
   every other write, the tuning stream. `0` = pause all visitors.
+- **Live from your PC: a web page reading the agent directly, `https://b.wolfpack.quest/live` (agent 4.1.25 + web 2.2.71, beta only, proof of concept, 2026-12-14, §708)**.
+  The page (`web/app/live/`, client `LiveFromPc.tsx`) polls `http://127.0.0.1:<port>/api/web-bridge` once a second while visible
+  (web 2.2.74: the port is found across Mimic's 7777-7799, 7779 first, `web/lib/localBridge.ts`; a reply not shaped like the
+  bridge's is skipped, the port is remembered; the log tab follows the log that grows, `growingLog`) and
+  never calls our servers; "Pop out" opens a Document Picture-in-Picture window. The agent's local guard lets exactly that GET/OPTIONS
+  through for origins in `WEB_BRIDGE_ORIGINS` (`https://b.wolfpack.quest` only) with a loopback Host (`_webBridgeOriginOk`, first line of
+  `_localGuardBlock`); `_webBridgeRoute` still answers 403 `not_allowed` until the player presses Allow on the local page `/bridge`
+  (frame-denied; the allow POST is local-origin only). Allowed origins persist in `logsync.web-bridge.json`. The body is
+  `{ v, agent, me: _serializeMeState() }`, the HUD's own state. `test/agent-web-bridge.test.js`, `test/live-from-pc.test.js`.
+  **Two more sources on the same page (web 2.2.73, beta, §709)**, tabs in `LiveTabs.tsx`: "My log file" (`LogReader.tsx`) reads the
+  EverQuest log folder the player picks (`showDirectoryPicker`, Chrome/Edge on a computer; the folder is remembered in IndexedDB),
+  tails the newest `eqlog_*_pq.proj.txt` once a second while visible and parses it with the pure `web/lib/eqLogLive.ts` (zone,
+  target, your damage and fights, damage taken, casts, kills, deaths, raid callouts); nothing leaves the browser. "Watch a raid"
+  (`RaidWatch.tsx`, `web/lib/raidRelay.ts`) joins a party relay code as a read-only viewer (relay 1.3.0 viewer mode,
+  `docs/DESIGN-raidmimic-relay.md`); `?party=CODE` links open it directly. `test/eq-log-live.test.js`, `test/live-from-pc.test.js`.
+  **Zeal file (web 2.2.75, beta)**: when the Logs folder also holds `zeal_live_<Character>.json` (Zeal's opt-in `/pipefile`), the log tab polls it
+  every 500 ms while visible and shows health, mana, target and group bars from it (`web/lib/zealSnapshot.ts`, `test/zeal-snapshot.test.js`); "Zeal stopped" after 5 s without a rewrite.
+  **Live on `main` and raidmimic.com (web 2.2.77, 2026-12-16)**: the guild lead: *"push the live fix to production"*, *"we need this available
+  on raidmimic.com too"*. Served at `https://wolfpack.quest/live` and `https://raidmimic.com/live` (`RAIDMIMIC_LIVE_PATH` in
+  `web/lib/raidmimicHost.ts`; without it a raidmimic host rewrites the path to its landing page). "My log file" also looks in the picked
+  folder's `Logs` subfolder for Zeal's file (`findZeal`). The Mimic tab answers only where the agent's `WEB_BRIDGE_ORIGINS` lists the site:
+  agent 4.1.30 (beta) adds wolfpack.quest and raidmimic.com (+ www, b.), each allowed on its own (the 403's `allow_url` is
+  `/bridge?site=<origin>`, and the allow page names and allows only a listed site); older agents list `b.wolfpack.quest` only.
 - **Visitor passes: ask, then an officer allows or denies (bot 4.1.43 + web 2.2.64, 2026-12-13, §699/§701)**. Table `visitor_passes`
   (migration `20261213180000_visitor_passes.sql`; service role only). A Discord member holding a role in `VISITOR_ROLE_IDS` who signs in from
   Mimic's link page fails the role gate in `web/app/auth/callback/route.ts` and lands in the visitor branch (`web/lib/visitorPass.ts`): it

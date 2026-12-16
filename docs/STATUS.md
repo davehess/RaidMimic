@@ -410,6 +410,12 @@ next touch one rather than assuming a missing row means a missing doc.
   (standing 3 min) ages it out. On the Map and the radar; ⚙ → Show → Remembered mobs, default on. Tests: `test/map-remembered-mobs.test.js`
   (behaviour, mutation-checked). **Not yet seen in a real blind**; positions of OTHER raiders' targets are only as fresh as the bot's shared
   rows (they only count when they moved). Graduates with the next Mimic cut.
+- **✅ /live on production and raidmimic.com (2026-12-16, web 2.2.77 on `main`)**: the guild lead: *"push the live fix to
+  production"* and *"we need this available on raidmimic.com too"*. The page went from beta-only to `https://wolfpack.quest/live`
+  and `https://raidmimic.com/live` (added to the raidmimic open paths), still marked [beta]. Works for everyone: "My log file"
+  (Chrome/Edge on a computer, now also finds Zeal's `/pipefile` in the `Logs` subfolder) and "Watch a raid" (the relay sets no
+  origin list). "Mimic on this PC" works only from a beta Mimic whose agent lists the site in `WEB_BRIDGE_ORIGINS`. Zeal's file
+  needs a Zeal build with `/pipefile`; no public build carries it yet. Test `test/live-from-pc.test.js`.
 - **✅ Raid-night fixes, 2026-12-13 → Mimic 3.3.1 stable (agent 4.1.23; DECISIONS §705, §706)**: asked for during the Rathe Council
   attempt and cut to stable after the freeze, through all six trials.
   - Threat meter: player mounts ("<name>`s Mount") never show as mobs; each mob chip but your target has a ✕ that hides it until
