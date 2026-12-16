@@ -22,6 +22,8 @@ function routerPaths() {
   const out = new Map();   // path → 'exact' | 'prefix'
   for (const m of SRC.matchAll(/req\.url\s*===\s*'(\/api\/[^'?]+)'/g)) if (!out.has(m[1])) out.set(m[1], 'exact');
   for (const m of SRC.matchAll(/req\.url\.startsWith\('(\/api\/[^']+)'\)/g)) out.set(m[1], 'prefix');
+  // The query-stripped form (`req.url.split('?')[0] === '/api/...'`, e.g. map-sync) is an exact route too.
+  for (const m of SRC.matchAll(/req\.url\.split\('\?'\)\[0\]\s*===\s*'(\/api\/[^'?]+)'/g)) if (!out.has(m[1])) out.set(m[1], 'exact');
   return out;
 }
 const ROUTES = routerPaths();
@@ -102,6 +104,7 @@ describe('route allowlists are deny by default', () => {
       'GET /api/agent/latest-version',
       'GET /api/agent/poll',
       'POST /api/agent/encounter',
+      'POST /api/agent/map-sync',
       'POST /api/agent/pop_flags',
       'POST /api/mimic-link/poll',
       'POST /api/mimic-link/revoke',

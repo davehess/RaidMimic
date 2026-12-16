@@ -6812,6 +6812,11 @@ on the site at **wolfpack.quest/roadmap** (source: `web/lib/roadmapData.ts`).*
   other 4xx drop it; 500 events max, nothing older than the bot's 24 h; kept in `map_sync_outbox.json` beside `map_timers.json`, resumed at start.
   Bot half: `POST /api/agent/map-sync` stores through `insertIgnoreDuplicates` against `map_spawn_events_dedup_idx` (guild, zone, point, kind,
   spawn id, `at`, reporting character), so a resend is stored once (bot 4.0.17). Tests: `test/map-sync-outbox.test.js`, `test/map-sync-dedup.test.js`.
+- **Spawn board** (`utils/mapBoard.js`, bot 4.1.50; agent 4.1.29 beta; DECISIONS §718): every map-sync POST is also held in bot memory per zone (8 h);
+  the poll's `map` stream (`map_zone` / `map_inst` / `map_since_id` / `map_extras_ver` / `map_targets`) answers only newer rows, so the Map no longer
+  pulls the 10 s GET. A member sees the guild's rows plus its instance copy's; anyone else (FREE_ROUTES now include the POST) only its instance copy's
+  (port 10000+). Cost counters on `/health` `map_board` and an hourly `[map-board]` line. Agent: `_mapPullOrStream`, `_mapStreamAsk`,
+  `_mapStreamApply`; a death is posted only when pinned (`att.pinned`). Tests: `test/map-board.test.js`, `test/map-stream.test.js`.
 - **Respawns list: expand, pulse, focus** (FB-100, 2026-10-27, Mimic beta, `map.html` `renderSide`): the top line `Respawns (N)` is a control
   (left = `mapAct('pulse')` → `S.pulse` drawn by `drawPulse`, right = `mapAct('focus')` → `focusView`); its `▸ spots` button lists every spot a
   folded row hides (`spotRows`, `S.respOpen`). The pop-out reaches the Map window through `mapCentreOn({ act, ids })`. Test: `test/map-respawns-expand.test.js`.
