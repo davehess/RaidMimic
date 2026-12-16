@@ -9,7 +9,9 @@ import {
   type LiveState,
 } from '@/lib/eqLogLive';
 import { parseSnapshot, toHud, isStale, type Snapshot } from '@/lib/zealSnapshot';
+import { initStats, noteRead, type FileStats } from '@/lib/zealFileStats';
 import { Hud, type Me } from './LiveFromPc';
+import ZealPanel from './ZealPanel';
 
 const READ_MS = 1000;
 const MAX_CHUNK = 2_000_000;   // a bigger jump than this (game paused, disk copy) is skipped, not parsed
@@ -107,6 +109,7 @@ export default function LogReader() {
   const zealBusy = useRef(false);
   const [zeal, setZeal] = useState<Snapshot | null>(null);
   const [zealNow, setZealNow] = useState(() => Date.now());
+  const zealStats = useRef<FileStats | null>(null);   // file activity since this page load
 
   // Look for this character's Zeal file; a different character or a missing file clears the block.
   const refreshZeal = useCallback(async (d: DirHandle, character: string | undefined) => {
@@ -235,9 +238,15 @@ export default function LogReader() {
       try {
         // Zeal keeps this file open and rewrites it in place (held in memory), so its modified time can lag:
         // read it every tick (a few KB from the cache) and let `seq` say whether anything changed.
+        const t0 = performance.now();
         const file = await h.getFile();
-        setZealNow(Date.now());
-        const snap = parseSnapshot(await file.slice(0, file.size).text());
+        const text = await file.slice(0, file.size).text();
+        const ms = performance.now() - t0;
+        const snap = parseSnapshot(text);
+        const t = Date.now();
+        zealStats.current = noteRead(zealStats.current ?? initStats(t),
+          { bytes: file.size, ms, size: file.size, seq: snap?.seq ?? null, at: snap?.at ?? null });
+        setZealNow(t);
         if (!snap || snap.seq === zealMod.current) return;   // half-written or unchanged
         zealMod.current = snap.seq;
         setZeal(snap);
@@ -326,6 +335,7 @@ export default function LogReader() {
               ))}
             </ul>
           ) : null}
+          <ZealPanel snap={zeal} stats={zealStats.current} now={zealNow} />
         </div>
       ) : reading ? (
         <p className="text-sm text-text2">Health, mana and target show here with /pipefile on (Raid Mimic Zeal build).</p>
