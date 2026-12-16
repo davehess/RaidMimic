@@ -9074,3 +9074,17 @@ Mithaniel's notes (:37) and the second reading needs zeks **7** (:57), not 6. Th
 - Rules kept: caller = the token's Discord id, characters from `owned_character_names()`; `exclude_from_stats` characters are left out whole (only a count is sent); nothing before a character's `character_data_floor.member_since`, and a character with no floor row is left out (fail closed). One opaque cursor (`h1.…`, a (timestamp, id) keyset per section: fights by `encounters.updated_at`, loot by `fetched_at`, PoP flags by `created_at`, ticks by `fetched_at`), verbatim timestamps, 5 s lag cut-off on fights. A failed read is a 502, never an empty page.
 - Measured 2026-12-06 (read-only): the heaviest 2026 player has 5,886 `encounter_players` rows, 988 of them boss fights; 69% of fights since June have exactly one uploader, so most history reads as partial until the player's own log is read. Boss-only first fill is about 2 pages (~240 KB raw, ~20 KB gzipped a page); `scope=all` is about 12 pages.
 - Not decided (see the route's header): the kill fact is certain but WHO was in the fight is only as sure as the fight's tier. No migration. Test: `test/my-history.test.js`. Agent half: agent on `beta` (stores kind `guild_history`).
+
+### 🧾 2026-12-15 — Spawn board: map events held in bot memory, served on the poll; open to raidmimic.com players in instances (bot 4.1.50 main · agent 4.1.29 beta; DECISIONS §718)
+- The guild lead picked A to measure cost and egress, *"but we don't need it to check in every 10 seconds"*. Bot: `utils/mapBoard.js` holds each zone's
+  last 8 h of map events in memory (one cold read of 1,000 per zone after a restart, then kept current by every POST). The poll gains a `map` stream:
+  `map_zone`, `map_inst`, `map_since_id` (an id cursor), `map_extras_ver`; it answers only the newer rows, or `unchanged`. Members also get ★ watches and
+  corpses when their version changed, and raid targets/trails when asked (`map_targets=1`, the agent asks at most every 10 s).
+- Who sees what: a member sees the guild's rows plus any row from the same instance copy (port 10000+); a raidmimic.com player or another guild's session
+  sees only rows from the instance copy it is in. `POST /api/agent/map-sync` joins FREE_ROUTES; a non-member's open-world events are dropped, its instance
+  rows are stored under its own key (`~player`), never the guild's. The legacy GET is unchanged for older agents.
+- Measuring: `/health` → `map_board` (pushes, reads, bytes served on the stream, rows held, legacy GETs and their bytes) and an hourly `[map-board]` line.
+- Agent 4.1.29 (beta): the Map and Target Info ask for the stream instead of the 10 s GET; the GET runs only until the stream carries targets, for an
+  older bot (two answers without `map` → 10 min on the GET), and never again for 10 min after a 403. A death is posted to the guild only when its spawn id
+  was pinned to the point (a geometric guess still starts the local timer). Tests: `test/map-board.test.js`, `test/map-sync-dedup.test.js` (main),
+  `test/map-stream.test.js` (beta).
