@@ -18,7 +18,7 @@ type FileLike = { size: number; lastModified: number; slice(a: number, b: number
 type FileHandle = { kind: 'file'; name: string; getFile(): Promise<FileLike> };
 type DirHandle = {
   kind: 'directory'; name: string;
-  values(): AsyncIterable<FileHandle | { kind: 'directory'; name: string }>;
+  values(): AsyncIterable<FileHandle | DirHandle>;
   queryPermission?(o: { mode: 'read' }): Promise<string>;
   requestPermission?(o: { mode: 'read' }): Promise<string>;
 };
@@ -60,10 +60,19 @@ async function listLogs(dir: DirHandle): Promise<LogFile[]> {
   return out.sort((a, b) => b.modified - a.modified);
 }
 
-// Zeal's /pipefile writes zeal_live_<Character>.json into the same folder (web/lib/zealSnapshot.ts).
+// Zeal's /pipefile writes zeal_live_<Character>.json into <EverQuest>\Logs (web/lib/zealSnapshot.ts). This client
+// writes its eqlog files into the EverQuest folder itself, so the folder a player picks for the live log is usually the
+// PARENT of Zeal's: look in the picked folder, then in its Logs subfolder (the guild lead, 2026-12-16: the live log sat
+// in the game folder, the Zeal file in EQ\logs, and the page never found it). One level only, and only a folder named Logs.
 async function findZeal(dir: DirHandle, character: string): Promise<FileHandle | null> {
   const want = `zeal_live_${character}.json`.toLowerCase();
+  let logs: DirHandle | null = null;
   for await (const e of dir.values()) {
+    if (e.kind === 'file' && e.name.toLowerCase() === want) return e as FileHandle;
+    if (e.kind === 'directory' && e.name.toLowerCase() === 'logs') logs = e as DirHandle;
+  }
+  if (!logs) return null;
+  for await (const e of logs.values()) {
     if (e.kind === 'file' && e.name.toLowerCase() === want) return e as FileHandle;
   }
   return null;
@@ -319,7 +328,7 @@ export default function LogReader() {
           ) : null}
         </div>
       ) : reading ? (
-        <p className="text-sm text-text2">Health, mana and target show here with /pipefile on (Wolf Pack Zeal test build).</p>
+        <p className="text-sm text-text2">Health, mana and target show here with /pipefile on (Raid Mimic Zeal build).</p>
       ) : null}
 
       {reading ? (

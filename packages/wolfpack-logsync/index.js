@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.30": ["The Live page on wolfpack.quest and raidmimic.com can now read your character from Mimic on this PC, not just the beta site. Each site still needs your Allow first."],
   "4.1.29": ["Map: spawn timers and watches from your guild now arrive with Mimic's regular check-in instead of a separate request every 10 seconds, so the Map is lighter on your connection.", "Map: only a kill Mimic has tied to a spawn point is shared with the guild; a best-guess kill still starts your own timer."],
   "4.1.28": ["Command Center: a Your cooldowns line shows every cooldown the HUD has (kick, taunt, shield, mend and the rest) beside your discipline, green when ready."],
   "4.1.27": ["With the newest Zeal test build, your cooldowns start the moment you press the skill, even when nothing shows in chat (a taunt or feign death that fails, a hide).", "New timers once you use them: Hide, Sneak, Instill Doubt, Forage, Fishing, Sense and Disarm Traps, Beg and Pick Pocket."],
@@ -70019,8 +70020,11 @@ function _localGuardBlock(req, res) {
 // read cross-origin, so a web page can show this PC's live Zeal-fed state with nothing going through our servers. The
 // guard lets through only GET/OPTIONS on exactly /api/web-bridge, from an origin in WEB_BRIDGE_ORIGINS, with a loopback
 // Host; the route still answers 403 until the player allows that origin on http://127.0.0.1:<port>/bridge (a local page,
-// so the allow POST is local-origin only and the guard refuses it from any website). Proof of concept: the beta site only.
-const WEB_BRIDGE_ORIGINS = new Set(['https://b.wolfpack.quest']);
+// so the allow POST is local-origin only and the guard refuses it from any website). Each site is allowed on its own:
+// the 403 names the site in its allow_url (?site=), and the allow page asks about that site only (the guild lead,
+// 2026-12-16: /live went to production and raidmimic.com).
+const WEB_BRIDGE_ORIGINS = new Set(['https://b.wolfpack.quest', 'https://wolfpack.quest',
+  'https://raidmimic.com', 'https://www.raidmimic.com', 'https://b.raidmimic.com']);
 const WEB_BRIDGE_FILE = (typeof path !== 'undefined' && typeof __dirname !== 'undefined') ? path.join(__dirname, 'logsync.web-bridge.json') : null;
 let _webBridgeAllowed = null;
 function _webBridgeAllowedSet() {
@@ -70050,18 +70054,24 @@ function _webBridgeOriginOk(req) {
   if (h.host !== undefined && !_LOCAL_HOST_RX.test(String(h.host))) return false;
   return WEB_BRIDGE_ORIGINS.has(String(h.origin || ''));
 }
-const _webBridgeSite = () => [...WEB_BRIDGE_ORIGINS][0];
-const _webBridgePage = () => '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+// The site the allow page asks about: ?site=<origin> when it is one of ours, else the first. Anything else is ignored,
+// so the page can only ever name (and the POST can only ever allow) a listed origin.
+function _webBridgeSite(req) {
+  let s = '';
+  try { s = new URL(String((req && req.url) || '/'), 'http://127.0.0.1').searchParams.get('site') || ''; } catch { s = ''; }
+  return WEB_BRIDGE_ORIGINS.has(s) ? s : [...WEB_BRIDGE_ORIGINS][0];
+}
+const _webBridgePage = (site) => '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
   + '<title>Raid Mimic — web pages</title><style>body{margin:0;background:#0d1117;color:#c9d1d9;font:15px/1.5 system-ui,sans-serif}'
   + 'main{max-width:34rem;margin:3rem auto;padding:0 16px}h1{font-size:20px;color:#e6edf3}b{color:#e6edf3}'
   + 'button{font:inherit;padding:8px 16px;border-radius:6px;border:1px solid #30363d;background:#1f6feb;color:#fff;cursor:pointer;margin-right:8px}'
   + 'button.off{background:#21262d;color:#c9d1d9}#st{margin-top:14px;color:#8b949e}</style></head><body><main>'
   + '<h1>Let a web page read your live game data?</h1>'
-  + '<p><b>' + new URL(_webBridgeSite()).host + '</b> asks to read, from Raid Mimic on this PC: your character, health, mana, target, casting, spell gems and timers.</p>'
+  + '<p><b>' + new URL(site).host + '</b> asks to read, from Raid Mimic on this PC: your character, health, mana, target, casting, spell gems and timers.</p>'
   + '<p>Read-only. The page talks to this PC directly; nothing is sent to any server.</p>'
   + '<button id="on" type="button">Allow</button><button id="off" class="off" type="button">Turn off</button><p id="st"></p>'
   + '<script>const st=document.getElementById("st");function go(on){fetch("/api/web-bridge/allow",{method:"POST",headers:{"Content-Type":"application/json"},'
-  + 'body:JSON.stringify({origin:' + JSON.stringify(_webBridgeSite()) + ',on:on})}).then(r=>r.json()).then(j=>{st.textContent=j.ok?(j.on?"Allowed. Go back to the page.":"Turned off."):"Could not save."})'
+  + 'body:JSON.stringify({origin:' + JSON.stringify(site) + ',on:on})}).then(r=>r.json()).then(j=>{st.textContent=j.ok?(j.on?"Allowed. Go back to the page.":"Turned off."):"Could not save."})'
   + '.catch(()=>{st.textContent="Could not save."})}document.getElementById("on").onclick=()=>go(true);document.getElementById("off").onclick=()=>go(false);</script>'
   + '</main></body></html>';
 async function _webBridgeRoute(req, res) {
@@ -70069,7 +70079,7 @@ async function _webBridgeRoute(req, res) {
   if (p === '/bridge' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY',
       'Content-Security-Policy': "frame-ancestors 'none'" });
-    res.end(_webBridgePage());
+    res.end(_webBridgePage(_webBridgeSite(req)));
     return true;
   }
   if (p === '/api/web-bridge/allow' && req.method === 'POST') {
@@ -70097,7 +70107,7 @@ async function _webBridgeRoute(req, res) {
   if (remote && !_webBridgeAllowedSet().has(origin)) {
     const host = _LOCAL_HOST_RX.test(String(req.headers.host || '')) ? String(req.headers.host) : '127.0.0.1:7777';
     res.writeHead(403, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ error: 'not_allowed', allow_url: `http://${host}/bridge` }));
+    res.end(JSON.stringify({ error: 'not_allowed', allow_url: `http://${host}/bridge?site=${encodeURIComponent(origin)}` }));
     return true;
   }
   let me = null;

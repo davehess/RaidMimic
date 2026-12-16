@@ -59,6 +59,14 @@ describe('/live page', () => {
     expect(tabs).toMatch(/try \{[\s\S]*localStorage\.getItem/);
     expect(tabs).toMatch(/try \{ localStorage\.setItem/);
   });
+
+  // The guild lead, 2026-12-16: "we need this available on raidmimic.com too". Every path a raidmimic host does not
+  // list is rewritten to its landing page, so /live must be on the open list (exactly /live, nothing that merely starts so).
+  it('is served on raidmimic.com, not rewritten to the landing page', async () => {
+    const { isRaidmimicOpenPath } = await import('../web/lib/raidmimicHost.ts');
+    expect(isRaidmimicOpenPath('/live')).toBe(true);
+    for (const p of ['/lively', '/live/x', '/liv']) expect(isRaidmimicOpenPath(p), p).toBe(false);
+  });
 });
 
 describe('/live log reader', () => {
@@ -89,6 +97,9 @@ describe('/live log reader', () => {
     expect(log).toMatch(/visibilityState !== 'visible' \|\| zealBusy\.current \|\| !h/);
     expect(log).toMatch(/if \(!snap \|\| snap\.seq === zealMod\.current\) return;/);
     expect(log).toMatch(/`zeal_live_\$\{character\}\.json`\.toLowerCase\(\)/);   // case-insensitive name match
+    // The live eqlog sits in the EverQuest folder, Zeal's file in its Logs subfolder: both places are searched.
+    expect(log).toMatch(/e\.kind === 'directory' && e\.name\.toLowerCase\(\) === 'logs'\) logs = e as DirHandle/);
+    expect(log).toMatch(/for await \(const e of logs\.values\(\)\)/);
     expect(log).toMatch(/await refreshZeal\(dir, current\.current\?\.character\)/);   // re-listed on the 4 s rescan
     expect(log).toContain('Health, mana and target show here with /pipefile on');
     expect(log).toContain("'Zeal stopped' : 'Zeal live'");
