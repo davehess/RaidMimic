@@ -75,11 +75,13 @@ export default function ZealPanel({ snap, stats, now }: { snap: Snapshot; stats:
         <p className="m-0 mb-2 text-sm">
           <b className="text-[rgb(var(--wp-bone))]">{sheet.name}</b>{sheet.lastName ? ` ${sheet.lastName}` : ''}
           {sheet.title ? <span className="text-text2"> · {sheet.title}</span> : null}
-          <span className="tabular-nums text-text2"> · {sheet.level ?? '–'} {sheet.className} {sheet.deity}</span>
+          <span className="tabular-nums text-text2"> · {sheet.level ?? '–'} {sheet.className}{sheet.deity ? ` · ${sheet.deity}` : ''}</span>
         </p>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-0.5">
+        <div className="mb-1 space-y-0.5">
           <Row k="HP" v={`${fmt(sheet.hp.cur)} / ${fmt(sheet.hp.max)}`} />
-          <Row k="Mana" v={`${fmt(sheet.mana.cur)} / ${fmt(sheet.mana.max)}`} />
+          {sheet.mana.max ? <Row k="Mana" v={`${fmt(sheet.mana.cur)} / ${fmt(sheet.mana.max)}`} /> : null}
+        </div>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-0.5">
           <Row k="AC" v={fmt(sheet.ac)} />
           <Row k="ATK" v={fmt(sheet.atk)} />
           <Row k="Weight" v={`${fmt(sheet.weight.cur)} / ${fmt(sheet.weight.max)}`} />
@@ -87,8 +89,12 @@ export default function ZealPanel({ snap, stats, now }: { snap: Snapshot; stats:
           <Row k="AA XP" v={sheet.aaXpPct == null ? '–' : `${fmt(sheet.aaXpPct)}%`} />
           <Row k="AA banked" v={fmt(sheet.aaBanked)} />
           {sheet.stats.map(r => <Row key={r.label} k={r.label} v={fmt(r.value)} />)}
-          {sheet.resists.map(r => <Row key={r.label} k={`${r.label} resist`} v={fmt(r.value)} />)}
         </div>
+        {sheet.resists.length ? (
+          <p className="m-0 mt-2 text-sm"><span className="text-text2">Resists</span>{' '}
+            <span className="tabular-nums">{sheet.resists.map(r => `${r.label} ${fmt(r.value)}`).join(' · ')}</span>
+          </p>
+        ) : null}
         {pet ? <p className="m-0 mt-2 text-sm"><span className="text-text2">Pet</span> {pet.name} <span className="tabular-nums text-text2">{pet.hpPct == null ? '' : `${Math.round(pet.hpPct)}%`}</span></p> : null}
       </Block>
 
