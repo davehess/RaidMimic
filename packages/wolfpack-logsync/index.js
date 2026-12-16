@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.29": ["Map: spawn timers and watches from your guild now arrive with Mimic's regular check-in instead of a separate request every 10 seconds, so the Map is lighter on your connection.", "Map: only a kill Mimic has tied to a spawn point is shared with the guild; a best-guess kill still starts your own timer."],
   "4.1.28": ["Command Center: a Your cooldowns line shows every cooldown the HUD has (kick, taunt, shield, mend and the rest) beside your discipline, green when ready."],
   "4.1.27": ["With the newest Zeal test build, your cooldowns start the moment you press the skill, even when nothing shows in chat (a taunt or feign death that fails, a hide).", "New timers once you use them: Hide, Sneak, Instill Doubt, Forage, Fishing, Sense and Disarm Traps, Beg and Pick Pocket."],
   "4.1.26": ["Your Zeal watch list and chosen Zeal source now follow your account to any PC with Mimic."],
@@ -58094,7 +58095,7 @@ const POLL_POP_MS        = 5 * 60_000;   // the PoP Flags mode's status of the m
 const POLL_TUNING_IDLE_MS = 20_000;   // idle: still refresh tuning/control this often
 const POLL_DORMANT_MS     = 15_000;   // dormant: poll the tuning/kill channel this often
 const POLL_THEME_MS      = 10 * 60_000;  // the guild's colour theme for the overlays (_guildTheme below)
-const _pollLast = { tuning: 0, triggers: 0, prefs: 0, backfill: 0, ui_edits: 0, pet_owners: 0, rescan: 0, theme: 0, pop: 0 };
+const _pollLast = { tuning: 0, triggers: 0, prefs: 0, backfill: 0, ui_edits: 0, pet_owners: 0, rescan: 0, theme: 0, pop: 0, map: 0 };
 
 // ── The guild theme (docs/DESIGN-theming.md section 4) ──────────────────────────────────────────────────────────────
 // The bot answers the poll's `theme` stream with the guild's colours; we keep the latest and serve it on /api/state as
@@ -58200,6 +58201,7 @@ async function _pollMultiplexed() {
   // The character-scoped streams (prefs/backfill/ui_edits) are gated on having a
   // watched character, mirroring the individual loops' own early-return.
   const want = [];
+  let mapAsk = null;
   if (dormant) {
     if (now - _pollLast.tuning < POLL_DORMANT_MS) return;   // #74 — only the control channel, throttled
     want.push('tuning');
@@ -58209,6 +58211,8 @@ async function _pollMultiplexed() {
     if (now - _pollLast.triggers >= POLL_TRIG_MS) want.push('triggers');
     if (now - _pollLast.pet_owners >= (active ? POLL_PETS_MS : 5 * POLL_PETS_MS)) want.push('pet_owners');
     if (now - _pollLast.theme >= POLL_THEME_MS) want.push('theme');   // not character-scoped; older bots omit it
+    mapAsk = now - _pollLast.map >= MAP_STREAM_GAP_MS ? _mapStreamAsk(now) : null;   // only while a Map / Target Info consumer is live
+    if (mapAsk) want.push('map');
     if (chars.length) {
       if (now - _pollLast.prefs    >= POLL_PREFS_MS)    want.push('prefs');
       if (now - _pollLast.backfill >= POLL_BACKFILL_MS) want.push('backfill');
@@ -58234,6 +58238,18 @@ async function _pollMultiplexed() {
   }
   if (chars.length && (want.includes('prefs') || want.includes('backfill') || want.includes('ui_edits') || want.includes('rescan'))) {
     qs.set('characters', chars.join(','));
+  }
+  if (want.includes('map')) {
+    const k = _mapStream.asked;
+    qs.set('map_zone', k.zone);
+    qs.set('map_inst', _mapStream.key.slice(k.zone.length + 1));
+    qs.set('map_since_id', String(_mapStream.since));
+    qs.set('map_extras_ver', _mapStream.extras);
+    if (mapAsk.targets) {
+      qs.set('map_targets', '1');
+      if (mapAsk.character) qs.set('map_character', mapAsk.character);
+      if (mapAsk.tsince > 0) qs.set('map_tsince', String(mapAsk.tsince));
+    }
   }
   if (want.includes('pop')) {   // only asked for with a watched character (above): the bot scopes it to the member's own
     qs.set('characters', chars.join(','));
@@ -58271,6 +58287,7 @@ async function _pollMultiplexed() {
     if (want.includes('backfill')) { if (s.backfill) _applyBackfillResponse(s.backfill);      _pollLast.backfill = now; }
     if (want.includes('rescan'))   { if (s.rescan)   _applyRescanResponse(s.rescan);          _pollLast.rescan = now; }
     if (want.includes('pop'))      { _applyPopResponse(s.pop, now);                           _pollLast.pop = now; }
+    if (want.includes('map'))      { _mapStreamApply(s.map, now);                             _pollLast.map = now; }
     if (want.includes('ui_edits')) {
       if (s.ui_edits) {
         const watched = (stats.watchedLogs || []).filter(w => w && w.character && w.logPath);
@@ -60584,7 +60601,7 @@ function _mapSyncVerdict(err, status) {
 }
 // A local event: it stamps the point (newer wins), is remembered so its own echo from the bot is skipped, and is
 // queued for the guild when this machine may talk to the bot.
-function _mapLocalEvent(zone, zd, character, ev, now) {
+function _mapLocalEvent(zone, zd, character, ev, now, noPost) {
   const e = { point_id: ev.point_id, kind: ev.kind, spawn_id: ev.spawn_id > 0 ? ev.spawn_id : null,
     name: ev.name ? String(ev.name).slice(0, 80) : null, at: ev.at };
   const copy = _mapCurrentCopy(zone, now);
@@ -60592,6 +60609,7 @@ function _mapLocalEvent(zone, zd, character, ev, now) {
   const pid = String(e.point_id);
   zd.last[pid] = Math.max(zd.last[pid] || 0, e.at);
   _mapSyncRemember(_mapSyncKey(zone, e));
+  if (noPost) return;   // local bookkeeping only: nothing goes to the bot (a guessed death, see _mapNoteDeath)
   if (!_mapFetchAllowed()) return;
   const ch = character || _mapActiveCharacter(now);
   if (!ch) return;
@@ -60660,18 +60678,22 @@ function _mapSyncFlush(now) {
   return true;
 }
 // Started by a /api/map-state request (see _mapStatePayload). Returns true when a GET went out.
+const _mapTsince = (zone) => Math.max(0, ...Object.values(_mapSync.trails[zone] || {}).map(h => h.tmax || 0));
 function _mapSyncPull(zone, now) {
-  if (!_mapFetchAllowed() || now < _mapSync.backoffUntil || _mapSync.pulling) return false;
+  if (!_mapFetchAllowed() || now < _mapSync.backoffUntil || now < (_mapSync.pullOffUntil || 0) || _mapSync.pulling) return false;
   if (_mapSync.pullZone === zone && now - _mapSync.pullAt < MAP_SYNC_PULL_MS) return false;
   const rec = _mapZones.get(zone);
   if (!rec || !rec.body) return false;
   _mapSync.pulling = true; _mapSync.pullAt = now; _mapSync.pullZone = zone;
   // tsince = the newest escort-trail point already held for this zone, so a pull brings only what is new (omitted until one is held).
-  const tsince = Math.max(0, ...Object.values(_mapSync.trails[zone] || {}).map(h => h.tmax || 0));
+  const tsince = _mapTsince(zone);
   _mapSyncRequest('GET', '?zone=' + encodeURIComponent(zone) + '&since=' + (_mapSync.since[zone] || 0) + (tsince > 0 ? '&tsince=' + tsince : ''), null, (err, status, buf) => {
     _mapSync.pulling = false;
     if (err) return;
     if (status === 404) { _mapSync.backoffUntil = now + MAP_SYNC_BACKOFF_MS; return; }
+    // 403: not a guild member. The GET will never work for this session and it never gets raid targets, so stop asking for both.
+    // Its own back-off (not backoffUntil, which also holds the POSTs): a raidmimic.com player may still post from an instance.
+    if (status === 403) { _mapSync.pullOffUntil = now + MAP_SYNC_BACKOFF_MS; _mapStream.noTargetsUntil = now + MAP_STREAM_OFF_MS; return; }
     if (status !== 200) return;
     try {
       const j = JSON.parse(buf.toString('utf8'));
@@ -60682,6 +60704,55 @@ function _mapSyncPull(zone, now) {
     } catch { /* an unreadable answer is ignored; the next pull asks again */ }
   });
   return true;
+}
+// ── The map stream: the guild's map events ride the multiplexed poll instead of their own 10 s GET ─────────────────────
+// A Map or Target Info consumer records the zone it wants (_mapPullOrStream); while that is under 5 s old, every poll tick
+// (at most one per 3 s) asks for `map` with map_zone / map_inst (my copy of the zone, or empty) / map_since_id (0 = a snapshot).
+// The answer is { zone, inst, since_id, events, extras_ver?, watches?, corpses? } or { zone, since_id, unchanged: true, extras_ver? };
+// watches / corpses come only when they differ from the map_extras_ver we sent back (last one received, empty after a cursor reset).
+// The cursor restarts at 0 whenever the zone or the copy changes. An older bot ignores `map`: two answers in a row without it
+// and the stream is unsupported for 10 minutes, and _mapSyncPull (the old GET) does the work as before. The old GET also keeps
+// running at its own 10 s while the stream has not carried the raid's targets and escort trails (`_mapStream.shared`).
+const MAP_STREAM_GAP_MS = 3000, MAP_STREAM_WANT_MS = 5000, MAP_STREAM_OFF_MS = 10 * 60 * 1000, MAP_STREAM_TARGETS_MS = 10 * 1000;
+const _mapStream = { zone: null, at: 0, key: '', since: 0, asked: null, misses: 0, offUntil: 0, shared: false, extras: '', targetsAt: 0, noTargetsUntil: 0 };
+function _mapStreamActive(now) {
+  return _mapStream.zone != null && now - _mapStream.at < MAP_STREAM_WANT_MS && now >= _mapStream.offUntil && _pollSupported !== false;
+}
+// The two consumers' entry point (was _mapSyncPull). Returns true when a legacy GET went out.
+function _mapPullOrStream(zone, now) {
+  if (zone !== _mapStream.zone) _mapStream.shared = false;
+  _mapStream.zone = zone; _mapStream.at = now;
+  if (_mapStreamActive(now) && (_mapStream.shared || now < _mapStream.noTargetsUntil)) return false;   // targets come on the stream, or never (a non-member)
+  return _mapSyncPull(zone, now);
+}
+// The query for this poll tick, or null when `map` is not wanted now.
+function _mapStreamAsk(now) {
+  if (!_mapStreamActive(now) || !_mapFetchAllowed()) return null;
+  const zone = _mapStream.zone;
+  const copy = _mapCurrentCopy(zone, now), inst = copy ? copy.token : '';
+  const key = zone + '|' + inst;
+  if (key !== _mapStream.key) { _mapStream.key = key; _mapStream.since = 0; _mapStream.extras = ''; _mapStream.shared = false; }
+  // Raid targets + escort trails ride along at most every 10 s, for a session whose GET has not answered 403.
+  const targets = now - _mapStream.targetsAt >= MAP_STREAM_TARGETS_MS && now >= _mapStream.noTargetsUntil;
+  if (targets) _mapStream.targetsAt = now;
+  _mapStream.asked = { zone, key };
+  return { zone, inst, since: _mapStream.since, targets, character: targets ? _mapActiveCharacter(now) : null, tsince: targets ? _mapTsince(zone) : 0 };
+}
+function _mapStreamApply(m, now) {
+  const asked = _mapStream.asked; _mapStream.asked = null;
+  if (!m || typeof m !== 'object') {
+    if (++_mapStream.misses >= 2) { _mapStream.misses = 0; _mapStream.offUntil = now + MAP_STREAM_OFF_MS; _mapStream.shared = false; }
+    return;
+  }
+  _mapStream.misses = 0;
+  if (!asked || asked.key !== _mapStream.key || (m.zone && m.zone !== asked.zone)) return;   // the zone or copy moved on while it was in flight
+  if (Number.isFinite(Number(m.since_id))) _mapStream.since = Number(m.since_id);
+  if (m.extras_ver != null) _mapStream.extras = String(m.extras_ver).slice(0, 80);   // watches / corpses ride with it only when it changed
+  const zone = asked.zone;
+  _mapWatchApplyBot(zone, m, now);   // first: a spot just watched takes its events from this same answer; absent = keep the last
+  if (!m.unchanged && Array.isArray(m.events)) _mapApplyRemote(zone, m.events, now);
+  if (Array.isArray(m.targets) || (m.trails && typeof m.trails === 'object')) { _mapApplyShared(zone, m, now); _mapStream.shared = Array.isArray(m.targets); }
+  _mapCorpseApplyBot(zone, m, now);
 }
 // ── Saved raid route (the guild lead, 2026-10-21: "make the route that gets displayed on the maps overlay") ─────────────
 // An officer saves a zone's averaged raid route on the website; the bot serves it as GET /api/agent/raid-route?zone=
@@ -61302,7 +61373,8 @@ function _mapNoteDeath(zone, ev, now) {
     const timer = _mapMakeTimer(point, at, ev.marked ? 'marked' : 'seen', _mapPrettyName(ev.name));   // a button press is a mark, not a sighting
     if (timer) zd.timers[String(att.point_id)] = timer;          // an observed death overrides a mark
     delete zd.seen[String(att.point_id)];                         // dead now, no longer "seen alive"
-    if (timer) _mapLocalEvent(zone, zd, ev.character, { point_id: att.point_id, kind: 'died', spawn_id: ev.spawn_id, name: _mapPrettyName(ev.name), at }, now);
+    // Posted to the guild only for a VERIFIED kill: the spawn id was pinned to this point (att.pinned: a _mapTryPin pin, or a forced point_id). A geometric guess still sets the local timer.
+    if (timer) _mapLocalEvent(zone, zd, ev.character, { point_id: att.point_id, kind: 'died', spawn_id: ev.spawn_id, name: _mapPrettyName(ev.name), at }, now, !att.pinned);
     _mapSaveSoon();
     return { kind: 'assigned', point_id: att.point_id, timer, pinned: !!att.pinned };
   }
@@ -62497,7 +62569,7 @@ function _mapStatePayload(have, now, haveLocal, haveRoute) {
   // Learned wander legs per route: { <grid>: [[a, b, times seen, a→b, b→a], ...] } with a < b (_mapNoteLeg).
   out.legs = {};
   for (const [gid, ls] of Object.entries(zd.legs)) out.legs[gid] = Object.entries(ls).map(([k, v]) => { const [a, b] = k.split('-').map(Number); return [a, b, v.n, v.f || 0, v.r || 0]; });
-  _mapSyncPull(zone, now);   // the guild's events, while this overlay is polling (no poll, no pull)
+  _mapPullOrStream(zone, now);   // the guild's events, while this overlay is polling (no poll, no ask)
   return out;
 }
 
@@ -65646,7 +65718,7 @@ function _mobInfoPosOrRaid(st) {
   const zone = _mapZoneShort(st.zone);
   if (!zone) return null;
   const now = Date.now();
-  try { _mapSyncPull(zone, now); } catch { /* a nicety */ }
+  try { _mapPullOrStream(zone, now); } catch { /* a nicety */ }
   return _mobInfoRaidPos(st, _mapSync.targets[zone], now);
 }
 
