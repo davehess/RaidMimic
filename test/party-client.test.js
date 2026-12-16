@@ -785,20 +785,45 @@ describe('auto mode: the client state machine', () => {
     expect(last().sent[0]).not.toHaveProperty('party');
   });
 
-  it('alone means nothing is sent: it leaves at once (no grace), and rejoins when someone joins the group', () => {
+  it('alone means nothing is sent from the first tick; the socket leaves after 45 s, and rejoins when someone joins the group', () => {
     const c = mk(); c.setShare(true); const w = join(c);
     w.say({ type: 'view', members: 2, players: [], roster: [], fires: [] });
     const sentBefore = w.sent.length;
-    mem = ['Aldenmar']; advance(2000);                     // the very next tick: no 2-minute clock
+    mem = ['Aldenmar']; advance(2000);
+    for (let i = 0; i < 10; i++) { w.say({ type: 'view', members: 1, players: [], roster: [], fires: [] }); advance(4000); }   // the relay keeps talking; 40 s alone
+    expect(w.sent.length).toBe(sentBefore);               // not one frame while alone
+    expect(w.closed).toBeNull();
+    advance(8_000);                                        // past 45 s alone: leaves
     expect(c.status()).toMatchObject({ status: 'off', mode: null });
     expect(w.sent[w.sent.length - 1]).toEqual({ type: 'bye' });
-    expect(w.closed).not.toBeNull();
-    advance(120_000);
-    expect(w.sent.length).toBe(sentBefore + 1);            // only the bye; no pub while alone
+    expect(w.sent.length).toBe(sentBefore + 1);            // only the bye
     expect(FakeWS.all).toHaveLength(1);
     expect(c.status().share).toBe(true);                   // the setting stays on
     mem = GROUPED; advance(2000);
     expect(FakeWS.all).toHaveLength(2);
+  });
+
+  it('a Zeal pipe that goes quiet for a few seconds mid-fight does not drop the connection (Flame)', () => {
+    const c = mk(); c.setShare(true); const w = join(c);
+    w.say({ type: 'view', members: 2, players: [], roster: [], fires: [] });
+    mem = ['Aldenmar']; advance(10_000);                   // raid list stale for 10 s
+    mem = GROUPED; advance(2000);                          // back
+    expect(w.closed).toBeNull();
+    expect(FakeWS.all).toHaveLength(1);                    // no reconnect, no fresh hello
+    expect(w.sent.filter((m) => m.type === 'pub').length).toBeGreaterThan(0);
+  });
+
+  it('leaving and regrouping cannot skip the relay_full wait (Flame)', () => {
+    const c = mk(); c.setShare(true);
+    mem = GROUPED; advance(2000);
+    last().open(); last().say({ type: 'error', code: 'relay_full' }); last().drop();
+    const sockets = FakeWS.all.length;
+    mem = ['Aldenmar']; for (let i = 0; i < 25; i++) advance(2000);   // alone past the grace (the clock steps, so the ticks see it move)
+    expect(c.status()).toMatchObject({ status: 'off', mode: null });
+    mem = GROUPED; advance(2000);                          // regrouped well inside the 10 minutes
+    expect(FakeWS.all.length).toBe(sockets);               // no new connection yet
+    advance(10 * 60_000);
+    expect(FakeWS.all.length).toBeGreaterThan(sockets);    // tries again once the wait is over
   });
 
   it('presence first: only `{type:pub, members}` until a view says members > 1, then full frames, and back to presence at members <= 1', () => {
@@ -829,7 +854,7 @@ describe('auto mode: the client state machine', () => {
     last().open(); last().say({ type: 'error', code: 'relay_full' }); last().drop();
     const s = c.status();
     expect(s.status).toBe('reconnecting');
-    expect(s.error).toMatchObject({ code: 'relay_full', message: 'The party relay is full right now. Mimic keeps working on your PC and will try again in 10 minutes.' });
+    expect(s.error).toMatchObject({ code: 'relay_full', message: 'The group-sharing server is full right now. Mimic keeps working on your PC and will try again in 10 minutes.' });
     expect(s.retry_in_ms).toBeGreaterThanOrEqual(10 * 60_000);
     advance(9 * 60_000); expect(FakeWS.all).toHaveLength(1);                   // not before 10 minutes
     advance(2 * 60_000 + 60_000); expect(FakeWS.all).toHaveLength(2);          // and then it does try again
@@ -1066,11 +1091,13 @@ describe('auto mode: the surfaces carry it', () => {
     expect(dash).toMatch(/s\.partyShare/);
     expect(agentSrc).toMatch(/partyShare:\s+_partyShareState\(\)/);
   });
-  it('the card offers sharing to a grouped raider: "You\'re grouped with N others. Share with them?" with Turn on and Not now', () => {
+  it('the card offers sharing to a grouped raider without promising the others use Mimic, with Turn on and Not now', () => {
     const card = dash.slice(dash.indexOf('function wpPtAutoHtml'), dash.indexOf('function wpPtRepaint'));
     expect(card).toMatch(/s\.partyShare\.offer/);
-    expect(card).toMatch(/grouped with <b>/);
-    expect(card).toMatch(/Share with them\?/);
+    expect(card).toMatch(/in your group or raid\. Turn on sharing\?/);
+    expect(card).toMatch(/It works with those who also use Mimic\./);
+    expect(card).not.toMatch(/Share with them\?/);
+    expect(card).not.toMatch(/New installs start with it on/);
     expect(card).toMatch(/onclick="wpPtShare\(true\)">Turn on/);
     expect(card).toMatch(/onclick="wpPtOfferNo\(\)">Not now/);
     expect(dash).toMatch(/action: 'offer_dismiss'/);
