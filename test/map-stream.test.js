@@ -53,11 +53,11 @@ describe('the map stream is asked for only while a consumer is live', () => {
     api._mapPullOrStream('lavastorm', T + 1000);
     expect(calls.pull).toEqual(['lavastorm']);
   });
-  it('multiplex unavailable: the old GET does the work', () => {
+  it('until the stream has carried raid targets, the old GET keeps doing the work (a bot or poll that never answers)', () => {
     const { api, calls } = build({ pollSupported: false });
     api._mapPullOrStream('lavastorm', T);
-    expect(calls.pull).toEqual(['lavastorm']);
-    expect(api._mapStreamAsk(T)).toBeNull();
+    api._mapPullOrStream('lavastorm', T + 10001);
+    expect(calls.pull).toEqual(['lavastorm', 'lavastorm']);
   });
 });
 

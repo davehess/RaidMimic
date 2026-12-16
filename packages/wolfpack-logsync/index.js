@@ -58095,7 +58095,7 @@ const POLL_POP_MS        = 5 * 60_000;   // the PoP Flags mode's status of the m
 const POLL_TUNING_IDLE_MS = 20_000;   // idle: still refresh tuning/control this often
 const POLL_DORMANT_MS     = 15_000;   // dormant: poll the tuning/kill channel this often
 const POLL_THEME_MS      = 10 * 60_000;  // the guild's colour theme for the overlays (_guildTheme below)
-const _pollLast = { tuning: 0, triggers: 0, prefs: 0, backfill: 0, ui_edits: 0, pet_owners: 0, rescan: 0, theme: 0, pop: 0, map: 0 };
+const _pollLast = { tuning: 0, triggers: 0, prefs: 0, backfill: 0, ui_edits: 0, pet_owners: 0, rescan: 0, theme: 0, map: 0, pop: 0 };
 
 // ── The guild theme (docs/DESIGN-theming.md section 4) ──────────────────────────────────────────────────────────────
 // The bot answers the poll's `theme` stream with the guild's colours; we keep the latest and serve it on /api/state as
@@ -60716,7 +60716,9 @@ function _mapSyncPull(zone, now) {
 const MAP_STREAM_GAP_MS = 3000, MAP_STREAM_WANT_MS = 5000, MAP_STREAM_OFF_MS = 10 * 60 * 1000, MAP_STREAM_TARGETS_MS = 10 * 1000;
 const _mapStream = { zone: null, at: 0, key: '', since: 0, asked: null, misses: 0, offUntil: 0, shared: false, extras: '', targetsAt: 0, noTargetsUntil: 0 };
 function _mapStreamActive(now) {
-  return _mapStream.zone != null && now - _mapStream.at < MAP_STREAM_WANT_MS && now >= _mapStream.offUntil && _pollSupported !== false;
+  // No check of the poll loop here: with no poll running the stream is never answered, `shared` never turns on, and the
+  // old GET keeps doing the work.
+  return _mapStream.zone != null && now - _mapStream.at < MAP_STREAM_WANT_MS && now >= _mapStream.offUntil;
 }
 // The two consumers' entry point (was _mapSyncPull). Returns true when a legacy GET went out.
 function _mapPullOrStream(zone, now) {
