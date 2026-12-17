@@ -70,7 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
-  "4.1.33": ["Raid parses: each Rathe Councilman you fight now gets its own parse, instead of every councilman landing in one."],
+  "4.1.33": ["Raid parses: Mimic now notes which Rathe Councilman you fought, so each can get his own parse once officers switch that on. Until then parses work as before."],
   "4.1.32": ["People watching your raid on the Live page can now see the Command Center: the Rathe Council, the engaged boss, healers' mana, defensives and who needs a rez."],
   "4.1.31": ["Target Info: debuffs other raiders landed now count down every second, instead of pausing and then jumping a few seconds at a time."],
   "4.1.30": ["The Live page on the guild website and raidmimic.com can now read your character from Mimic on this PC, not just the beta site. Each site still needs your Allow first."],
