@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RELAY_URL, normalizeCode, errorText, codeFromClose, FATAL_CODES } from '@/lib/raidRelay';
+import CommandView from './CommandView';
 
 const BACKOFF_START_MS = 2000;
 const BACKOFF_MAX_MS = 30000;
@@ -48,6 +49,7 @@ export default function RaidWatch() {
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [variant, setVariant] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const stopped = useRef(true);
   const backoff = useRef(BACKOFF_START_MS);
@@ -98,7 +100,7 @@ export default function RaidWatch() {
     setError(null);
     setView(null);
     setInput(code);
-    try { history.replaceState(null, '', `?party=${code}`); } catch { /* not worth failing for */ }
+    try { history.replaceState(null, '', `?party=${code}${new URLSearchParams(window.location.search).get('v') === 'cc' ? '&v=cc' : ''}`); } catch { /* not worth failing for */ }
     connect(code);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connect]);
@@ -114,7 +116,9 @@ export default function RaidWatch() {
 
   useEffect(() => {
     try {
-      const p = new URLSearchParams(window.location.search).get('party');
+      const q = new URLSearchParams(window.location.search);
+      setVariant(q.get('v'));
+      const p = q.get('party');
       if (p && normalizeCode(p)) watch(p);
     } catch { /* no URL, no auto-watch */ }
     return () => { stopped.current = true; if (retryTimer.current) clearTimeout(retryTimer.current); wsRef.current?.close(); };
@@ -154,7 +158,9 @@ export default function RaidWatch() {
         {error ? <span className="ml-2 text-red">{error}</span> : null}
       </p>
 
-      {view ? (
+      {view && variant === 'cc' ? <CommandView view={view} now={now} /> : null}
+
+      {view && variant !== 'cc' ? (
         <div className="space-y-4 rounded-lg border border-border bg-panel p-4 text-text">
           <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
             <span><b className="tabular-nums text-[rgb(var(--wp-bone))]">{view.members}</b> <span className="text-text2">in party</span></span>
