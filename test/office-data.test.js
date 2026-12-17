@@ -22,6 +22,20 @@ describe('office feedback workers', () => {
     const w = feedbackWorkers(rows);
     expect(w[3].title).toBe('FB-4 · Feedback');
   });
+  it('carries filed / seen / app facts and only the bot history lines, never officer notes or the report text', () => {
+    const [w] = feedbackWorkers([{
+      ref: 144, category: 'bug', status: 'addressed', submitted_at: '2026-12-11T16:34:22Z', acked_at: '2026-12-11T18:08:50Z',
+      client: 'mimic', client_version: '3.3.0-beta.8', platform: 'win32', message: 'SECRET REPORT TEXT',
+      notes: '2026-12-11 🧪 On beta (4822d2e) — CH metronome: never blank now.\nofficer: call them back, SECRET NOTE\n2026-12-13 ✅ Implemented (40c12f1) — stable cut',
+    }]);
+    expect(w.facts).toEqual(['Filed Dec 11 from Mimic 3.3.0-beta.8 on Windows', 'Seen by an officer Dec 11']);
+    expect(w.history.map(h => [h.date, h.label])).toEqual([['2026-12-11', '🧪 On the beta'], ['2026-12-13', '✅ Fixed and live']]);
+    expect(JSON.stringify(w)).not.toMatch(/SECRET/);
+  });
+  it('an odd client version string is dropped, not shown', () => {
+    const [w] = feedbackWorkers([{ ref: 1, category: 'bug', status: 'new', submitted_at: '2026-12-01T00:00:00Z', client: 'mimic', client_version: '<b>x</b>' }]);
+    expect(w.facts[0]).toBe('Filed Nov 30 from Mimic');
+  });
   it('caps each desk', () => {
     const many = Array.from({ length: 9 }, (_, i) => ({ ref: i + 1, category: 'bug', status: 'new' }));
     expect(feedbackWorkers(many, 4)).toHaveLength(4);

@@ -1,8 +1,9 @@
 // /office: "Pack office", a small life-sim style scene of the guild's work in progress. [beta]
 //
 // Members only (same gate as /raid: signed in, then a current guild member). Live where real data exists:
-//   - workers = feedback reports (ref, category, status ONLY; a report's words are private to its submitter
-//     and officers, see /feedback/FB-n, so they never reach this page);
+//   - workers = feedback reports: number, category, status, filed/seen dates, app and version, and the bot's
+//     own dated history lines (officeData.ts reduces `notes` to those on the server). Never `message` or the
+//     submitter: a report's words are private to its submitter and officers, see /feedback/FB-n;
 //   - the release queue = the newest stable and `-beta.N` Mimic releases from GitHub, cached 5 minutes;
 //   - the Tribunal verdicts have no data store: web/lib/officeTribunal.ts, typed in by hand.
 // Reads select only the columns the scene needs, four rows per desk at most.
@@ -15,6 +16,7 @@ import NewPageTag from '@/components/NewPageTag';
 import { feedbackWorkers, releaseParcels, type FeedbackRow, type OfficeParcel, type ReleaseRow } from '@/lib/officeData';
 import { TRIBUNAL_CASES } from '@/lib/officeTribunal';
 import OfficeScene from './OfficeScene';
+import OfficeSceneIso from './OfficeSceneIso';
 import TribunalArena from './TribunalArena';
 
 export const metadata = {
@@ -38,13 +40,13 @@ async function loadParcels(): Promise<OfficeParcel[]> {
 async function loadReports(): Promise<FeedbackRow[]> {
   try {
     const db = supabaseAdmin();
-    const q = (statuses: string[]) => db.from('feedback').select('ref, category, status').eq('guild_id', GUILD_TAG).in('status', statuses).order('ref', { ascending: false }).limit(4);
+    const q = (statuses: string[]) => db.from('feedback').select('ref, category, status, submitted_at, acked_at, client, client_version, platform, notes').eq('guild_id', GUILD_TAG).in('status', statuses).order('ref', { ascending: false }).limit(4);
     const [open, beta, done] = await Promise.all([q(['new', 'acked', 'scoped']), q(['on_beta']), q(['addressed'])]);
     return [...(open.data ?? []), ...(beta.data ?? []), ...(done.data ?? [])] as FeedbackRow[];
   } catch { return []; }
 }
 
-export default async function OfficePage() {
+export default async function OfficePage({ searchParams }: { searchParams?: { v?: string } }) {
   const { data: { user } } = await supabaseServer().auth.getUser();
   if (!user) redirect('/auth/signin?next=/office');
   await requireMember(user.id);
@@ -54,6 +56,10 @@ export default async function OfficePage() {
   const waiting = workers.filter(w => w.st === 'wait').length;
   const onBeta = workers.filter(w => w.desk === 'beta').length;
 
+  const sceneProps = { workers, parcels, board: [`${waiting} waiting · ${onBeta} on beta`, 'feedback reports, newest first'] as [string, string] };
+  // ?v=b is the isometric variant; no ?v= stays the flat scene.
+  const scene = searchParams?.v === 'b' ? <OfficeSceneIso {...sceneProps} /> : <OfficeScene {...sceneProps} />;
+
   return (
     <div className="max-w-5xl mx-auto space-y-5">
       <NewPageTag note="A work-in-progress scene, still being shaped." />
@@ -61,7 +67,7 @@ export default async function OfficePage() {
         <h1 className="text-2xl text-gold">Pack office</h1>
         <p className="text-sm text-dim mt-1">Reports at their desks, releases by the door, the GM doing rounds. Click a worker.</p>
       </div>
-      <OfficeScene workers={workers} parcels={parcels} board={[`${waiting} waiting · ${onBeta} on beta`, 'feedback reports, newest first']} />
+      {scene}
       <div>
         <h2 className="text-xl text-gold">The Tribunal, then the boss</h2>
         <p className="text-sm text-dim mt-1">Each change stands before the six judges. Pass them all and it fights a boss; a big feature goes in as a champion.</p>
