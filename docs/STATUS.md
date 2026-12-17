@@ -129,6 +129,11 @@ next touch one rather than assuming a missing row means a missing doc.
   to send a snare percent per spell. `apps/mimic/targetInfoShared.js` `etaView`, `test/target-info-eta.test.js`. The canvas
   Target Info piece shows no Distance today, so it has no ETA either.
 
+- **✅ 2026-12-17 — the Tribunal is live (web 2.2.88).** The guild lead said put it live: everything in the Tribunal
+  entries below (the painted dungeon, the one-way story, findings on screen, the facings, attack frames for four classes,
+  the phone camera) is now at `/tribunal` on main; `/office` redirects. Still `[beta]` at the top until the guild lead says
+  it is settled. Open: attack sheets for the other eight classes.
+
 - **✅ 2026-12-17 — Pack office, a members-only page at `/office` [beta] (web 2.2.82).** The guild lead: *"a visual of
   these changes going through in a graphical version in the form of a little sims-minigame … a GM account watching over
   them walking around like a teacher in a classroom"*, then *"they go before the tribunal, get passed or failed by all and

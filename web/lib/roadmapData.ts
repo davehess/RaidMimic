@@ -37,6 +37,24 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'web-2-2-88-2026-12-17',
+    title: 'Web 2.2.88',
+    version: 'Web 2.2.88',
+    date: '2026-12-17',
+    headline: 'The Pack office is now the Tribunal: painted, and a change\'s story runs one way, from its trial to the boss.',
+    features: [
+      { name: 'Painted dungeon', blurb: 'Every room, character and monster is painted art now, with a woman or a man for each class and a stair tower you can watch them climb.' },
+      { name: 'One way through', blurb: 'A change climbs the tower to the Tribunal, goes down into the lair to wait in the release queue, fights its release and walks out to the victors\' hall.' },
+      { name: 'Why it passed', blurb: 'As each judge rules, the room says what the trial found and what was fixed, and the list under the scene keeps it.' },
+      { name: 'They fight back', blurb: 'Warriors, paladins, shadow knights and rogues swing at the boss; the other classes are on the way.' },
+      { name: 'Who runs what', blurb: 'The beta, live, Tower and fork tables show the versions running there now.' },
+      { name: 'On your phone', blurb: 'The camera zooms in and follows the story; "Whole map" zooms back out.' },
+    ],
+    fixes: [
+      'Old /office links still open the page.',
+    ],
+  },
+  {
     key: 'web-2-2-87-2026-12-17',
     title: 'Web 2.2.87',
     version: 'Web 2.2.87',
