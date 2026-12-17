@@ -199,8 +199,19 @@ next touch one rather than assuming a missing row means a missing doc.
   props, class figures and monsters in each room's iso projection). The stair tower is the painted tower image; workers and
   the party are class figures (female versions only for the classes whose sheet read as female: not shadow knight,
   rogue or necromancer; the monk was redrawn and added); judges sit on thrones; a release's boss is a monster picked by component (`monsterFor`). One sheet
-  monster was left out as too close to another game's protected creature. Open: the scene is small on a phone; the Raid
-  Mimic logo in this style; redraws of the three skipped female figures.
+  monster was left out as too close to another game's protected creature. **Second pass (same day, beta):** the guild lead:
+  *"The champions move directly down the stairwell in a straight line ... there's no entrance for the tribunal room ... We
+  need to get each one in different angles ... the tribunal should all be sitting facing the middle ... we don't see why
+  they're failing or passing in the tribunal and what gets corrected"*. The walk now follows the painted tower's four
+  flights and landings (points measured on the image) and enters the Tribunal through an arch in its back-right wall; the
+  six judges sit in a horseshoe facing the champion; figures face the way they walk, the party faces the boss, workers and
+  victors alternate. `officeTribunal.ts` gained `findings` (per trial, with the round when the ruling names it) and `skipped`,
+  copied from the rulings: relay 1.4.0 from its pull request, the councilman split from its commit (which round each fix
+  answered was not written down, and the page says so), the Coirnav clock from its commit. Each verdict's finding shows as a
+  bubble in the room and as a list under the scene; the scene moves on when a case's story ends instead of every 30 s.
+  Every class has a female figure now; the agent's boss is a stone beetle and a big change fighting alone meets an ogre; the
+  painted Raid Mimic chest keeps the release queue. Open: the scene is small on a phone; figures have only front views
+  (mirrored for the other side), so true back views need a Gemini sheet.
 - **🧪 2026-12-17 — raidmimic.com menus know your guilds (web, beta).** The guild lead: *"the menus should be dynamic - i'm
   already a raid leader i should be able to build in on here."* `myGuildRoles()` (one cached read per request: hub
   owner/officer roles, plus the built-in guild for its site officers) feeds `sectionsFor()` in `raidmimicNav.ts`; a leader's
