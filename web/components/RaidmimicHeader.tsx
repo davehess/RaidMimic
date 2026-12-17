@@ -47,7 +47,7 @@ function SectionMenu({ sections, path }: { sections: readonly RaidmimicSection[]
   const [open, setOpen] = useState<string | null>(null);
   const [canHover, setCanHover] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  const current = sectionOfPath(path);
+  const current = sectionOfPath(path, sections);
 
   // Hover opens only where hover exists, click toggles only where it does not (the two fought on touch screens in Nav.tsx).
   useEffect(() => {
@@ -106,16 +106,16 @@ function SectionMenu({ sections, path }: { sections: readonly RaidmimicSection[]
   );
 }
 
-function MenuPanel({ path }: { path: string }) {
+function MenuPanel({ path, sections }: { path: string; sections: readonly RaidmimicSection[] }) {
   return (
     <div id="rm-menu" className="border-t border-border/60 bg-panel/95">
       <div className="mx-auto max-h-[70vh] max-w-7xl overflow-y-auto px-3 py-3 sm:px-4">
-        {RM_HEADER_SECTIONS.map((s, i) => (
+        {sections.map((s, i) => (
           <div key={s.key} className={i ? 'mt-3' : ''}>
             <div className="mb-1.5 font-mono text-[10px] uppercase tracking-widest text-dim">{s.label}</div>
             <div className="flex flex-wrap gap-1.5">
               {s.pages.map(p => {
-                const cur = s.pages.length > 1 ? pageIsCurrent(s, p, path) : sectionOfPath(path)?.key === s.key;
+                const cur = s.pages.length > 1 ? pageIsCurrent(s, p, path) : sectionOfPath(path, sections)?.key === s.key;
                 return (
                   <a key={p.href} href={p.href} aria-current={cur ? 'page' : undefined}
                     className={`inline-flex min-h-9 items-center rounded border px-3 text-sm no-underline hover:no-underline ${FOCUS} ${cur ? active : 'border-border bg-bg text-text hover:bg-border/40'}`}>
@@ -131,7 +131,7 @@ function MenuPanel({ path }: { path: string }) {
   );
 }
 
-export default function RaidmimicHeader({ authBadge }: { authBadge: ReactNode }) {
+export default function RaidmimicHeader({ authBadge, sections = RM_HEADER_SECTIONS }: { authBadge: ReactNode; sections?: readonly RaidmimicSection[] }) {
   const path = usePathname() || '/';
   const [menu, setMenu] = useState(false);
   const wrap = useRef<HTMLElement>(null);
@@ -156,14 +156,14 @@ export default function RaidmimicHeader({ authBadge }: { authBadge: ReactNode })
           <span className="hidden whitespace-nowrap text-base font-bold text-white sm:inline lg:text-xl">Raid Mimic</span>
         </a>
         <DownloadMenu />
-        <div className="mx-auto hidden lg:block"><SectionMenu sections={RM_HEADER_SECTIONS} path={path} /></div>
+        <div className="mx-auto hidden lg:block"><SectionMenu sections={sections} path={path} /></div>
         <button type="button" onClick={() => setMenu(m => !m)} aria-expanded={menu} aria-controls="rm-menu"
           className={`${chip} ml-1 lg:hidden ${menu ? active : idle}`}>
           Menu<Chevron open={menu} />
         </button>
         <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0 [&_a]:inline-flex [&_a]:min-h-9 [&_a]:items-center [&_button]:min-h-9">{authBadge}</div>
       </div>
-      {menu && <div className="lg:hidden"><MenuPanel path={path} /></div>}
+      {menu && <div className="lg:hidden"><MenuPanel path={path} sections={sections} /></div>}
     </header>
   );
 }

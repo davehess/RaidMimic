@@ -5,7 +5,7 @@
 // (and no About page) gets the body alone, full width. The list is links only and is drawn twice, CSS shows one.
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { pageIsCurrent, type RaidmimicSection } from '@/lib/raidmimicNav';
+import { RAIDMIMIC_SECTIONS, pageIsCurrent, type RaidmimicSection } from '@/lib/raidmimicNav';
 import { shellSectionOf } from '@/lib/raidmimicShell';
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue';
@@ -31,9 +31,9 @@ function Panel({ section, path }: { section: RaidmimicSection; path: string }) {
   );
 }
 
-export default function RaidmimicSideShell({ children }: { children: ReactNode }) {
+export default function RaidmimicSideShell({ children, sections = RAIDMIMIC_SECTIONS }: { children: ReactNode; sections?: readonly RaidmimicSection[] }) {
   const path = usePathname() || '/';
-  const section = shellSectionOf(path);
+  const section = shellSectionOf(path, sections);
   if (!section) return <div className="min-w-0">{children}</div>;
   const here = section.pages.find(p => pageIsCurrent(section, p, path));
   return (

@@ -195,6 +195,12 @@ next touch one rather than assuming a missing row means a missing doc.
   The detail panel shows a report's words to a viewer allowed to open it (`reportTexts` + `canOpenReport`: officers, or the
   report's author); the submitter id stays on the server. Quest board text fits its parchment. Open: the stair tower is still
   a flat strip; art prompts for Gemini were handed over.
+- **🧪 2026-12-17 — raidmimic.com menus know your guilds (web, beta).** The guild lead: *"the menus should be dynamic - i'm
+  already a raid leader i should be able to build in on here."* `myGuildRoles()` (one cached read per request: hub
+  owner/officer roles, plus the built-in guild for its site officers) feeds `sectionsFor()` in `raidmimicNav.ts`; a leader's
+  Guild menu (top and side, the same list) shows Manage / settings for each guild they run (three at most) and "Start another
+  guild", and drops "For guild leaders". `/register` stays anonymous (§503) but tells a signed-in leader which guild they
+  already run. Next, the asked-for sync (leadership, officers, events, loot, rosters, alliances): see the Decision Desk.
 - **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
   lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
   exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just

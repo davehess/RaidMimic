@@ -36,8 +36,8 @@ export const RM_ABOUT: RaidmimicSection = {
 const norm = (p: string) => (p.split(/[?#]/)[0].replace(/\/+$/, '') || '/').toLowerCase();
 
 /** The section whose pages the side nav and tab row list: a real section with 2+ pages, else About, else none. */
-export function shellSectionOf(path: string): RaidmimicSection | null {
-  const s = sectionOfPath(path);
+export function shellSectionOf(path: string, sections: readonly RaidmimicSection[] = RAIDMIMIC_SECTIONS): RaidmimicSection | null {
+  const s = sectionOfPath(path, sections);
   if (s && s.pages.length >= 2) return s;
   const p = norm(path);
   return RM_ABOUT.prefixes.some(pre => p === pre || p.startsWith(`${pre}/`)) ? RM_ABOUT : null;
