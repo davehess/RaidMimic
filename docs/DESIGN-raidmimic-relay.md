@@ -205,9 +205,16 @@ tank, the council card, defensives, healer mana, who needs a rez). Viewers and m
 - **A bad `cc` costs only the `cc`.** Validation is separate from the rest of the frame: the frame's numbers, roster, fires and
   timers still count. Strings are trimmed, length-capped and free of control characters; percentages are clamped 0..100;
   times outside now ± 7 days become null; lists are capped (council rows 12, the other lists 20, over a cap is invalid).
-- **Freshest wins, as a whole object.** Per party the relay keeps the `cc` with the largest `at` (an `at` more than 5 s ahead of
-  the relay's clock is invalid). A frame without `cc` leaves the earlier one in place. When the member who sent it leaves it stays
-  until a fresher one arrives or it is 2 minutes old. In auto mode each member's own `cc` is merged across that member's mutual set.
+- **One sender's `cc`, as a whole object.** The relay keeps each member's last `cc` and stamps its `at` with the relay's
+  own receive time; the sender's `at` is only validated (more than 5 s ahead of the relay's clock is invalid), never used to rank.
+  The view shows one sender's: a guild member's outranks a guest's or a raidmimic.com player's (`trusted`, from the session's
+  scope), then a fresh one (under 15 s) beats a stale one, then the newest. The sender the view showed last keeps the slot while
+  its `cc` is fresh and nobody outranks it, so two raiders' agents do not take turns. A frame without `cc` leaves the member's
+  earlier one in place; a member's `cc` outlives the member until it is 2 minutes old; a party keeps at most 64. In auto mode each
+  member's view picks among its mutual set the same way.
+  Why (Lashing trial, 2026-12-16): the first draft kept the `cc` with the largest sender `at`, so one member sending `at` = now + 5 s on
+  every frame was always the freshest and locked every other sender out. Among untrusted senders the first one shown still keeps
+  the slot while it sends; a guild member's `cc` replaces it at once.
 - **`stale: true`** is added to the view's `cc` once it is older than 15 s. A view with no live `cc` has no `cc` key.
 - The `cc` is carried for every tier: it is raid state, not a per-player stat.
 
