@@ -1,7 +1,7 @@
 // test/office-data.test.js: /office maps feedback rows and releases to the scene (web/lib/officeData.ts).
 import { describe, it, expect } from 'vitest';
 import { feedbackWorkers, releaseParcels } from '../web/lib/officeData.ts';
-import { TRIBUNAL_CASES, TRIALS } from '../web/lib/officeTribunal.ts';
+import { TRIBUNAL_CASES, TRIALS, partyOf } from '../web/lib/officeTribunal.ts';
 
 describe('office feedback workers', () => {
   const rows = [
@@ -64,5 +64,32 @@ describe('tribunal data', () => {
       expect(c.verdicts).toHaveLength(TRIALS.length);
       for (const l of c.verdicts) for (const v of l) expect(['p', 'g', 'n', '?']).toContain(v);
     }
+  });
+  it('the boss is the release: every case names one, and none names a boss from the game', () => {
+    for (const c of TRIBUNAL_CASES) {
+      expect(typeof c.release).toBe('string');
+      expect(c.release.length).toBeGreaterThan(0);
+      expect(c).not.toHaveProperty('boss');
+    }
+    expect(JSON.stringify(TRIBUNAL_CASES)).not.toMatch(/Rathe|Council(?!man )/);
+  });
+  it('a normal change fights with every shipped change of its release; a big or held one goes alone', () => {
+    const mk = (title, release, big = false, end = 'ship') => ({ title, release, big, end, verdicts: [[], [], [], [], [], []], why: '' });
+    const a = mk('a', 'Web 1'), b = mk('b', 'Web 1'), c = mk('c', 'Web 2'), big = mk('d', 'Web 1', true), held = mk('e', 'Web 1', false, 'held');
+    const all = [a, b, c, big, held];
+    expect(partyOf(all, a).map(x => x.title)).toEqual(['a', 'b']);
+    expect(partyOf(all, c)).toEqual([c]);
+    expect(partyOf(all, big)).toEqual([big]);
+    expect(partyOf(all, held)).toEqual([held]);
+    const q1 = mk('q1', 'Mimic 1', false, 'queued'), q2 = mk('q2', 'Mimic 1', false, 'queued');
+    expect(partyOf([a, q1, q2], q1).map(x => x.title)).toEqual(['q1', 'q2']);
+    expect(partyOf([a, q1, q2], a)).toEqual([a]);
+  });
+  it('a queued change has had no trial run: every verdict is "?", and the Mimic 3.3.2 beta queue is one party of three', () => {
+    for (const c of TRIBUNAL_CASES.filter(x => x.end === 'queued')) for (const l of c.verdicts) expect(l).toEqual(['?']);
+    const q = TRIBUNAL_CASES.filter(x => x.end === 'queued');
+    expect(q).toHaveLength(3);
+    expect(partyOf(TRIBUNAL_CASES, q[0]).map(x => x.title)).toEqual(q.map(x => x.title));
+    expect(q.every(x => x.release === 'Mimic 3.3.2' && !x.big)).toBe(true);
   });
 });

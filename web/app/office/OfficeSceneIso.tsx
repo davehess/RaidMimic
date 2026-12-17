@@ -1,8 +1,9 @@
 'use client';
-// /office?v=b (office), ?v=c (dungeon hall), ?v=d (open-air camp): the scene in a 2:1 isometric projection. [beta variant]
-// Same props, data and behaviour in every theme: click a worker, the GM tour + bubble, reduced-motion parking, plumbob
-// colours by status, release queue, board text. A theme (officeThemes.tsx) supplies only the drawing: the room or
-// landscape, the prop for a desk, the prop for a release, the worker figure, the GM and a few free-standing props.
+// /office: the scene in a 2:1 isometric projection, drawn as a dungeon hall (the guild lead's pick). Click a worker, the GM
+// tour + bubble, reduced-motion parking, plumbob colours by status, release queue, board text. The drawing (officeThemes.tsx)
+// is the hall, the prop for a desk, the prop for a release, the worker figure, the GM and a few free-standing props.
+// The Tribunal is a stone room at the top right of the same map (TribunalRoom.tsx): its layer is drawn last, and its
+// stepper goes under the scene.
 //
 // Everything lives on a 10 x 10 floor grid and goes through ONE helper, toIso(gx, gy, z) (isoKit.tsx). The flat layout's
 // DESKS (x/y in a 1000 x 600 plan) map to the grid with deskGrid(); adding a desk to DESKS needs no drawing code.
@@ -13,9 +14,11 @@
 // when it is behind it and in front when it is in front. No React render per frame.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OfficeParcel, OfficeWorker } from '@/lib/officeData';
+import type { TribunalCase } from '@/lib/officeTribunal';
 import { ART, DESKS, SHIRTS, STATUS_LABEL } from './officeArt';
-import { PX, VB_H, VB_W, deskGrid, toIso, type IsoTheme } from './isoKit';
-import { OFFICE } from './officeThemes';
+import { PX, VB_H, VB_W, VB_Y, deskGrid, toIso } from './isoKit';
+import { DUNGEON as theme } from './officeThemes';
+import { useTribunal } from './TribunalRoom';
 import WorkerDetail from './WorkerDetail';
 
 const BOB_CSS = `@media (prefers-reduced-motion: no-preference){.office-bob{animation:office-bob 1.6s ease-in-out infinite}}
@@ -27,8 +30,9 @@ const GM_SPEED = 0.0013;       // grid cells per ms (about what the flat scene w
 type Placed = OfficeWorker & { gx: number; gy: number; shirt: string };
 type Item = { key: string; d: number; node: React.ReactNode };
 
-export default function OfficeSceneIso({ workers, parcels, board, theme = OFFICE }: { workers: OfficeWorker[]; parcels: OfficeParcel[]; board: [string, string]; theme?: IsoTheme }) {
+export default function OfficeSceneIso({ workers, parcels, board, cases }: { workers: OfficeWorker[]; parcels: OfficeParcel[]; board: [string, string]; cases: TribunalCase[] }) {
   const { Shell, Desk, Parcel, Worker, Gm } = theme;
+  const tri = useTribunal(cases);
   const placed = useMemo<Placed[]>(() => {
     const byDesk: Record<string, number[]> = {};
     workers.forEach((w, i) => (byDesk[w.desk] ||= []).push(i));
@@ -173,8 +177,8 @@ export default function OfficeSceneIso({ workers, parcels, board, theme = OFFICE
     <>
       <style>{BOB_CSS + (theme.css ?? '')}</style>
       <div className="rounded-xl overflow-hidden border border-border" style={{ background: theme.bg }}>
-        <svg viewBox={`0 0 ${VB_W} ${VB_H}`} role="img" aria-label={theme.aria} className="block w-full h-auto" fontFamily="inherit">
-          <rect width={VB_W} height={VB_H} fill={theme.bg} />
+        <svg viewBox={`0 ${VB_Y} ${VB_W} ${VB_H}`} role="img" aria-label={theme.aria} className="block w-full h-auto" fontFamily="inherit">
+          <rect y={VB_Y} width={VB_W} height={VB_H} fill={theme.bg} />
           <Shell board={board} parcelsEmpty={parcels.length === 0} />
           {parcels.length === 0 && (() => { const [x, y] = toIso(PX, 3.2); return <text x={x} y={y} textAnchor="middle" fill={ART.paper} fontSize="13">no releases to show</text>; })()}
           {/* desks, workers, parcels, props and the GM, nearest last */}
@@ -191,8 +195,10 @@ export default function OfficeSceneIso({ workers, parcels, board, theme = OFFICE
             <rect ref={bubRect} width="10" height="34" rx="10" fill={ART.bubble} stroke={ART.ink} strokeWidth="1.5" />
             <text ref={bubText} x="12" y="22" fill={ART.ink} fontSize="14" fontWeight="700" />
           </g>
+          {tri.layer}
         </svg>
       </div>
+      {tri.controls}
 
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-dim">
         {(Object.keys(STATUS_LABEL) as (keyof typeof STATUS_LABEL)[]).map(k => (

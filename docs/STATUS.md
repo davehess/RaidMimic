@@ -175,6 +175,14 @@ next touch one rather than assuming a missing row means a missing doc.
   (dusk sky, pavilions, palisade, supply crates at a gate); the Tribunal follows (`tribunalThemes.tsx`: stone thrones and a
   cavern lair, or standing stones and a forest clearing). No `?v=` and `?v=b` are unchanged. Waiting on the pick (Desk card
   `office-view`); the losers are deleted with it.
+  **Dungeon picked (web 2.2.86, beta):** the guild lead chose the dungeon hall, so `/office` now draws it with no `?v=`; the flat
+  scene, the office and camp themes and the separate arena panel are deleted. The Tribunal is a room in the same map at the
+  top right (`TribunalRoom.tsx`, up a stair tower from the hall's right corner), and the boss is the RELEASE, not a game
+  boss: a change that passes waits in the beta queue by the portcullis and fights its release's golem when it ships, with
+  every other queued change of that release as a party, or alone if it is `big`. `officeTribunal.ts` swaps `boss` for
+  `release` and gains `partyOf`; two cases added (Agent 4.1.24, Bot 4.1.52 · Web 2.2.83). The fight happens in a lair room
+  below the hall's right edge (sealed door, no dimming), both rooms hang off one stair tower, and a third `end`,
+  `'queued'`, shows the Mimic 3.3.2 beta queue as one party waiting at the portcullis (all verdicts `?`: trials run at the cut).
 - **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
   lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
   exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just
