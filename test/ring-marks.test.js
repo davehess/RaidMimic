@@ -62,6 +62,8 @@ describe('validatePost', () => {
     expect(rm.validatePost({ zone: 'poknowledge', marks: [] }, T0).error).toBe('invalid zone');
     expect(rm.isRingZone('poknowledge')).toBe(false);
     expect(rm.isRingZone(ZONE)).toBe(true);
+    expect(rm.isRingZone('potimeb')).toBe(true);   // the Plane of Time trials share each room's progress (2026-12-17)
+    expect(rm.validatePost({ zone: 'potimeb', marks: [{ id: 3000123, tag: 'k7 b64', seen_at: T0 }] }, T0).marks).toHaveLength(1);
     expect(rm.validatePost({ zone: ZONE, marks: 'x' }, T0).error).toBeTruthy();
     expect(rm.validatePost({ zone: ZONE, marks: new Array(65).fill(mark()) }, T0).error).toBe('too many marks');
     const v = rm.validatePost({ zone: ZONE, marks: [mark({ id: 0 }), mark({ id: 'x' }), mark({ seen_at: 'now' }), mark({ id: 41 })] }, T0);

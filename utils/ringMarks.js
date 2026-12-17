@@ -31,7 +31,10 @@ const { ZONE_RE } = require('./mapSync');
 
 // Zones with a ring encounter (the agent's RING_ENCOUNTERS). Anything else is refused, so an agent cannot make the bot write a
 // bot_kv row for an arbitrary zone. A new ring encounter adds its zone here and in the agent.
-const RING_ZONES = new Set(['poearthb']);
+// potimeb (the guild lead, 2026-12-17): the Plane of Time trials share each room's progress the same way, one mark per raider
+// per trial (id = trial * 1,000,000 + a hash of the reporter; tag = "k<kills> b<boss %>"; no clock), so split groups see every
+// room. The merge rules hold unchanged: with no clock, only position, tag and seen_at move.
+const RING_ZONES = new Set(['poearthb', 'potimeb']);
 const isRingZone = (z) => typeof z === 'string' && ZONE_RE.test(z) && RING_ZONES.has(z);
 
 const TTL_MS = 3 * 60 * 60 * 1000;
