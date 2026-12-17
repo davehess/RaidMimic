@@ -118,6 +118,11 @@ next touch one rather than assuming a missing row means a missing doc.
   to send a snare percent per spell. `apps/mimic/targetInfoShared.js` `etaView`, `test/target-info-eta.test.js`. The canvas
   Target Info piece shows no Distance today, so it has no ETA either.
 
+- **✅ 2026-12-17 — the Tribunal is live (web 2.2.88).** The guild lead said put it live: everything in the Tribunal
+  entries below (the painted dungeon, the one-way story, findings on screen, the facings, attack frames for four classes,
+  the phone camera) is now at `/tribunal` on main; `/office` redirects. Still `[beta]` at the top until the guild lead says
+  it is settled. Open: attack sheets for the other eight classes.
+
 - **✅ 2026-12-17 — Pack office, a members-only page at `/office` [beta] (web 2.2.82).** The guild lead: *"a visual of
   these changes going through in a graphical version in the form of a little sims-minigame … a GM account watching over
   them walking around like a teacher in a classroom"*, then *"they go before the tribunal, get passed or failed by all and
@@ -147,6 +152,64 @@ next touch one rather than assuming a missing row means a missing doc.
   mechanics re-read at b4b932f; `quest-mechanics.js` now reads a `math.random(a, b)` timer). Left alone: Hedge Maze / Keeper of
   Sorrows flags (waiting on the guild lead), Blade of War odds, councilman and Air loot (mirror predates the patch), click-buff
   durations. Open: `commands/quake.js` embeds still say every PVP timer resets. DECISIONS §724.
+- **🧪 2026-12-17 — Scripted encounter clocks, Ring of Fire first (agent 4.1.35, beta).** One data table
+  (`ENCOUNTER_CLOCKS`) and one tracker replace a hand-built counter per event: start and end lines, wave windows, special
+  (boss) waves, mobs to count. The Command Center draws every entry with `encounterClockHtml`. Ring of Fire
+  (`RingOfFire.lua@b8ce996`): wave, next wave window, next boss wave (10, 20, 30), possessed killed; a boss kill or combat
+  line pulls the wave estimate forward, raid chat naming a boss does not. Next: Target Info line, Coirnav and Relv moved onto
+  the table. The old guild-trigger boss callouts (13:00, 26:20, 39:40) fire before the script's windows. DECISIONS §725-726.
+- **🧪 2026-12-17 — Pack office: isometric variant and worker detail (web 2.2.84, beta).** `?v=b` draws the office in a 2:1
+  isometric room (`OfficeSceneIso.tsx`, depth-sorted, desk names in a top layer); no `?v=` stays the flat scene. Both share
+  `WorkerDetail.tsx`: filed date and app version, first seen by an officer, days open, and the bot's dated On beta / Live
+  lines from `notes` (reduced server-side by `historyOf`, so officer text and the report's words never reach the page), with
+  a link to the report for its author and officers.
+  **Fantasy themes (web 2.2.85, beta):** the guild lead turned down the classroom look ("i'd rather it be a dungeon or a
+  fantasy scene, and the tribunal boss battle"). The iso scene now takes a theme (`isoKit.tsx`, `officeThemes.tsx`): `?v=c`
+  dungeon hall (torches, quest board, war tables with scrying crystals, chests by a portcullis) and `?v=d` open-air camp
+  (dusk sky, pavilions, palisade, supply crates at a gate); the Tribunal follows (`tribunalThemes.tsx`: stone thrones and a
+  cavern lair, or standing stones and a forest clearing). No `?v=` and `?v=b` are unchanged. Waiting on the pick (Desk card
+  `office-view`); the losers are deleted with it.
+  **Dungeon picked (web 2.2.86, beta):** the guild lead chose the dungeon hall, so `/office` now draws it with no `?v=`; the flat
+  scene, the office and camp themes and the separate arena panel are deleted. The Tribunal is a room in the same map at the
+  top right (`TribunalRoom.tsx`, up a stair tower from the hall's right corner), and the boss is the RELEASE, not a game
+  boss: a change that passes waits in the beta queue by the portcullis and fights its release's golem when it ships, with
+  every other queued change of that release as a party, or alone if it is `big`. `officeTribunal.ts` swaps `boss` for
+  `release` and gains `partyOf`; two cases added (Agent 4.1.24, Bot 4.1.52 · Web 2.2.83). The fight happens in a lair room
+  below the hall's right edge (sealed door, no dimming), both rooms hang off one stair tower, and a third `end`,
+  `'queued'`, shows the Mimic 3.3.2 beta queue as one party waiting at the portcullis (all verdicts `?`: trials run at the cut).
+  **Live on main (web 2.2.86).** **Renamed the Tribunal (web 2.2.87, beta, `/tribunal`; `/office` redirects):** the guild lead,
+  on the live page: *"The release queue is after going to the tribunal ... on the other side of the boss fight we should see
+  those features together"*, *"It's awkward to see them move up the tower, back down the tower, say 'i'm good' then go down
+  and fight the boss"*, *"Nothing is on beta or live in the office and the tower"*, *"this should show a signed in authorized
+  user the details"*. Now: the hall has no queue; a change climbs to the Tribunal and goes straight down the tower into the
+  lair, where the release queue (Mimic releases as chests, queued changes beside them) waits by the sealed door; the fight
+  takes the lair's front; the party leaves through the far door into a new victors' hall (bottom left) where each shipped
+  release's changes stand together. The beta, main · live, Tower and fork desks show keepers for what runs there
+  (`releaseKeepers`: package.json on main and beta, Mimic heads, the Zeal fork's newest test builds; GitHub, cached 5 min).
+  The detail panel shows a report's words to a viewer allowed to open it (`reportTexts` + `canOpenReport`: officers, or the
+  report's author); the submitter id stays on the server. Quest board text fits its parchment.
+  **Painted (beta, the guild lead's Desk pick C "painted tiles"):** every room is built from sprites cut out of Gemini art
+  sheets the guild lead generated (`web/public/tribunal/`, ~1.1 MB webp; `paintedKit.tsx` places floor blocks, wall runs,
+  props, class figures and monsters in each room's iso projection). The stair tower is the painted tower image; workers and
+  the party are class figures (female versions only for the classes whose sheet read as female: not shadow knight,
+  rogue or necromancer; the monk was redrawn and added); judges sit on thrones; a release's boss is a monster picked by component (`monsterFor`). One sheet
+  monster was left out as too close to another game's protected creature. **Second pass (same day, beta):** the guild lead:
+  *"The champions move directly down the stairwell in a straight line ... there's no entrance for the tribunal room ... We
+  need to get each one in different angles ... the tribunal should all be sitting facing the middle ... we don't see why
+  they're failing or passing in the tribunal and what gets corrected"*. The walk now follows the painted tower's four
+  flights and landings (points measured on the image) and enters the Tribunal through an arch in its back-right wall; the
+  six judges sit in a horseshoe facing the champion; figures face the way they walk, the party faces the boss, workers and
+  victors alternate. `officeTribunal.ts` gained `findings` (per trial, with the round when the ruling names it) and `skipped`,
+  copied from the rulings: relay 1.4.0 from its pull request, the councilman split from its commit (which round each fix
+  answered was not written down, and the page says so), the Coirnav clock from its commit. Each verdict's finding shows as a
+  bubble in the room and as a list under the scene; the scene moves on when a case's story ends instead of every 30 s.
+  Every class has a female figure now; the agent's boss is a stone beetle and a big change fighting alone meets an ogre; the
+  painted Raid Mimic chest keeps the release queue. **Third pass:** back views and side profiles for every class, male and
+  female (`<class>B`, `<class>S`, `F` before the letter for the female figure): a figure shows one of six facings
+  (`facingTo` / `facingOf` in `paintedKit.tsx`), profile across a floor, back up a flight, front coming down; the champion
+  turns to face the judges. On a phone (≤ 640 px) the scene zooms 2.4× and follows the story (the walker, the judges, the
+  fight, the victors' hall, or the worker just tapped), with a Whole map / Follow button; desktop is unchanged. Art on beta
+  is about 1.7 MB of webp.
 - **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
   lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
   exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just
@@ -720,6 +783,12 @@ next touch one rather than assuming a missing row means a missing doc.
 - **Raid Mimic security page (2026-11-15, web 2.2.1, `[beta]`, on a branch, not yet on `main`)**: the guild lead: *"write up a security page in the same scheme as the privacy page"*. New public page `https://raidmimic.com/security` ("Security, in plain words"; also `https://wolfpack.quest/raidmimic/security`), built like the privacy page (`web/app/raidmimic/security/page.tsx`, same `LegalShell`/`Section`/`Bullets`/`Rows`, words in `LEGAL_META.security`, card in `web/lib/pageMeta.ts`, `/security` rewrite in `web/lib/raidmimicHost.ts` and `guildHost.ts`, sitemap, and a Security link beside Privacy in `LegalLinks`). Sections: the short version, signing in, the database, what you upload, Mimic on your PC, the live party view, who can see what, the website, open source, reporting a problem (the shared contact address), changes. Every claim cites its backing file in a comment beside it, and it is a PUBLIC page, so it describes protections only (no addresses, ports, variable or table names, quoted limits, open findings or report-only checks). Dated separately (`SECURITY_UPDATED`) so it does not move the terms version. Dropped as unverifiable or revealing: a per-guild separation claim between hosted guilds, the HttpOnly cookie flag, the site's report-only content policy, session lifetimes, and encryption of the party service's connection. Tests: `test/raidmimic-security-page.test.js` (new), `test/legal-pages.test.js`, `test/raidmimic-landing.test.js`.
 - **Raid Mimic running costs page (2026-11-15, web 2.1.147, `[beta]`)**: DECISIONS §588 (*"the rest we can eat up front and show the cost of it on the site"*). New public page `https://raidmimic.com/costs` ("What Raid Mimic costs to run", no sign-in): what is free and why (live party merging, PoP flags, My raids, recaps ~40 MB per guild-week, overlays on your own PC), what we will charge for (hosted replays, ~470 MB per guild-week: threat snapshots 307, buff landings 75, threat graphs and events ~85), the monthly bill (Supabase, Railway, Vercel, domains from `docs/COSTS.md` §2/§8; the Raid Mimic party service's Railway usage reads "not yet measured") and a Ko-fi link with the `docs/COSTS.md` §6 line on what a donation buys. Every figure lives in `web/lib/runningCosts.ts` with a source note and a `measuredAt` date; open path in `isRaidmimicOpenPath`; footer link "What it costs to run" on the raidmimic landing. `test/running-costs.test.js`. **Open:** measure the party service's Railway usage and replace the "not yet measured" line; refresh the figures per `docs/COSTS.md` §5; the replay price is undecided.
 - **Raid Mimic "My raids" (2026-11-15, web 2.1.146, `[beta]`; migration `20261115140000` written, NOT yet applied)**: the guild lead: *"the pages should be user focused and less on the guild leaders at the top. upcoming raids with targets needed, calendar view, set your own guilds raiding days, select your own characters guilds from drop-down."* New page `https://raidmimic.com/raids` (signed-in only): the next 14 days of raids (day, time in the guild's zone, guild, target, and per character "ready / needs <pieces> / not sure" from the real gate rule), `?view=calendar` as a month grid (`?m=YYYY-MM`), a "My guilds" list (a registered guild from a drop-down or a typed name; raid days, start, length, zone; "use the guild's schedule" follows its `guild_settings` row) and a per-character guild drop-down. A target a registered guild posted (`flag_events`) shows as "set by your guild" and wins over one the player set. Nav: "My raids" and "My characters" lead the raidmimic header; the signed-in home leads with an Upcoming raids card. Tables `hub_player_guilds` + `hub_player_targets` (+ `hub_characters.player_guild_id`), service role only; `member_self_delete` redefined to remove them (hub_players is anonymised, so the cascade never fires) and the data export lists them. Code: `web/lib/myRaids.ts` (pure), `myRaidsWrite.ts` (player-scoped writes), `myRaidsLoad.ts`, `web/app/raids/`. `test/my-raids.test.js`. **Open:** apply the migration (Supabase MCP or SQL Editor); not yet on a guild's own address (`isGuildHostOpenPath`); Wolf Pack itself is not in the guild drop-down (it is not a `hub_guilds` row; type its name); the larger reorder of guild-leader content on the raidmimic pages is a separate pick.
+  **Every expansion, live (web 2.2.87, 2026-12-17):** the target picker (beta 42f50347, DECISIONS §629 item 6) graduated
+  at the guild lead's word ("raidmimic site needs more targets, not just Luclin but also other expansions"; then "Graduate
+  picker"): PoP, Luclin, Velious, Kunark, Classic from `web/lib/raidCatalog.json` (a test fails if it drifts from
+  `data/bosses.json`), whole zones or single bosses, up to 12 picks a night; PoP flag targets keep their keys and their
+  ready / needs verdict. The 400-character `hub_player_targets` check (`20261118000100`) was already live in production.
+  Open: no key requirements shown for key-gated zones (no data source).
 - **Raid Mimic "My characters" settled (2026-11-15, web 2.1.145)**: the [beta] tag is off (the guild lead: "remove the beta tag once it's live"). The flag matrix's sticky name column no longer lets scrolled cells show to its left on a phone (the scroller had side padding), and tapping a ✕ / ⏳ / ❓ in it opens the steps behind it: what is needed, from whom, and the chain of steps from `POP_STEPS` up to the proving step, the ones held struck through (`pieceStatus` now carries `steps`; also on Wolf Pack's /pop/guide gate table).
 - **Raid Mimic "My characters": paste, zone view, durable limit, remove (2026-11-15, web 2.1.144 on `main`; migration `20261115120000` applied)**: anyone signed in on raidmimic.com can now load PoP flags by pasting the `#popflags` lines, a PoPFlags file's text or the Seer's words (with a character name) as well as dropping the files; both paths run through the same `importExports`. Pastes are capped at 64 KB and 800 lines before parsing, NUL bytes are refused, only catalog flags are stored and unrecognised lines are only counted. A durable limit of 20 imports per player per hour (`hub_import_attempts`, bot prunes at 1 day) sits behind the in-memory one and fails open on a database error. The cap is now 50 characters and 50 files per upload (was 8 and 16), pasted text is normalised first (curly quotes, NBSP, dashes, zero-width), and the page opens with the flag matrix (the demo's table, real flags, most flags first). Each card gains a "Can enter" zone list and "Remove this character"; the signed-out landing gains a "Track your PoP flags" button; the raidmimic privacy page says where the flags live and how to delete them; the tab title says Raid Mimic on a raidmimic host. Tests: `test/hub-characters-paste.test.js`. Apply the migration before relying on the limit (until then the count errors and the limiter fails open).
 

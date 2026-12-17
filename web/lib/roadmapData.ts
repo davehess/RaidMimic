@@ -37,6 +37,51 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'web-2-2-88-2026-12-17',
+    title: 'Web 2.2.88',
+    version: 'Web 2.2.88',
+    date: '2026-12-17',
+    headline: 'The Pack office is now the Tribunal: painted, and a change\'s story runs one way, from its trial to the boss.',
+    features: [
+      { name: 'Painted dungeon', blurb: 'Every room, character and monster is painted art now, with a woman or a man for each class and a stair tower you can watch them climb.' },
+      { name: 'One way through', blurb: 'A change climbs the tower to the Tribunal, goes down into the lair to wait in the release queue, fights its release and walks out to the victors\' hall.' },
+      { name: 'Why it passed', blurb: 'As each judge rules, the room says what the trial found and what was fixed, and the list under the scene keeps it.' },
+      { name: 'They fight back', blurb: 'Warriors, paladins, shadow knights and rogues swing at the boss; the other classes are on the way.' },
+      { name: 'Who runs what', blurb: 'The beta, live, Tower and fork tables show the versions running there now.' },
+      { name: 'On your phone', blurb: 'The camera zooms in and follows the story; "Whole map" zooms back out.' },
+    ],
+    fixes: [
+      'Old /office links still open the page.',
+    ],
+  },
+  {
+    key: 'web-2-2-87-2026-12-17',
+    title: 'Web 2.2.87',
+    version: 'Web 2.2.87',
+    date: '2026-12-17',
+    headline: 'My raids on Raid Mimic: pick the night\'s targets from every expansion, not just the Planes of Power flags.',
+    features: [
+      { name: 'Every expansion', blurb: 'Planes of Power, Luclin, Velious, Kunark and Classic, grouped by expansion, newest first.' },
+      { name: 'Several picks a night', blurb: 'Tick a whole zone or single bosses, up to twelve picks, and save once.' },
+      { name: 'Flag targets still count', blurb: 'Pick a Planes of Power flag target and each of your characters still shows ready or what it needs.' },
+    ],
+    fixes: [],
+  },
+  {
+    key: 'web-2-2-86-2026-12-17',
+    title: 'Web 2.2.86',
+    version: 'Web 2.2.86',
+    date: '2026-12-17',
+    headline: 'The Pack office is now a dungeon hall, with the Tribunal in its own room and each release as the boss.',
+    features: [
+      { name: 'Dungeon hall', blurb: 'Feedback reports work at war tables in a torch-lit hall, releases wait as chests by the portcullis, and a dungeon master walks the floor.' },
+      { name: 'The Tribunal room', blurb: 'Six judges sit in a chamber up the stairs and give each change its verdict.' },
+      { name: 'Release bosses', blurb: 'A change that passes waits by the door and fights its release with the other changes in it, as a party. A big change takes on its release alone.' },
+      { name: 'More on each report', blurb: 'Click a worker to see when the report was filed and from which app, when an officer first saw it, and each step to the beta and to live.' },
+    ],
+    fixes: [],
+  },
+  {
     key: 'web-2-2-83-2026-12-17',
     title: 'Web 2.2.83',
     version: 'Web 2.2.83 · Bot 4.1.52',
