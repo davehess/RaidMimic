@@ -3,7 +3,7 @@
 // Renders the character's stored character_inventory snapshot as:
 //   • Equipped strip — paper-doll slots in a single row (no body diagram in v1)
 //   • Bags — 8 General bag containers + their nested slots
-//   • Bank — up to 24 Bank containers + nested slots
+//   • Bank — every Bank container the upload carries (Quarm's bank has 30) + nested slots
 //   • Shared bank — up to 10 SharedBank containers + nested slots
 //
 // Slot families come straight from the EQ /outputfile inventory shape
@@ -37,6 +37,7 @@ import { loadUploadStampRow, uploadStampsFor } from '@/lib/uploadFreshnessServer
 
 import type { Metadata } from 'next';
 import { characterMeta } from '@/lib/pageMeta';
+import { highestSlot } from '@/lib/inventorySlots';
 
 export async function generateMetadata({ params }: { params: Promise<{ name: string }> }): Promise<Metadata> {
   const { name } = await params;
@@ -197,7 +198,9 @@ export default async function CharacterInventoryPage({ params }: { params: Promi
   const viewData: ViewData = {
     equipped: EQUIPPED_SLOTS.map(slot => toCell(slot, equipped.get(slot))),
     bags: buildContainers('General', 8, generalContainers),
-    bank: buildContainers('Bank', 24, bankContainers),
+    // Quarm's bank has 30 slots; this was capped at 24 and dropped B25–B30 (the guild lead, 2026-12-17: "the website is
+    // missing the last 6 bags"). Count up to the highest Bank slot uploaded, at least 30, at most 100.
+    bank: buildContainers('Bank', highestSlot(inv.map((r) => r.slot_label), 'Bank', 30), bankContainers),
     sharedBank: buildContainers('SharedBank', 10, sharedBankContainers),
   };
 

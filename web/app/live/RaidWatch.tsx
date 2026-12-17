@@ -73,7 +73,10 @@ export default function RaidWatch() {
       }
     };
     ws.onclose = (e) => {
-      if (wsRef.current === ws) wsRef.current = null;
+      // A socket that stop() or a newer Watch already let go of never reconnects (the Flame trial, 2026-12-16: pressing
+      // Watch while watching left the old socket reconnecting forever, out of reach of Stop and holding a viewer slot).
+      if (wsRef.current !== ws) return;
+      wsRef.current = null;
       const c = codeFromClose(e.code);
       if (c) { setError(errorText(c)); if (FATAL_CODES.includes(c)) fatal = c; }
       if (stopped.current || fatal) { stopped.current = true; setPhase('idle'); return; }
