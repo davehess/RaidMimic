@@ -106,6 +106,17 @@ next touch one rather than assuming a missing row means a missing doc.
 
 ## The work ledger
 
+- **🧪 2026-12-17 — Each Rathe Councilman gets his own parse (agent 4.1.33, beta; bot + database half pending).** The guild
+  lead, after the 2026-12-16 win: *"we're missing a bunch of fights from tonight"*. Cause: all twelve councilmen are one NPC
+  (id 222003), so the agent pooled them by name, the bot merged them by npc ± 30 min and each raider's upload overwrote the
+  last; 8+ kills landed in ~6 cards. Agent half: damage is counted per Zeal spawn id while the raider's live target is the
+  defender, the most-hit id goes out as `encounter.target_spawn_id`, and Zeal's death list ends the fight when THAT spawn dies
+  (`noteZealSpawnDead`, settled 1.5 s; a different councilman dying does not cut it). `test/encounter-spawn-id.test.js`.
+  ⚠ Inert until the bot half lands: branch `claude/spawn-split-main` (bot 4.1.51 + migration
+  `20261017070000_encounter_spawn_id.sql`, `encounters.spawn_id` and a 7-argument `find_or_create_encounter`), which owes all
+  six trials and the migration BEFORE the bot deploy. Tonight's merged cards cannot be split after the fact (replays carry no
+  spawn ids).
+
 - **🧪 2026-12-11 — Target Info: "reaches you in ~Ns" beside Distance (Mimic beta, no agent change).** The guild lead:
   *"if we can figure out when a mob will reach you if stationary from calculated runspeed and position can we give how many
   seconds until they reach you in a straight line? for knowing how long a camp out could take you easy"*. Straight-line
@@ -576,7 +587,7 @@ next touch one rather than assuming a missing row means a missing doc.
   line). Not done: tags (no `/tag` parsing exists); distance needs Zeal's `target_loc` (target within 250). Whether Zeal's writes
   reach the disk is measured outside the page (Process Monitor: Paging I/O writes to `zeal_live_*`). Also: Watch a raid no longer
   leaks a reconnecting socket when Watch is pressed twice (Flame trial note).
-- **🧪 A character's inventory page shows all 30 bank bags (2026-12-17, web 2.2.81 on `beta`)**: the guild lead: *"the
+- **✅ A character's inventory page shows all 30 bank bags (2026-12-17, web 2.2.81 on `beta`, then `main` the same night)**: the guild lead: *"the
   website is missing the last 6 bags it looks like on the bank"*. `/character/<name>/inventory` built the bank from Bank1..24
   while Quarm's bank has 30 (uploads reach `Bank30`). It now counts up to the highest Bank slot uploaded, at least 30, at
   most 100 (`highestSlot`, `web/lib/inventorySlots.ts`). `/me/inventory` and the agent never capped it.
