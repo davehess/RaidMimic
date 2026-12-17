@@ -1,0 +1,112 @@
+// Painted tiles for the Tribunal rooms (the guild lead picked option C on the Decision Desk, 2026-12-17: "Painted tiles C").
+// The sprites are cut from one original tile sheet made for this page with the guild lead's prompt (web/public/tribunal/:
+// floor0-3, wallL0-2 and wallR0-2 where 2 is the arch, torch). Every room keeps its own projection `at(cx, cy, z)`; these
+// helpers only decide which picture goes where, so the room stays data and the live figures still sort in depth on top.
+//
+// Measured on the sheet (crop origin = top-left of each saved file):
+//   floor: a 2 x 2 flagstone block; top vertex at (102, 0); its diamond is 204 wide, so it covers 2 x 2 cells at 160/204.
+//   wallL (the back-left wall, its top edge rising to the right): face bottom from (24, 274) at its front end to (168, 202)
+//     at its back end, i.e. 144 px of run per segment; wallR mirrors it: (24, 201) at its back end to (168, 274) in front.
+//   Both faces are 203 px tall at scale 1, so a wall of height h uses scale h / 203 and covers 144 * s / 40 cells per piece.
+import type { ReactNode } from 'react';
+import type { Pt } from './isoKit';
+
+type At = (cx: number, cy: number, z?: number) => Pt;
+const SRC = '/tribunal/';
+const FLOOR_W = 206, FLOOR_H = 116, FLOOR_TOP: Pt = [102, 0], FLOOR_SPAN = 204;
+const WALL_W = 196, WALL_H = 276, WALL_FACE = 203, WALL_RUN = 144;
+const L_BACK: Pt = [168, 202], R_BACK: Pt = [24, 201];
+const pick = (a: number, b: number, n: number) => ((a * 7 + b * 13 + a * b * 3) % n + n) % n;
+
+/** A floor of w x h cells drawn from the 2 x 2 painted blocks, clipped to the room so an odd size does not spill. */
+export function PaintedFloor({ id, at, w, h }: { id: string; at: At; w: number; h: number }) {
+  const s = 160 / FLOOR_SPAN;
+  const clip = [at(0, 0), at(w, 0), at(w, h), at(0, h)].map(p => p.join(',')).join(' ');
+  const tiles: ReactNode[] = [];
+  for (let cy = 0; cy < h; cy += 2) for (let cx = 0; cx < w; cx += 2) {
+    const [x, y] = at(cx, cy);
+    tiles.push(<image key={`${cx}-${cy}`} href={`${SRC}floor${pick(cx, cy, 4)}.webp`} x={x - FLOOR_TOP[0] * s} y={y - FLOOR_TOP[1] * s}
+      width={FLOOR_W * s} height={FLOOR_H * s} preserveAspectRatio="none" />);
+  }
+  return (
+    <>
+      <clipPath id={`pf-${id}`}><polygon points={clip} /></clipPath>
+      <g clipPath={`url(#pf-${id})`}>{tiles}</g>
+    </>
+  );
+}
+
+/** A back wall of `len` cells and height `height`, made of painted pieces. side 'left' runs along cy at cx = 0 (back corner
+ *  at cy = 0); 'right' runs along cx at cy = 0. `arches` lists cell offsets whose piece is the arched one. The far pieces
+ *  are drawn first, so a nearer piece's edge covers the seam. */
+export function PaintedWall({ side, at, len, height, arches = [] }: { side: 'left' | 'right'; at: At; len: number; height: number; arches?: number[] }) {
+  const s = height / WALL_FACE;
+  const run = (WALL_RUN * s) / 40;                         // cells one piece covers
+  const starts: number[] = [];
+  for (let a = 0; a < len - 0.01; a += run) starts.push(Math.min(a, Math.max(0, len - run)));
+  const pieces = starts.map((a, i) => {
+    const arch = arches.some(c => c >= a && c < a + run);
+    const v = arch ? 2 : pick(i, side === 'left' ? 1 : 2, 2);
+    const [bx, by] = side === 'left' ? at(0, a) : at(a, 0);   // the piece's back end on the floor line
+    const anchor = side === 'left' ? L_BACK : R_BACK;
+    return (
+      <image key={`${side}-${i}`} href={`${SRC}wall${side === 'left' ? 'L' : 'R'}${v}.webp`} x={bx - anchor[0] * s} y={by - anchor[1] * s}
+        width={WALL_W * s} height={WALL_H * s} preserveAspectRatio="none" />
+    );
+  });
+  return <>{pieces}</>;
+}
+
+// Props cut from the props sheet (same art, 2026-12-17), saved at half size. [width, height] of each file.
+export const PROP_SIZE = {
+  table: [296, 246], chest: [180, 178], chestOpen: [188, 212], throne: [192, 292], brazier: [162, 188], barrel: [120, 160],
+  banner: [144, 222], stool: [124, 132], board: [198, 244], doorSealed: [202, 302], doorOpen: [244, 302],
+} as const;
+export type PropName = keyof typeof PROP_SIZE;
+
+/** One prop standing on the floor point (x, y): its bottom centre sits there; w is the width drawn. */
+export function Prop({ name, x, y, w, opacity }: { name: PropName; x: number; y: number; w: number; opacity?: number }) {
+  const [pw, ph] = PROP_SIZE[name];
+  const s = w / pw;
+  return <image href={`${SRC}${name}.webp`} x={x - w / 2} y={y - (ph - 6) * s} width={w} height={ph * s} opacity={opacity} preserveAspectRatio="none" />;
+}
+
+// Figures cut from the character and monster sheets (same art, 2026-12-17), each saved 160 px tall (monsters 300). The
+// many-eyed floating monster on the sheet was left out on purpose: it is too close to another game's own creature.
+export const CLASSES = ['warrior', 'cleric', 'wizard', 'rogue', 'ranger', 'bard', 'enchanter', 'necromancer', 'monk', 'shaman', 'paladin', 'shadowknight'] as const;
+const FIG_W: Record<string, number> = {
+  warrior: 136, cleric: 122, wizard: 112, rogue: 139, ranger: 130, bard: 117, enchanter: 129, necromancer: 145, monk: 99,
+  shaman: 127, paladin: 170, shadowknight: 165, gm: 125, judge0: 98, judge1: 95, judge2: 98, judge3: 96, judge4: 95, judge5: 98,
+  warriorF: 136, clericF: 125, wizardF: 105, rangerF: 132, bardF: 117, enchanterF: 128, shamanF: 127, paladinF: 171,
+};
+// Female figures exist only where the guild lead found them convincing (2026-12-17: the monk, shadow knight and rogue "don't
+// have femininity ... most just added a braid"; the necromancer was masked either way). The others are redone separately.
+const FEMALE = new Set(['warrior', 'cleric', 'wizard', 'ranger', 'bard', 'enchanter', 'shaman', 'paladin']);
+/** A class figure, female for odd `n` where a female figure exists. */
+export const classFigure = (cls: string, n: number) => (n % 2 && FEMALE.has(cls) ? `${cls}F` : cls);
+const MON_W: Record<string, number> = { golem: 253, automaton: 248, drake: 318, lich: 214, fireling: 225 };
+
+/** A character standing with its feet at (0, 0), `h` px tall. */
+export function Figure({ name, h, flip = false }: { name: string; h: number; flip?: boolean }) {
+  const w = (FIG_W[name] ?? 120) * (h / 160);
+  return <image href={`${SRC}${name}.webp`} x={-w / 2} y={-h} width={w} height={h} preserveAspectRatio="none" transform={flip ? 'scale(-1 1)' : undefined} />;
+}
+
+/** The monster a release is fought as: the bot is a clockwork automaton, the website a stone golem, Mimic and the log reader
+ *  a drake, a relay or a fix round a fire elemental; anything else a lich. */
+export function monsterFor(release: string): string {
+  if (/^bot/i.test(release)) return 'automaton';
+  if (/^web/i.test(release)) return 'golem';
+  if (/^(mimic|agent)/i.test(release)) return 'drake';
+  if (/relay/i.test(release)) return 'fireling';
+  return 'lich';
+}
+export function Monster({ name, h }: { name: string; h: number }) {
+  const w = (MON_W[name] ?? 240) * (h / 300);
+  return <image href={`${SRC}${name}.webp`} x={-w / 2} y={-h} width={w} height={h} preserveAspectRatio="none" />;
+}
+
+/** The painted wall torch, its bracket at (0, 0). */
+export function PaintedTorch({ x, y, s = 0.42 }: { x: number; y: number; s?: number }) {
+  return <image href={`${SRC}torch.webp`} x={x - 37 * s} y={y - 110 * s} width={74 * s} height={152 * s} preserveAspectRatio="none" />;
+}

@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OfficeParcel, OfficeWorker } from '@/lib/officeData';
 import type { TribunalCase } from '@/lib/officeTribunal';
 import { ART, DESKS, SHIRTS, STATUS_LABEL } from './officeArt';
-import { VB_H, VB_W, VB_Y, deskGrid, toIso } from './isoKit';
+import { VB_H, VB_W, VB_X, VB_Y, deskGrid, toIso } from './isoKit';
 import { DUNGEON as theme } from './officeThemes';
 import { useTribunal } from './TribunalRoom';
 import WorkerDetail from './WorkerDetail';
@@ -147,7 +147,7 @@ export default function OfficeSceneIso({ workers, parcels, board, cases }: { wor
           onClick={() => pick(i)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(i); } }}>
           {i === sel && <ellipse cy="2" rx="22" ry="11" fill="none" stroke={ART.paper} strokeWidth="2" />}
           <ellipse cy="2" rx="15" ry="6" fill={ART.shadow} />
-          <Worker shirt={p.shirt} />
+          <Worker shirt={p.shirt} idx={i} />
           <g className="office-bob"><path d="M0 -76 L7 -66 L0 -56 L-7 -66Z" fill={ART[p.st]} stroke="rgba(0,0,0,.25)" /></g>
         </g>
       ),
@@ -161,8 +161,8 @@ export default function OfficeSceneIso({ workers, parcels, board, cases }: { wor
     <>
       <style>{BOB_CSS + (theme.css ?? '')}</style>
       <div className="rounded-xl overflow-hidden border border-border" style={{ background: theme.bg }}>
-        <svg viewBox={`0 ${VB_Y} ${VB_W} ${VB_H}`} role="img" aria-label={theme.aria} className="block w-full h-auto" fontFamily="inherit">
-          <rect y={VB_Y} width={VB_W} height={VB_H} fill={theme.bg} />
+        <svg viewBox={`${VB_X} ${VB_Y} ${VB_W} ${VB_H}`} role="img" aria-label={theme.aria} className="block w-full h-auto" fontFamily="inherit">
+          <rect x={VB_X} y={VB_Y} width={VB_W} height={VB_H} fill={theme.bg} />
           <Shell board={board} parcelsEmpty={parcels.length === 0} />
           {/* desks, workers, parcels, props and the GM, nearest last */}
           <g ref={layerRef}>

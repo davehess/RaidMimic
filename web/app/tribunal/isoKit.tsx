@@ -7,7 +7,9 @@ export const TW = 40, TH = 20;        // half tile: 2:1 diamonds, 80 x 40 px
 export const OX = 500, OY = 210;      // screen position of the grid's back corner (gx 0, gy 0)
 export const N = 10;                  // floor is N x N tiles
 export const WALL = 170;              // wall height in px
-export const VB_W = 1000, VB_Y = -220, VB_H = 1120;  // the Tribunal room sits above the hall's right wall (y < 0), the release lair below its right edge (y > 610)
+// The Tribunal room sits above the hall's right wall (y < 0), the release lair below its right edge (y > 610), and the painted
+// stair tower (TribunalRoom.tsx) stands to the right of all three, so the view is wider than the hall's 1000.
+export const VB_X = 40, VB_W = 1400, VB_Y = -220, VB_H = 1120;
 export const PX = 8.6;                // the release queue's column (gx)
 
 export type Pt = [number, number];
@@ -65,7 +67,7 @@ export type IsoTheme = {
   /** The prop for one release; the scene draws the tag text. */
   Parcel: ComponentType<{ gx: number; gy: number; kind: 'beta' | 'stable'; idx: number }>;
   /** A worker, drawn with its feet at (0,0), about 50 px tall; shirt is its cloth colour. */
-  Worker: ComponentType<{ shirt: string }>;
+  Worker: ComponentType<{ shirt: string; idx?: number }>;
   /** The GM, feet at (0,0). */
   Gm: ComponentType;
   gmName: string;
