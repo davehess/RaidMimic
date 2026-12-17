@@ -173,6 +173,13 @@ function Lair({ open, release, parcels }: { open: boolean; release: string; parc
           <rect x={qx - 64} y={qy - 4} width="128" height="22" rx="7" fill={ART.pill} />
           <text x={qx} y={qy + 12} textAnchor="middle" fill={ART.paper} fontSize="14">release queue</text>
         </g>); })()}
+      {/* the queue's keeper: the Raid Mimic chest in the back corner by the newest release, mouth open once the door is */}
+      {(() => { const [x, y] = la(1.7, 0.55); return (
+        <g transform={`translate(${x} ${y})`} pointerEvents="none">
+          <title>Raid Mimic keeps the queue</title>
+          <ellipse cy="2" rx="28" ry="9" fill="rgba(0,0,0,.3)" />
+          <Figure name={open ? 'mimicOpen' : 'mimicSmile'} h={72} />
+        </g>); })()}
       {parcels.slice(0, 4).map((q, i) => {
         const [cx, cy] = chestAt(i);
         return (
