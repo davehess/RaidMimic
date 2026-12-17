@@ -37,6 +37,18 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'web-2-2-82-2026-12-17',
+    title: 'Web 2.2.82',
+    version: 'Web 2.2.82',
+    date: '2026-12-17',
+    headline: 'New [beta] page: the Pack office, a little scene of the guild\'s work in progress.',
+    features: [
+      { name: 'Pack office', blurb: 'Feedback reports sit at desks (new, on the beta, shipped), the latest Mimic releases wait in a queue by the door, and a game master walks the floor. Click a worker to see where it stands.' },
+      { name: 'The Tribunal and the boss', blurb: 'Below the office, six judges give each change a verdict. A change that passes walks into the arena and fights a boss; a big feature goes in as a champion.' },
+    ],
+    fixes: [],
+  },
+  {
     key: 'web-2-2-81-2026-12-17',
     title: 'Web 2.2.81',
     version: 'Web 2.2.81',
