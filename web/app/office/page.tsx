@@ -18,6 +18,8 @@ import { TRIBUNAL_CASES } from '@/lib/officeTribunal';
 import OfficeScene from './OfficeScene';
 import OfficeSceneIso from './OfficeSceneIso';
 import TribunalArena from './TribunalArena';
+import { CAMP, DUNGEON } from './officeThemes';
+import { CAMP_ARENA, DUNGEON_ARENA } from './tribunalThemes';
 
 export const metadata = {
   title: '[beta] Pack office',
@@ -57,8 +59,14 @@ export default async function OfficePage({ searchParams }: { searchParams?: { v?
   const onBeta = workers.filter(w => w.desk === 'beta').length;
 
   const sceneProps = { workers, parcels, board: [`${waiting} waiting · ${onBeta} on beta`, 'feedback reports, newest first'] as [string, string] };
-  // ?v=b is the isometric variant; no ?v= stays the flat scene.
-  const scene = searchParams?.v === 'b' ? <OfficeSceneIso {...sceneProps} /> : <OfficeScene {...sceneProps} />;
+  // No ?v= stays the flat scene; ?v=b is the isometric office; ?v=c the dungeon hall and ?v=d the open-air camp, each
+  // with a Tribunal drawn in the same setting.
+  const v = searchParams?.v;
+  const scene = v === 'c' ? <OfficeSceneIso {...sceneProps} theme={DUNGEON} />
+    : v === 'd' ? <OfficeSceneIso {...sceneProps} theme={CAMP} />
+    : v === 'b' ? <OfficeSceneIso {...sceneProps} />
+    : <OfficeScene {...sceneProps} />;
+  const arena = v === 'c' ? DUNGEON_ARENA : v === 'd' ? CAMP_ARENA : undefined;
 
   return (
     <div className="max-w-5xl mx-auto space-y-5">
@@ -72,7 +80,7 @@ export default async function OfficePage({ searchParams }: { searchParams?: { v?
         <h2 className="text-xl text-gold">The Tribunal, then the boss</h2>
         <p className="text-sm text-dim mt-1">Each change stands before the six judges. Pass them all and it fights a boss; a big feature goes in as a champion.</p>
       </div>
-      <TribunalArena cases={TRIBUNAL_CASES} />
+      <TribunalArena cases={TRIBUNAL_CASES} theme={arena} />
       <p className="text-xs text-dim">Verdicts are typed in by hand (snapshot of 2026-12-17). Reports and releases are live.</p>
     </div>
   );

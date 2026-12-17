@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TRIALS, type TribunalCase, type Verdict } from '@/lib/officeTribunal';
 import { ART } from './officeArt';
+import type { ArenaTheme } from './tribunalThemes';
 
 const COL: Record<Verdict, string> = { p: ART.vp, g: ART.vg, n: ART.vn, '?': ART.vq };
 const SYM: Record<Verdict, string> = { p: '✓', g: '✗', n: '–', '?': '?' };
@@ -58,7 +59,8 @@ function Boss({ c }: { c: TribunalCase }) {
   );
 }
 
-export default function TribunalArena({ cases }: { cases: TribunalCase[] }) {
+// theme (?v=c / ?v=d) swaps only the drawing: backdrop, judges' seats and the boss. No theme keeps the original.
+export default function TribunalArena({ cases, theme }: { cases: TribunalCase[]; theme?: ArenaTheme }) {
   const [cur, setCur] = useState(0);
   const [signs, setSigns] = useState<Sign[]>(() => TRIALS.map(() => null));
   const [hero, setHero] = useState({ x: -40, y: 300 });
@@ -133,40 +135,53 @@ export default function TribunalArena({ cases }: { cases: TribunalCase[] }) {
   if (!c) return null;
   return (
     <>
-      <style>{BOB_CSS}</style>
+      <style>{BOB_CSS + (theme?.css ?? '')}</style>
       <div className="rounded-xl overflow-hidden border border-border" style={{ background: ART.stone }}>
-        <svg viewBox="0 0 1000 460" role="img" aria-label="Tribunal of six judges and a boss arena" className="block w-full h-auto" fontFamily="inherit">
+        <svg viewBox="0 0 1000 460" role="img" aria-label={theme?.aria ?? 'Tribunal of six judges and a boss arena'} className="block w-full h-auto" fontFamily="inherit">
           <rect width="1000" height="460" fill={ART.stone} />
-          {Array.from({ length: 6 }, (_, r) => Array.from({ length: 11 }, (_, k) => (
-            <rect key={`${r}-${k}`} x={k * 92 + (r % 2 ? 46 : 0) - 20} y={r * 36} width="88" height="32" rx="3" fill={r % 2 ? ART.stoneA : ART.stoneB} />
-          )))}
-          <rect y="216" width="1000" height="244" fill={ART.courtA} />
-          {Array.from({ length: 14 }, (_, k) => <rect key={k} x={k * 74} y="216" width="70" height="244" fill={k % 2 ? ART.courtA : ART.courtB} />)}
-          <rect x="500" y="216" width="6" height="244" fill={ART.seam} />
-          {[40, 470, 540, 960].map(x => (
-            <g key={x}>
-              <rect x={x - 4} y="70" width="8" height="40" fill={ART.frame} />
-              <path className="office-bob" d={`M${x} 46 Q${x + 12} 62 ${x} 72 Q${x - 12} 62 ${x} 46Z`} fill={ART.torch} />
-              <circle cx={x} cy="62" r="40" fill={ART.torch} opacity=".08" />
+          {theme ? <theme.Backdrop /> : (
+            <>
+              {Array.from({ length: 6 }, (_, r) => Array.from({ length: 11 }, (_, k) => (
+                <rect key={`${r}-${k}`} x={k * 92 + (r % 2 ? 46 : 0) - 20} y={r * 36} width="88" height="32" rx="3" fill={r % 2 ? ART.stoneA : ART.stoneB} />
+              )))}
+              <rect y="216" width="1000" height="244" fill={ART.courtA} />
+              {Array.from({ length: 14 }, (_, k) => <rect key={k} x={k * 74} y="216" width="70" height="244" fill={k % 2 ? ART.courtA : ART.courtB} />)}
+              <rect x="500" y="216" width="6" height="244" fill={ART.seam} />
+              {[40, 470, 540, 960].map(x => (
+                <g key={x}>
+                  <rect x={x - 4} y="70" width="8" height="40" fill={ART.frame} />
+                  <path className="office-bob" d={`M${x} 46 Q${x + 12} 62 ${x} 72 Q${x - 12} 62 ${x} 46Z`} fill={ART.torch} />
+                  <circle cx={x} cy="62" r="40" fill={ART.torch} opacity=".08" />
+                </g>
+              ))}
+              <rect x="30" y="120" width="440" height="70" rx="8" fill={ART.bench} />
+              <rect x="30" y="120" width="440" height="12" rx="6" fill={ART.benchTop} />
+            </>
+          )}
+          {[[250, 'The Tribunal'], [750, 'The arena']].map(([x, t]) => (
+            <g key={t}>
+              {theme && <rect x={Number(x) - 76} y="9" width="152" height="30" rx="8" fill={ART.pill} />}
+              <text x={x} y="30" textAnchor="middle" fill={ART.paper} fontSize="22">{t}</text>
             </g>
           ))}
-          <text x="250" y="30" textAnchor="middle" fill={ART.paper} fontSize="22">The Tribunal</text>
-          <text x="750" y="30" textAnchor="middle" fill={ART.paper} fontSize="22">The arena</text>
-          <rect x="30" y="120" width="440" height="70" rx="8" fill={ART.bench} />
-          <rect x="30" y="120" width="440" height="12" rx="6" fill={ART.benchTop} />
           {TRIALS.map((name, i) => {
             const s = signs[i];
             return (
               <g key={name} transform={`translate(${70 + i * 72} 100)`}>
-                <circle r="13" fill={ART.judgeSkin} />
-                <path d="M-16 30 L-12 10 Q0 4 12 10 L16 30Z" fill={ART.judgeRobe} />
-                <rect x="-15" y="-18" width="30" height="9" rx="3" fill={ART.wig} />
+                {theme ? <theme.Judge i={i} /> : (
+                  <>
+                    <circle r="13" fill={ART.judgeSkin} />
+                    <path d="M-16 30 L-12 10 Q0 4 12 10 L16 30Z" fill={ART.judgeRobe} />
+                    <rect x="-15" y="-18" width="30" height="9" rx="3" fill={ART.wig} />
+                  </>
+                )}
                 {s && (
                   <g>
                     <rect x="-15" y="-58" width="30" height="30" rx="6" fill={COL[s.v]} />
                     <text y="-37" textAnchor="middle" fill={ART.signText} fontSize="18" fontWeight="700">{SYM[s.v]}</text>
                   </g>
                 )}
+                {theme && <rect x="-33" y="48" width="66" height="19" rx="5" fill={ART.pill} />}
                 <text y="62" textAnchor="middle" fill={ART.parchment} fontSize="12">{name}</text>
               </g>
             );
@@ -176,7 +191,7 @@ export default function TribunalArena({ cases }: { cases: TribunalCase[] }) {
           </g>
           {bossOn !== 'off' && (
             <g transform="translate(820 290)" opacity={bossOn === 'dead' ? 0.25 : 1}>
-              <Boss c={c} />
+              {theme ? <theme.Boss c={c} /> : <Boss c={c} />}
               <text y="-92" textAnchor="middle" fill={ART.bossName} fontSize="15">{c.boss}</text>
               <rect x="-60" y="-84" width="120" height="10" rx="5" fill={ART.hpBack} />
               <rect x="-60" y="-84" width={hp} height="10" rx="5" fill={ART.hp} />
@@ -189,6 +204,7 @@ export default function TribunalArena({ cases }: { cases: TribunalCase[] }) {
               <text x="12" y="20" fill={ART.ink} fontSize="13" fontWeight="700">{say.text}</text>
             </g>
           )}
+          {theme && banner && <rect x={500 - Math.min(490, banner.length * 4.2 + 14)} y="422" width={Math.min(980, banner.length * 8.4 + 28)} height="26" rx="8" fill={ART.pill} />}
           <text x="500" y="440" textAnchor="middle" fill={ART.label} fontSize="16">{banner}</text>
         </svg>
       </div>
