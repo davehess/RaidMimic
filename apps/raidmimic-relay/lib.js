@@ -204,18 +204,19 @@ function validateCc(c, now) {
 // A sender's cc as kept: `at` is the RELAY's receive time, never the sender's own (a sender stamping its cc in the
 // future once kept it "freshest" and locked every other sender out; Lashing trial, 2026-12-16).
 const ccRecord = (key, trusted, cc, now) => ({ key, trusted: !!trusted, cc: { ...cc, at: now } });
-const CC_MAX_RECORDS = 64;
+const CC_MAX_RECORDS = PAID_MEMBER_CAP + 24;   // a full party, plus room for members who just left (Flame trial note)
 
 // Whose cc a view shows, from records { key, trusted, cc }. Records past CC_KEEP_MS are ignored. A guild member's cc
-// outranks a guest's or a raidmimic.com player's; within that, a fresh one (CC_FRESH_MS) beats a stale one; then the
-// newest. The sender the view showed last (`prevKey`) keeps the slot while its cc is fresh and nobody outranks it, so
+// outranks a guest's or a raidmimic.com player's; within that, a fresh one (CC_FRESH_MS) beats a stale one, then one with
+// the fight in it beats one without; then the newest. The sender the view showed last (`prevKey`) keeps the slot while its cc is fresh and nobody outranks it, so
 // two raiders' agents do not take turns. Returns { key, cc }: cc carries `stale: true` once older than CC_FRESH_MS.
 function ccPick(records, now, prevKey = null) {
   const live = [];
   for (const r of records) if (r && r.cc && now - r.cc.at <= CC_KEEP_MS) live.push(r);
   if (!live.length) return { key: null, cc: null };
   const fresh = (r) => now - r.cc.at <= CC_FRESH_MS;
-  const rank = (r) => (r.trusted ? 2 : 0) + (fresh(r) ? 1 : 0);
+  // A cc with the fight in it (an engaged mob or the council card) outranks one with only lists, at the same trust and freshness.
+  const rank = (r) => (r.trusted ? 4 : 0) + (fresh(r) ? 2 : 0) + (r.cc.engaged || r.cc.council ? 1 : 0);
   let best = null;
   for (const r of live) if (!best || rank(r) > rank(best) || (rank(r) === rank(best) && r.cc.at > best.cc.at)) best = r;
   const prev = prevKey == null ? null : live.find((r) => r.key === prevKey);
@@ -398,7 +399,13 @@ class Party {
     if (pub.cc) {
       this.ccRecords.delete(key);   // re-inserted last, so the Map stays oldest-first for the cap below
       this.ccRecords.set(key, ccRecord(key, m.trusted, pub.cc, now));
-      while (this.ccRecords.size > CC_MAX_RECORDS) this.ccRecords.delete(this.ccRecords.keys().next().value);
+      // Over the cap, the oldest UNTRUSTED record goes first: a guest who joins and leaves under new names cannot push a
+      // guild member's cc out (Lashing trial, 2026-12-17).
+      while (this.ccRecords.size > CC_MAX_RECORDS) {
+        let drop = null;
+        for (const [k, r] of this.ccRecords) if (!r.trusted) { drop = k; break; }
+        this.ccRecords.delete(drop != null ? drop : this.ccRecords.keys().next().value);
+      }
     }
     if (pub.timers) {
       // The frame is a snapshot of the caster's active timers: whatever it no longer lists is gone.

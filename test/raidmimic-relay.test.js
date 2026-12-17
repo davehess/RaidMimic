@@ -1196,6 +1196,30 @@ describe('command center summary cc (1.4.0)', () => {
     expect(p.view(T0 + 30000).cc).toMatchObject({ stale: true, mt: { name: 'Aldenmar' } });   // even stale it outranks
   });
 
+  // Lashing trial, 2026-12-17: the 64-record cap evicted the oldest first, so a guest joining and leaving under new names
+  // pushed a quiet guild member's cc out and then showed its own.
+  it('join-and-leave churn by a guest cannot evict a guild member\'s cc', () => {
+    const p = new lib.Party('ABC234', T0);
+    p.add(member('g', 'pro', { trusted: true }));
+    p.ingest('g', run(goodCc()).pub, T0);
+    for (let i = 0; i < 100; i++) {
+      const k = 'guest' + i, t = T0 + 100 * (i + 1);
+      p.add(member(k, 'pro', { trusted: false }));
+      p.ingest(k, run(goodCc({ mt: { name: 'Zarrin', hp: 1 } }), t).pub, t);
+      p.remove(k, t);
+    }
+    expect(p.ccRecords.size).toBe(96);                         // the cap holds: a full party of 72 plus 24 who left
+    expect(p.ccRecords.has('g')).toBe(true);
+    expect(p.view(T0 + 10200).cc.mt.name).toBe('Aldenmar');
+  });
+
+  it('a cc with the fight in it outranks one with only lists, and takes the slot from it', () => {
+    const r = (key, cc) => ({ key, trusted: true, cc: { at: T0 - 1000, ...cc } });
+    const lists = r('h', { healers: [{ name: 'Corvale', mana: 50 }] }), fight = r('c', { council: { seen: 3 } });
+    expect(lib.ccPick([lists, fight], T0, 'h').key).toBe('c');
+    expect(lib.ccPick([lists, { ...fight, cc: { ...fight.cc, at: T0 - 16000 } }], T0, 'h').key).toBe('h');   // a fresh one still beats a stale fight
+  });
+
   it('ccPick ranks guild first, then fresh, then newest, and keeps the shown sender while fresh', () => {
     const r = (key, trusted, at) => ({ key, trusted, cc: { at } });
     expect(lib.ccPick([], T0)).toEqual({ key: null, cc: null });

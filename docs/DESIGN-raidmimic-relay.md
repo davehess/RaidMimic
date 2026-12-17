@@ -208,9 +208,13 @@ tank, the council card, defensives, healer mana, who needs a rez). Viewers and m
 - **One sender's `cc`, as a whole object.** The relay keeps each member's last `cc` and stamps its `at` with the relay's
   own receive time; the sender's `at` is only validated (more than 5 s ahead of the relay's clock is invalid), never used to rank.
   The view shows one sender's: a guild member's outranks a guest's or a raidmimic.com player's (`trusted`, from the session's
-  scope), then a fresh one (under 15 s) beats a stale one, then the newest. The sender the view showed last keeps the slot while
+  scope), then a fresh one (under 15 s) beats a stale one, then one with the fight in it (an engaged mob or the council card)
+  beats one with only lists, then the newest. The sender the view showed last keeps the slot while
   its `cc` is fresh and nobody outranks it, so two raiders' agents do not take turns. A frame without `cc` leaves the member's
-  earlier one in place; a member's `cc` outlives the member until it is 2 minutes old; a party keeps at most 64. In auto mode each
+  earlier one in place; a member's `cc` outlives the member until it is 2 minutes old; a party keeps at most 96 (a full
+  party of 72 plus 24 who left), and over that a guest's or player's goes first, so joining and leaving under new names
+  cannot push a guild member's out. Text fields (`warn`, `what`, names) are checked for length and control characters
+  only: a viewer must render them as text, never as markup (`readCc` on the website does). In auto mode each
   member's view picks among its mutual set the same way.
   Why (Lashing trial, 2026-12-16): the first draft kept the `cc` with the largest sender `at`, so one member sending `at` = now + 5 s on
   every frame was always the freshest and locked every other sender out. Among untrusted senders the first one shown still keeps
