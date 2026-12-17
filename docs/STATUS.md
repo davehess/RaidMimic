@@ -183,6 +183,18 @@ next touch one rather than assuming a missing row means a missing doc.
   `release` and gains `partyOf`; two cases added (Agent 4.1.24, Bot 4.1.52 · Web 2.2.83). The fight happens in a lair room
   below the hall's right edge (sealed door, no dimming), both rooms hang off one stair tower, and a third `end`,
   `'queued'`, shows the Mimic 3.3.2 beta queue as one party waiting at the portcullis (all verdicts `?`: trials run at the cut).
+  **Live on main (web 2.2.86).** **Renamed the Tribunal (web 2.2.87, beta, `/tribunal`; `/office` redirects):** the guild lead,
+  on the live page: *"The release queue is after going to the tribunal ... on the other side of the boss fight we should see
+  those features together"*, *"It's awkward to see them move up the tower, back down the tower, say 'i'm good' then go down
+  and fight the boss"*, *"Nothing is on beta or live in the office and the tower"*, *"this should show a signed in authorized
+  user the details"*. Now: the hall has no queue; a change climbs to the Tribunal and goes straight down the tower into the
+  lair, where the release queue (Mimic releases as chests, queued changes beside them) waits by the sealed door; the fight
+  takes the lair's front; the party leaves through the far door into a new victors' hall (bottom left) where each shipped
+  release's changes stand together. The beta, main · live, Tower and fork desks show keepers for what runs there
+  (`releaseKeepers`: package.json on main and beta, Mimic heads, the Zeal fork's newest test builds; GitHub, cached 5 min).
+  The detail panel shows a report's words to a viewer allowed to open it (`reportTexts` + `canOpenReport`: officers, or the
+  report's author); the submitter id stays on the server. Quest board text fits its parchment. Open: the stair tower is still
+  a flat strip; art prompts for Gemini were handed over.
 - **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
   lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
   exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just
