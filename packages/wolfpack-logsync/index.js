@@ -80,7 +80,7 @@ const AGENT_NOTES = {
   "4.1.28": ["Command Center: a Your cooldowns line shows every cooldown the HUD has (kick, taunt, shield, mend and the rest) beside your discipline, green when ready."],
   "4.1.27": ["With the newest Zeal test build, your cooldowns start the moment you press the skill, even when nothing shows in chat (a taunt or feign death that fails, a hide).", "New timers once you use them: Hide, Sneak, Instill Doubt, Forage, Fishing, Sense and Disarm Traps, Beg and Pick Pocket."],
   "4.1.26": ["Your Zeal watch list and chosen Zeal source now follow your account to any PC with Mimic."],
-  "4.1.25": ["Try it: the beta website's Live page shows your character's health, mana, target and spells read straight from Mimic on this PC. Nothing goes through a server.", "It stays off until you press Allow on Mimic's own page, 127.0.0.1:7777/bridge."],
+  "4.1.25": ["The website's Live page can show your character's health, mana, target and spells, read straight from Mimic on this PC. Nothing goes through a server.", "It stays off until you open the Live page and press Allow."],
   "4.1.24": ["Map: a mob pulled away and held (a Rathe councilman at the camp) no longer gets its aggro ring drawn back at its spawn point after a minute.", "That spawn point stays without a ring for up to 15 minutes, or until someone sees the mob back home."],
   "4.1.23": ["Rathe Council card: ↺ reset now takes two presses, and keeps councilmen that died in the last 7 minutes, since the server still counts them.", "Map: the \"port\" labels are larger and sit at the top of each box."],
   "4.1.22": ["CH chain: when your chain caller's macro gives the beat as \"3.0 seconds\", Mimic now reads it."],

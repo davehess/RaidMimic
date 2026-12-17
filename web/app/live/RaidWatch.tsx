@@ -117,6 +117,17 @@ export default function RaidWatch() {
     setPhase('idle');
   }
 
+  // The Raid / Command Center switch. The pick rides the URL (?v=cc) so a shared link opens the same view.
+  function pickMode(cc: boolean) {
+    setVariant(cc ? 'cc' : null);
+    try {
+      const q = new URLSearchParams(window.location.search);
+      if (cc) q.set('v', 'cc'); else q.delete('v');
+      const s = q.toString();
+      history.replaceState(null, '', s ? `?${s}` : window.location.pathname);
+    } catch { /* not worth failing for */ }
+  }
+
   useEffect(() => {
     try {
       const q = new URLSearchParams(window.location.search);
@@ -160,6 +171,18 @@ export default function RaidWatch() {
         {phase === 'live' && !view && <span className="text-text2">Waiting for the party…</span>}
         {error ? <span className="ml-2 text-red">{error}</span> : null}
       </p>
+
+      {view ? (
+        <div role="group" aria-label="View" className="flex flex-wrap gap-2">
+          {([['Raid', false], ['Command Center', true]] as const).map(([label, cc]) => {
+            const on = (variant === 'cc') === cc;
+            return (
+              <button key={label} type="button" aria-pressed={on} onClick={() => pickMode(cc)}
+                className={`rounded-md border px-3 py-1.5 text-sm ${on ? 'border-accent bg-raised text-text' : 'border-border text-text2 hover:border-blue'}`}>{label}</button>
+            );
+          })}
+        </div>
+      ) : null}
 
       {view && variant === 'cc' ? <CommandView view={view} now={now} /> : null}
 
