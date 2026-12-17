@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.32": ["People watching your raid on the Live page can now see the Command Center: the Rathe Council, the engaged boss, healers' mana, defensives and who needs a rez."],
   "4.1.31": ["Target Info: debuffs other raiders landed now count down every second, instead of pausing and then jumping a few seconds at a time."],
   "4.1.30": ["The Live page on the guild website and raidmimic.com can now read your character from Mimic on this PC, not just the beta site. Each site still needs your Allow first."],
   "4.1.29": ["Map: spawn timers and watches from your guild now arrive with Mimic's regular check-in instead of a separate request every 10 seconds, so the Map is lighter on your connection.", "Map: only a kill Mimic has tied to a spawn point is shared with the guild; a best-guess kill still starts your own timer."],
@@ -78228,6 +78229,57 @@ const _partyNum = (n) => { n = Math.round(Number(n)); return Number.isFinite(n) 
 // a name it would refuse (a pet's "a skeleton", a possessive with a backtick) leaves the frame, a number is clamped, a text
 // is cut. src = { perPlayer: {name: threat-snapshot row}, target, casting, roster: [{name, hp_pct}], fires: [{at, name}] }.
 // Returns the frame, or null when there is nothing to send.
+// The Command Center for people watching the raid (relay `pub.cc`, shared contract with the relay and the Live page). Pure:
+// `st` = { engaged: engagedCard, mt: tank.mt, enrage: tank.enrage, deathtouch: tank.deathtouch, council: councilCard + ring rows,
+// defensives: da_broadcasts, healers: healer_mana, rez: needs_rez }. NO position, distance, ring clock position or AE range
+// ever goes in: a council row's mezzable flag is "ok"/"no", nothing about where it stands. Every value is made valid here
+// (the relay drops a bad cc, never the frame). Returns null when nothing is worth sending.
+const PARTY_CC_MAX = 20, PARTY_CC_WINDOW_MS = 7 * 86400_000;
+function partyCcFrom(st, now = Date.now()) {
+  if (!st || typeof st !== 'object') return null;
+  const pct = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.min(100, Math.round(Number(v)))));
+  const ms = (v) => { v = Number(v); return Number.isFinite(v) && v > 0 && Math.abs(v - now) <= PARTY_CC_WINDOW_MS ? Math.round(v) : null; };
+  const text = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+  const out = { at: Math.round(now) };
+  let any = false;
+  const e = st.engaged;
+  if (e && e.name && text(e.name, 64)) {
+    const en = st.enrage || {}, dt = st.deathtouch || null;
+    out.engaged = { name: text(e.name, 64), hp: pct(e.hp), enrage: en.enraged === true,
+      dt_at: dt && Number.isFinite(Number(dt.seconds)) ? ms(now + Number(dt.seconds) * 1000) : null };
+    any = true;
+  }
+  const mt = st.mt;
+  if (mt && PARTY_NAME_RX.test(String(mt.name))) { out.mt = { name: String(mt.name), hp: pct(mt.hp_pct) }; any = true; }
+  const c = st.council;
+  if (c && Array.isArray(c.rows) && c.rows.length) {
+    const rows = [];
+    for (const r of c.rows) {
+      const id = Math.trunc(Number(r && r.id));
+      if (!(id >= 1 && id <= 65535) || rows.length >= 12) continue;
+      const ring = r.ring || {};
+      rows.push({ id, hp: pct(r.hp), root_end: ms(r.root_end), slow_end: ms(r.slow_end),
+        mez: ring.mez === true ? 'ok' : ring.mez === false ? 'no' : null, mez_end: null,
+        wipe_at: ms(ring.wipe_at), dead_at: ms(r.dead_at), back_at: ms(r.back_at) });
+    }
+    if (rows.length) {
+      const warn = c.low && Number.isFinite(Number(c.low.hp)) ? `hold dps: one at ${pct(c.low.hp)}%` : (Number(c.warn) > 0 ? `only ${Math.round(Number(c.warn))} of 12 seen` : null);
+      out.council = { seen: Math.max(0, Math.min(12, Math.round(Number(c.seen) || 0))), down: Math.max(0, Math.min(12, Math.round(Number(c.down) || 0))),
+        weaken_until: ms(c.weaken && c.weaken.until), warn, rows };
+      any = true;
+    }
+  }
+  const list = (a, f) => { const o = []; for (const x of (Array.isArray(a) ? a : [])) { const v = x && PARTY_NAME_RX.test(String(x.name)) ? f(x) : null; if (v) o.push(v); if (o.length >= PARTY_CC_MAX) break; } return o; };
+  const def = list(st.defensives, (d) => ({ name: String(d.name), what: text(`${d.kind || 'DA'} ${d.state === 'cooldown' ? 'recharging' : 'up'}`, 60),
+    until: ms(now + 1000 * Number(d.state === 'cooldown' ? d.cooldown_secs : d.seconds)) }));
+  if (def.length) { out.defensives = def; any = true; }
+  const hl = list(st.healers, (h) => (pct(h.pct) == null ? null : { name: String(h.name), mana: pct(h.pct) }));
+  if (hl.length) { out.healers = hl; any = true; }
+  const rz = list((Array.isArray(st.rez) ? st.rez : []).filter((r) => r && r.state !== 'rezzed' && Number(r.dead_ms) >= 0), (r) => {
+    const at = ms(now - Number(r.dead_ms)); return at ? { name: String(r.name), at } : null; });
+  if (rz.length) { out.rez = rz; any = true; }
+  return any ? out : null;
+}
 function partyBuildPub(src, now = Date.now()) {
   const out = { type: 'pub' };
   const rows = [];
@@ -78274,7 +78326,12 @@ function partyBuildPub(src, now = Date.now()) {
     const mem = partyMembersList(null, src.members);
     if (mem.length) out.members = mem;
   }
+  let cc = null;
+  try { cc = src && src.ccState ? partyCcFrom(src.ccState, now) : null; } catch { cc = null; }
+  if (cc) out.cc = cc;
   if (Object.keys(out).length === 1) return null;
+  // The Command Center summary goes first when the frame is too big: it is the optional part, DPS and roster are not.
+  if (out.cc && JSON.stringify(out).length > PARTY_MAX_FRAME - 512) delete out.cc;
   // 80 rows of four numbers are about 7 KB, far under the cap; this only guards a pathological name-and-text mix.
   while (JSON.stringify(out).length > PARTY_MAX_FRAME - 512 && out.perPlayer && Object.keys(out.perPlayer).length > 1) {
     const keys = Object.keys(out.perPlayer);
@@ -78558,6 +78615,12 @@ function _partyOwnTimers(ch, now) {
   return out;
 }
 // What this agent publishes now. Null = nothing to say (not fighting, not in a raid or group).
+// The pieces partyCcFrom reads: the Command Center overlay's own state (one build, so the party sees what the overlay shows).
+function _partyCcState() {
+  const c = _serializeCommandCenterState();
+  return { engaged: c.engaged, mt: c.mt, enrage: c.enrage, deathtouch: c.deathtouch, council: c.council,
+    defensives: c.da_broadcasts, healers: c.healer_mana, rez: c.needs_rez };
+}
 function _partyCollect() {
   const ch = _partyCharacter();
   if (!ch) return null;
@@ -78576,7 +78639,8 @@ function _partyCollect() {
   // Our own timers ride every frame, fight or not: a charm outlives the fight, and a frame that lists none clears the last one.
   const own = _partyOwnTimers(ch, now);
   if (own.length || _partyTimersSent) { src.timers = own; src.character = ch; _partyTimersSent = own.length > 0; }
-  if (!src.perPlayer && !(src.roster && src.roster.length)) return src.timers ? src : null;
+  try { const cs = _partyCcState(); src.ccState = partyCcFrom(cs, now) ? cs : null; } catch { src.ccState = null; }
+  if (!src.perPlayer && !(src.roster && src.roster.length)) return (src.timers || src.ccState) ? src : null;
   src.target = _zealTargetForChar(cl);
   const cast = _lastCastRelay.get(cl);
   if (cast && cast.spell && now - cast.at < ((Number(cast.castSecs) || 3) + 1.5) * 1000) src.casting = cast.target ? `${cast.spell} on ${cast.target}` : cast.spell;
@@ -78661,7 +78725,7 @@ module.exports = {
   _questScriptedResetForTest: () => { _questScripted = null; _questScriptedBody = ''; },
   // Raid Mimic party (2026-11-15): see the block above module.exports.
   _buffQueueTtl, _buffQueueFast, _maybeUploadRaidRoster, _resetBuffQueueFastForTest: () => { _buffQueueFastUntil = 0; },
-  MiniWebSocket, createPartyClient, partyBuildPub, partyMembersList, _partyMembers, _partyShareState, _setRaidPipeForTest: (v) => { _lastRaidPipe = v; }, PARTY_AUTO_SOLO_MS, PARTY_MAX_MEMBERS, _partyOwnTimers, partyBackoffMs, _partyRoute, _partyStateForDashboard, _partyCollect, _partyBlocked, _partyBoot,
+  MiniWebSocket, createPartyClient, partyBuildPub, partyCcFrom, partyMembersList, _partyMembers, _partyShareState, _setRaidPipeForTest: (v) => { _lastRaidPipe = v; }, PARTY_AUTO_SOLO_MS, PARTY_MAX_MEMBERS, _partyOwnTimers, partyBackoffMs, _partyRoute, _partyStateForDashboard, _partyCollect, _partyBlocked, _partyBoot,
   _partyResetForTest: () => { if (_partyClientInst) _partyClientInst.destroy(); _partyClientInst = null; },
   _partySetFileForTest: (f) => { _partyFile = f || PARTY_FILE; },
   _partyCharacterForTest: (c) => { _partyCharacterOverride = c || null; },
