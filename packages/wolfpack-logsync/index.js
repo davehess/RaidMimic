@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.33": ["Raid parses: each Rathe Councilman you fight now gets its own parse, instead of every councilman landing in one."],
   "4.1.32": ["People watching your raid on the Live page can now see the Command Center: the Rathe Council, the engaged boss, healers' mana, defensives and who needs a rez."],
   "4.1.31": ["Target Info: debuffs other raiders landed now count down every second, instead of pausing and then jumping a few seconds at a time."],
   "4.1.30": ["The Live page on the guild website and raidmimic.com can now read your character from Mimic on this PC, not just the beta site. Each site still needs your Allow first."],
@@ -11994,6 +11995,10 @@ class EncounterBuilder {
     this.lastEvent  = null;
     this.targets    = new Map(); // defender → total damage dealt to it
     this.bossName   = null;
+    // Damage to each SPAWN of a same-name mob, proven by the uploader's own live Zeal target:
+    // defender (lowercase) → Map(spawnId → damage). Twelve Rathe Councilmen are one NPC name, so the name
+    // alone pools them into one fight; the id that took the most becomes encounter.target_spawn_id.
+    this._spawnDmg  = new Map();
     // True only when the boss's "X has been slain by Y!" line was observed
     // for the named target. False when bossName was guessed from the
     // top-damaged target after an idle-timeout flush. The bot uses this to
@@ -13731,6 +13736,7 @@ class EncounterBuilder {
       const attackerIsTarget = rawAtk0 && this.targets.has(rawAtk0);
       if (!isSelfHit && !attackerIsTarget) {
         this.targets.set(event.defender, (this.targets.get(event.defender) || 0) + (event.amount || 0));
+        if (!this.silent && (event.amount || 0) > 0) this._noteSpawnDamage(event.defender, event.amount);
         if ((event.amount || 0) > 0) {
           const _dMs = Date.parse(event.ts);
           if (Number.isFinite(_dMs)) this._lastDmgAt.set(event.defender, { ms: _dMs, ts: event.ts });
@@ -14497,6 +14503,15 @@ class EncounterBuilder {
   // it two back-to-back kills of one name were one 479 s fight on the meter (the guild lead,
   // 2026-10-02: "This fight was backtoback with the same name"). Only the fight's TOP target
   // counts, exactly as for the slain line.
+  // Zeal's death list says spawn `spawnId` died. End this fight only when that exact spawn is the one this raider hit most
+  // under that name: twelve Rathe Councilmen share one name, so a name match alone would cut a fight short when ANOTHER
+  // councilman died, and a death out of slain-line range would never cut it at all (the 2026-12-16 merged cards).
+  noteZealSpawnDead(name, spawnId) {
+    const id = Number(spawnId);
+    if (!this.events.length || !name || !(id > 0)) return false;
+    if (this._topSpawnId(name) !== id) return false;
+    return this.noteZealTargetDead(name);
+  }
   noteZealTargetDead(name) {
     if (!this.events.length || !name) return false;
     let top = null, topDmg = -1;
@@ -14640,6 +14655,24 @@ class EncounterBuilder {
     const ref = Number.isFinite(startMs) ? startMs : (Number.isFinite(lastMs) ? lastMs : Date.now());
     const fresh = list.filter(c => c.at >= ref - PET_CLAIM_FRESH_MS);
     return fresh.length === 1 ? fresh[0].o : null;
+  }
+  // Count damage against the spawn id the uploader is TARGETING, only when that target is the defender
+  // (_provableTargetId's name check) and the id is real (0 means no target, not spawn zero).
+  _noteSpawnDamage(defender, amount) {
+    const id = Number(_provableTargetId(this.character, defender)) || 0;
+    if (!(id > 0)) return;
+    const key = String(defender).toLowerCase();
+    let m = this._spawnDmg.get(key);
+    if (!m) { m = new Map(); this._spawnDmg.set(key, m); }
+    m.set(id, (m.get(id) || 0) + amount);
+  }
+  // The spawn id that took the most damage under the boss name, or undefined (nothing proven, replayed log).
+  _topSpawnId(bossName) {
+    const m = bossName && this._spawnDmg && this._spawnDmg.get(String(bossName).toLowerCase());
+    if (!m) return undefined;
+    let top, best = -1;
+    for (const [id, dmg] of m) if (dmg > best) { top = id; best = dmg; }
+    return top;
   }
   flush() {
     // Settle a held DS candidate so a fight that ends on it still counts the
@@ -14999,6 +15032,9 @@ class EncounterBuilder {
         started_at:    this.startedAt,
         ended_at:      this.lastEvent,
         boss_name:     this.bossName,
+        // The spawn id of the boss mob this uploader proved by targeting it (undefined when none: replayed
+        // logs, no Zeal, never targeted). Lets the bot keep two same-name mobs (the Rathe Council) apart.
+        target_spawn_id: this._topSpawnId(this.bossName),
         // Killing-blow attribution: kill_slayer is the raw name on the "slain
         // by" line; kill_credit resolves a charmed-pet slayer to its owner so a
         // charm-farmed boss kill credits the enchanter, not the top-damage box.
@@ -57769,6 +57805,17 @@ function _zealDeathsFromState(character, st, now = Date.now()) {
     const ours = !!killer && _watchedCharacters().some(c => String(c).toLowerCase() === killer.toLowerCase());
     try { _charmPetDiedById(id); } catch (e) { void e; }
     if (d.type == null || Number(d.type) === 1) {
+      // End the fight on this exact spawn's death (noteZealSpawnDead checks it was the raider's most-hit spawn). Same
+      // 1.5 s settle as the target-window path, so the killing blow's lines land in the fight first.
+      if (d.name) {
+        const cl = String(character || '').toLowerCase();
+        const nm = String(d.name).replace(/^#/, '').replace(/_/g, ' ').replace(/\d+$/, '').trim();
+        for (const b of _liveBuilders) {
+          if (String(b.character || '').toLowerCase() !== cl) continue;
+          const t = setTimeout(() => { try { b.noteZealSpawnDead(nm, id); } catch (e) { void e; } }, ZEAL_DEATH_SETTLE_MS);
+          if (t.unref) t.unref();
+        }
+      }
       try { _mapNoteZealDeath(_mapZoneShort(zoneId), character, d, at); } catch (e) { void e; }
       try { _tgtHistNoteZealDeath(d, zoneId, at, ours); } catch (e) { void e; }
       if (d.name) { try { _dropDebuffTimersOnDeath(d.name, id, at, 'zeal'); } catch (e) { void e; } }
