@@ -17,7 +17,7 @@ import type { OfficeParcel } from '@/lib/officeData';
 import { ART } from './officeArt';
 import { DUNGEON, Torch } from './officeThemes';
 import { edge, pts, type Pt } from './isoKit';
-import { CLASSES, FRONT, Figure, Monster, PaintedFloor, PaintedWall, Prop, classFigure, facingOf, facingTo, monsterFor, type Facing } from './paintedKit';
+import { AttackFigure, CLASSES, FRONT, Figure, Monster, attackFrame, PaintedFloor, PaintedWall, Prop, classFigure, facingOf, facingTo, monsterFor, type Facing } from './paintedKit';
 
 const COL: Record<Verdict, string> = { p: ART.vp, g: ART.vg, n: ART.vn, '?': ART.vq };
 const SYM: Record<Verdict, string> = { p: '✓', g: '✗', n: '–', '?': '?' };
@@ -244,12 +244,15 @@ function Judge({ i }: { i: number }) {
 // Origin is the feet of both, so a position is a spot on the floor. A normal change is a warrior (or the class `cls` names,
 // so a party is mixed); a big change, which solos its release, is the paladin, drawn larger. The painted figures face down-left;
 // `face` turns one any of six ways, front, back or side view, mirrored or not (the guild lead, 2026-12-17: "We need to get each
-// one in different angles").
-function Hero({ big, cls, face = FRONT }: { big: boolean; cls?: string; face?: Facing }) {
+// one in different angles"). `atk` 1-3 shows that frame of its attack (the guild lead, 2026-12-17: "we could use attacking
+// animations as well") when the figure has an attack sheet; one without keeps its standing pose and only lunges.
+function Hero({ big, cls, face = FRONT, atk = 0 }: { big: boolean; cls?: string; face?: Facing; atk?: number }) {
+  const name = big ? 'paladin' : (cls ?? 'warrior'), h = big ? 84 : 52;
+  const frame = atk ? attackFrame(name, face.view === 'back' || face.view === 'walkBack', atk) : null;
   return (
     <>
       <ellipse cy="2" rx={big ? 22 : 14} ry={big ? 7 : 5} fill="rgba(0,0,0,.3)" />
-      <Figure name={big ? 'paladin' : (cls ?? 'warrior')} h={big ? 84 : 52} flip={face.flip} view={face.view} />
+      {frame ? <AttackFigure frame={frame} h={h} flip={face.flip} /> : <Figure name={name} h={h} flip={face.flip} view={face.view} />}
     </>
   );
 }
@@ -298,7 +301,9 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
   // off = door sealed; live / dead = the party fighting / standing over the boss; left = the party has gone on to the victors' hall.
   const [fight, setFight] = useState<'off' | 'live' | 'dead' | 'left'>('off');
   const [won, setWon] = useState(false);
-  const [lunge, setLunge] = useState(false);
+  // The party's swing: 0 standing, then 1 wind-up, 2 strike, 3 follow-through (attack sheets in paintedKit.tsx).
+  const [atk, setAtk] = useState(0);
+  const lunge = atk === 2;
   const [hp, setHp] = useState(120);
   const [banner, setBanner] = useState('');
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -315,7 +320,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
       const id = setTimeout(() => { timers.current = timers.current.filter(t => t !== id); fn(); }, reduce ? 0 : ms);
       timers.current.push(id);
     };
-    setSigns(TRIALS.map(() => null)); setSay(null); setFight('off'); setWon(false); setHp(120); setBanner(''); setLunge(false);
+    setSigns(TRIALS.map(() => null)); setSay(null); setFight('off'); setWon(false); setHp(120); setBanner(''); setAtk(0);
     setWalkMs(0); setHero(HOME); setHeroOn(true);
     // The next case starts when this one's story ends, not on a fixed clock: a case with many findings takes a minute to read.
     // Never with reduced motion (every delay is 0 there, so it would spin) or once the viewer has used Previous / Next.
@@ -373,7 +378,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
                 const hits = f.big ? 7 : 4;
                 for (let k = 1; k <= hits; k++) later(k * 420, () => {
                   setHp(Math.max(0, 120 - 120 * k / hits));
-                  setLunge(true); later(140, () => setLunge(false));
+                  setAtk(1); later(110, () => setAtk(2)); later(230, () => setAtk(3)); later(360, () => setAtk(0));
                 });
                 later(hits * 420 + 400, () => {
                   setFight('dead'); setBanner(f.why);
@@ -455,7 +460,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
             const [x, y] = fightAt(k);
             return (
               <g key={m.title}>
-                <g style={{ transform: `translate(${x + (lunge ? 18 : 0)}px, ${y}px)`, transition: 'transform 120ms' }}><Hero big={m.big} cls={partyClass(k)} face={facingTo(BOSS_AT[0] - x, BOSS_AT[1] - y, true)} /></g>
+                <g style={{ transform: `translate(${x + (lunge ? 18 : 0)}px, ${y}px)`, transition: 'transform 120ms' }}><Hero big={m.big} cls={partyClass(k)} face={facingTo(BOSS_AT[0] - x, BOSS_AT[1] - y, true)} atk={fight === 'live' ? atk : 0} /></g>
                 <Chip x={x} y={y + 6 + (k % 2) * 20} text={short(m.title)} />
               </g>
             );

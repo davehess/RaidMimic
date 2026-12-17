@@ -99,6 +99,35 @@ const FIG_W: Record<string, number> = {
   monkFS: 79, shamanFS: 108, paladinFS: 152, shadowknightFS: 148,
 };
 
+// Attack frames, one sheet per character (2026-12-17): `<figure>A1..3` facing down-left and `<figure>K1..3` facing up-right
+// (wind-up, strike, follow-through). Cut at one scale per sheet so a figure keeps its size mid-swing: [width, height, feet x]
+// at the scale where a standing figure is 160 tall; the feet sit at the bottom edge.
+const ATK: Record<string, [number, number, number]> = {
+  warriorA1: [109, 196, 73], warriorA2: [185, 160, 128], warriorA3: [174, 160, 97], warriorK1: [125, 190, 68],
+  warriorK2: [190, 166, 62], warriorK3: [180, 166, 62], warriorFA1: [127, 184, 72], warriorFA2: [169, 160, 119],
+  warriorFA3: [165, 160, 107], warriorFK1: [130, 181, 65], warriorFK2: [180, 164, 55], warriorFK3: [168, 158, 52],
+  paladinA1: [165, 160, 110], paladinA2: [257, 150, 169], paladinA3: [201, 160, 121], paladinK1: [173, 162, 73],
+  paladinK2: [252, 157, 79], paladinK3: [182, 163, 71], paladinFA1: [161, 160, 106], paladinFA2: [225, 152, 148],
+  paladinFA3: [182, 160, 117], paladinFK1: [161, 161, 65], paladinFK2: [222, 159, 70], paladinFK3: [175, 161, 65],
+  shadowknightA1: [131, 172, 67], shadowknightA2: [217, 159, 142], shadowknightA3: [205, 160, 138],
+  shadowknightK1: [138, 170, 79], shadowknightK2: [224, 161, 89], shadowknightK3: [203, 162, 81],
+  shadowknightFA1: [122, 168, 65], shadowknightFA2: [208, 151, 129], shadowknightFA3: [169, 160, 96],
+  shadowknightFK1: [140, 165, 80], shadowknightFK2: [219, 155, 89], shadowknightFK3: [167, 161, 72],
+  rogueA1: [161, 160, 84], rogueA2: [203, 153, 139], rogueA3: [175, 160, 108], rogueK1: [158, 163, 90],
+  rogueK2: [202, 168, 52], rogueK3: [203, 163, 95], rogueFA1: [138, 159, 65], rogueFA2: [207, 147, 125],
+  rogueFA3: [210, 160, 118], rogueFK1: [144, 163, 94], rogueFK2: [202, 157, 59], rogueFK3: [178, 164, 79],
+};
+/** The attack frame `frame` (1-3) for figure `name` facing `back` or front, or null when it has no attack sheet yet. */
+export function attackFrame(name: string, back: boolean, frame: number): string | null {
+  const k = `${name}${back ? 'K' : 'A'}${frame}`;
+  return k in ATK ? k : null;
+}
+/** An attack frame with the feet at (0, 0), scaled like a standing figure `h` tall. */
+export function AttackFigure({ frame, h, flip = false }: { frame: string; h: number; flip?: boolean }) {
+  const [w, fh, ax] = ATK[frame], s = h / 160;
+  return <image href={`${SRC}${frame}.webp`} x={-ax * s} y={-fh * s} width={w * s} height={fh * s} preserveAspectRatio="none" transform={flip ? 'scale(-1 1)' : undefined} />;
+}
+
 /** Which view a figure shows. Standing: `front` (facing down-left) and `back` (up-right). Walking: `walkBack` (up-right, mid
  *  step) and `side` (profile, walking left); a walker coming down uses the standing front. `flip` mirrors any of them. */
 export type Facing = { view: 'front' | 'back' | 'walkBack' | 'side'; flip: boolean };
