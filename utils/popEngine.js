@@ -2233,7 +2233,7 @@ const BASE_ITEMS = [
 		section: "t4",
 		who: "raid",
 		title: "Optional: [[A Wind Etched Key#28638]] to reach Xegony’s island",
-		detail: "One per group. Once the holder clicks the rainbow, the group has 5 minutes to follow."
+		detail: "One per group. Once the holder clicks the rainbow, the group has 5 minutes to follow. Since the 2026-12-15 patch there is also a rainbow portal near the zone-in to Xegony’s island: a key holder opens it for their group or raid for 1 hour, and anyone else who clicks it gets four Prismatic Recluses."
 	},
 	{
 		key: "flag_avatars_air",
@@ -2310,7 +2310,7 @@ const BASE_ITEMS = [
 		section: "t4",
 		who: "group",
 		title: "Optional: [[The Binden Concerrentia#28296]] (part 3)",
-		detail: "Needs the Powered Clockwork Talisman and The Talisman Schematic from part two. Give the schematic to Elder Clinka in the Plane of Tranquility for a [[Small Lined Case#17279]]. In the case combine the Powered Talisman with [[A Living Fragment of Air#28292]] (the Temple Guardians in Air, 9%), [[A Living Fragment of Water#28293]] (the triloun in the Reef of Coirnav, 9%), [[A Living Fragment of Fire#28294]] (the jopal in Fire, 8%) and [[A Living Fragment of Earth#28295]] (the Vekerchiki and the Earthcrafted Assassins in Earth, 9%) for a [[Sealed Lined Case#28297]], and give that to Clinka for the Binden. New over the source page: the fragments drop from those mobs, not from mephits. Every fragment is lore and no drop, like every part before it: each raider loots their own, one of each, and nobody can hand one on. The Binden casts Talisman Gate with no charge limit. It takes you to the Plane of Knowledge and uses up one [[Quintessence of Knowledge#29356]] each time, as the two lesser talismans do. A shaman makes those from Tanaan Ginko and Erudition Vine (about 100 platinum together from Severg O’Danos in the Plane of Knowledge; the combine cannot fail) and can hand them to anyone.",
+		detail: "Needs the Powered Clockwork Talisman and The Talisman Schematic from part two. Give the schematic to Elder Clinka in the Plane of Tranquility for a [[Small Lined Case#17279]]. In the case combine the Powered Talisman with [[A Living Fragment of Air#28292]] (the Temple Guardians in Air, 9%), [[A Living Fragment of Water#28293]] (the triloun in the Reef of Coirnav, 9%), [[A Living Fragment of Fire#28294]] (the jopal in Fire, 8%) and [[A Living Fragment of Earth#28295]] (the Vekerchiki and the Earthcrafted Assassins in Earth, 9%) for a [[Sealed Lined Case#28297]], and give that to Clinka for the Binden. New over the source page: the fragments drop from those mobs, not from mephits. Every fragment is lore and no drop, like every part before it: each raider loots their own, one of each, and nobody can hand one on. The Binden casts Talisman Gate with no charge limit. It takes you to the Plane of Knowledge and, since the 2026-12-15 patch, needs and uses no [[Quintessence of Knowledge#29356]]. The two lesser talismans and other Talisman Gate items still use up one each time. A shaman makes those from Tanaan Ginko and Erudition Vine (about 100 platinum together from Severg O’Danos in the Plane of Knowledge; the combine cannot fail) and can hand them to anyone.",
 		link: pqdiNpc(203405),
 		where: [L.clinka]
 	},
@@ -2382,7 +2382,7 @@ const BASE_ITEMS = [
 		flag: "quarm_dead",
 		title: "Kill Quarm",
 		link: popZone("time"),
-		detail: "Loot from Phases 1, 2 and 3 is limited for 3.5 days (never past the end of the cycle; Phase 1 was 12 hours before the 2026-11-23 patch); Phase 4 to 6 bosses stay down until the cycle ends. Once your guild reaches the Phase 4 checkpoint (clearing Phase 3, or any god already killed), Phases 1 to 3 are skipped for the rest of the cycle: later visits go straight to the first unfinished phase from Phase 4. A visit ends after 10 minutes with no participating players in the zone. The raid cap is 90, with 18 straight into each Phase 1 wing."
+		detail: "Loot from Phases 1, 2 and 3 is limited for 3.5 days (never past the end of the cycle; Phase 1 was 12 hours before the 2026-11-23 patch); Phase 4 to 6 bosses stay down until the cycle ends. Once your guild reaches the Phase 4 checkpoint (clearing Phase 3, or any god already killed), Phases 1 to 3 are skipped for the rest of the cycle: later visits go straight to the first unfinished phase from Phase 4. Since the 2026-12-15 patch, finishing Phase 2 also saves a Phase 3 checkpoint (visits then skip Phases 1 and 2 and resume at Phase 3), but Phase 3 must still be cleared to unlock Phase 4. A visit ends after 10 minutes with no participating players in the zone. The raid cap is 90, with 18 straight into each Phase 1 wing."
 	}
 ];
 const I = (name, id) => `[[${name}#${id}]]`;
@@ -3910,7 +3910,7 @@ for (const [key, brief] of Object.entries({
 	time_timelockout: "Your guild has one fixed 6 day 18 hour cycle from its first entry; kills no longer extend it.",
 	time_quintessence: "Hail each god’s Essence for its piece (no drop), then combine all four in the vial, which you can pass on.",
 	time_join_late: "The Time A portal puts you in at your guild’s current phase; only another guild’s Time lockout stops you.",
-	flag_quarm: "Phase 1 to 3 loot: 3.5 days. The Phase 4 checkpoint skips them for the cycle. Phase 4 to 6: until it ends. Cap 90."
+	flag_quarm: "Phase 1 to 3 loot: 3.5 days. Phase 4 checkpoint skips them; Phase 2 saves a Phase 3 one. Phase 4 to 6: to cycle end."
 })) STEP_MORE[key] = {
 	...STEP_MORE[key],
 	brief

@@ -37,6 +37,21 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'web-2-2-83-2026-12-17',
+    title: 'Web 2.2.83',
+    version: 'Web 2.2.83 · Bot 4.1.52',
+    date: '2026-12-17',
+    headline: 'Project Quarm\'s 2026-12-15 patch: a longer Coirnav event, a longer Arbitor, and quake wording that matches the game.',
+    features: [
+      { name: 'Coirnav', blurb: 'The event now lasts 25 minutes, with warnings at 20, 22 and 24 minutes. The final phase brings 15 adds every 72 seconds.' },
+      { name: 'Mystical Arbitor of Earth', blurb: 'He now stays for 2 hours once he appears, and drops hate every 45 to 60 seconds. The same timing now holds for the Earth B and Air bosses.' },
+      { name: 'Quakes', blurb: 'A quake repops the PvP raid targets that were killed; targets still alive when it ends stay up. Quakes come every 7 to 10 days.' },
+      { name: 'Plane of Time', blurb: 'Finishing Phase 2 now saves a Phase 3 checkpoint. Phase 3 still has to be cleared to unlock Phase 4.' },
+      { name: 'Plane of Air', blurb: 'A new rainbow portal near the zone-in to Xegony\'s island: a key holder opens it for their group or raid for 1 hour.' },
+    ],
+    fixes: ['The Binden Concerrentia no longer needs a Quintessence of Knowledge to take you to the Plane of Knowledge.'],
+  },
+  {
     key: 'web-2-2-82-2026-12-17',
     title: 'Web 2.2.82',
     version: 'Web 2.2.82',

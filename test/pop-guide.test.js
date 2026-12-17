@@ -301,8 +301,10 @@ describe('The Binden Concerrentia reads the way the server works', () => {
     // ("anyone can hold, trade or hand on a fragment") until 2026-11-13.
     expect(s.detail).toMatch(/Every fragment is lore and no drop/);
     expect(s.detail).not.toMatch(/no loot call|trade or hand on a fragment/);
-    // Talisman Gate: to the Plane of Knowledge, one Quintessence of Knowledge a click (the server's spells_new row 3046).
-    expect(s.detail).toMatch(/takes you to the Plane of Knowledge and uses up one \[\[Quintessence of Knowledge#29356\]\] each time/);
+    // Talisman Gate: to the Plane of Knowledge. Since the 2026-12-15 patch the Binden needs no Quintessence of Knowledge
+    // (EQMacEmu zone/spells.cpp:1377-1391 exempts spell 3046); the two lesser talismans still use one a click.
+    expect(s.detail).toMatch(/takes you to the Plane of Knowledge and, since the 2026-12-15 patch, needs and uses no \[\[Quintessence of Knowledge#29356\]\]/);
+    expect(s.detail).toMatch(/lesser talismans and other Talisman Gate items still use up one each time/);
     expect(s.detail).toMatch(/Temple Guardians in Air, 9%.*triloun in the Reef of Coirnav, 9%.*jopal in Fire, 8%/);
     // Where the gate lands is no longer a guide's claim we could not confirm: the spell row names the zone.
     expect(s.detail).not.toMatch(/our data cannot confirm|EQProgression says/);
