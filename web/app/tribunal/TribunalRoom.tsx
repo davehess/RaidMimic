@@ -17,7 +17,7 @@ import type { OfficeParcel } from '@/lib/officeData';
 import { ART } from './officeArt';
 import { DUNGEON, Torch } from './officeThemes';
 import { edge, pts, type Pt } from './isoKit';
-import { CLASSES, Figure, Monster, PaintedFloor, PaintedWall, Prop, classFigure, monsterFor } from './paintedKit';
+import { CLASSES, FRONT, Figure, Monster, PaintedFloor, PaintedWall, Prop, classFigure, facingOf, facingTo, monsterFor, type Facing } from './paintedKit';
 
 const COL: Record<Verdict, string> = { p: ART.vp, g: ART.vg, n: ART.vn, '?': ART.vq };
 const SYM: Record<Verdict, string> = { p: '✓', g: '✗', n: '–', '?': '?' };
@@ -153,7 +153,7 @@ function Victors({ groups }: { groups: { release: string; members: TribunalCase[
         return (
           <g key={g.release}>
             {g.members.map((m, k) => (
-              <g key={m.title} transform={`translate(${x + (k - (n - 1) / 2) * 26} ${y})`}><Hero big={m.big} cls={partyClass(k + gi)} flip={k % 2 === 0} /></g>
+              <g key={m.title} transform={`translate(${x + (k - (n - 1) / 2) * 26} ${y})`}><Hero big={m.big} cls={partyClass(k + gi)} face={facingOf(k + gi)} /></g>
             ))}
             <Chip x={x} y={y - (g.members.some(m => m.big) ? 92 : 66)} text={g.release} />
           </g>
@@ -243,12 +243,13 @@ function Judge({ i }: { i: number }) {
 // ---- the change (a hero) and the release boss (a painted monster, paintedKit.tsx) ----------------------------------------
 // Origin is the feet of both, so a position is a spot on the floor. A normal change is a warrior (or the class `cls` names,
 // so a party is mixed); a big change, which solos its release, is the paladin, drawn larger. The painted figures face down-left;
-// `flip` turns one to face down-right (the guild lead, 2026-12-17: "We need to get each one in different angles").
-function Hero({ big, cls, flip = false }: { big: boolean; cls?: string; flip?: boolean }) {
+// `face` turns one any of four ways, front or back view, mirrored or not (the guild lead, 2026-12-17: "We need to get each one
+// in different angles").
+function Hero({ big, cls, face = FRONT }: { big: boolean; cls?: string; face?: Facing }) {
   return (
     <>
       <ellipse cy="2" rx={big ? 22 : 14} ry={big ? 7 : 5} fill="rgba(0,0,0,.3)" />
-      <Figure name={big ? 'paladin' : (cls ?? 'warrior')} h={big ? 84 : 52} flip={flip} />
+      <Figure name={big ? 'paladin' : (cls ?? 'warrior')} h={big ? 84 : 52} flip={face.flip} back={face.back} />
     </>
   );
 }
@@ -289,7 +290,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
   const [cur, setCur] = useState(0);
   const [signs, setSigns] = useState<Sign[]>(() => TRIALS.map(() => null));
   const [hero, setHero] = useState<Pt>(HOME);
-  const [face, setFace] = useState(false);
+  const [face, setFace] = useState<Facing>(FRONT);
   const [walkMs, setWalkMs] = useState(0);
   const [heroOn, setHeroOn] = useState(true);
   const [say, setSay] = useState<Say>(null);
@@ -326,15 +327,19 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
       return;
     }
     const mine = Math.max(0, partyOf(allCases, f).findIndex(m => m.title === f.title));
-    // The walker faces where it is going: the sprites face down-left, so a leg to the right mirrors them.
+    // The walker faces where it is going: its back going up the screen (a flight up, into a room), its front coming down,
+    // mirrored to the side it heads.
     let at0: Pt = HOME;
     const walk = (path: [Pt, number][], done: () => void) => {
-      const [[x, y], ms] = path[0], fromX = at0[0];
+      const [[x, y], ms] = path[0], [fx, fy] = at0;
       at0 = [x, y];
-      later(30, () => { setWalkMs(reduce ? 0 : ms); setFace(x > fromX + 2); setHero([x, y]); });
+      later(30, () => { setWalkMs(reduce ? 0 : ms); setFace(facingTo(x - fx, y - fy)); setHero([x, y]); });
       later(ms + 60, () => (path.length > 1 ? walk(path.slice(1), done) : done()));
     };
     walk(legs(UP_STAIRS), () => {
+      // Arrived: turn round to face the judges, who sit behind the spot.
+      const mid = at(...MIDDLE);
+      setFace(facingTo(mid[0] - STAND[0], mid[1] - STAND[1]));
       // Each verdict in turn: the judge's sign, and what the ruling found when it says (the guild lead, 2026-12-17: "we don't
       // see why they're failing or passing in the tribunal and what gets corrected"). A verdict with words stays up long
       // enough to read.
@@ -431,11 +436,11 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
       })}
       {queued && party.map((m, k) => {
         const [x, y] = queueAt(k);
-        return <g key={m.title}><g transform={`translate(${x} ${y})`}><Hero big={false} cls={partyClass(k)} flip={k % 2 === 1} /></g><Chip x={x} y={y - 30} side={1} text={short(m.title)} /></g>;
+        return <g key={m.title}><g transform={`translate(${x} ${y})`}><Hero big={false} cls={partyClass(k)} face={facingOf(k + 1)} /></g><Chip x={x} y={y - 30} side={1} text={short(m.title)} /></g>;
       })}
       {heroOn && (
         <g style={{ transform: `translate(${hero[0]}px, ${hero[1]}px)`, transition: walkMs ? `transform ${walkMs}ms linear` : 'none' }}>
-          <Hero big={c.big} flip={face} />
+          <Hero big={c.big} cls={partyClass(Math.max(0, party.findIndex(m => m.title === c.title)))} face={face} />
         </g>
       )}
       {fight !== 'off' && (
@@ -444,7 +449,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
             const [x, y] = fightAt(k);
             return (
               <g key={m.title}>
-                <g style={{ transform: `translate(${x + (lunge ? 18 : 0)}px, ${y}px)`, transition: 'transform 120ms' }}><Hero big={m.big} cls={partyClass(k)} flip /></g>
+                <g style={{ transform: `translate(${x + (lunge ? 18 : 0)}px, ${y}px)`, transition: 'transform 120ms' }}><Hero big={m.big} cls={partyClass(k)} face={facingTo(BOSS_AT[0] - x, BOSS_AT[1] - y)} /></g>
                 <Chip x={x} y={y + 6 + (k % 2) * 20} text={short(m.title)} />
               </g>
             );

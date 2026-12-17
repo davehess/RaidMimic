@@ -4,7 +4,7 @@
 // All original drawing (generic fantasy motifs). Colours come from officeArt.ts, never as hex here.
 import { ART } from './officeArt';
 import { N, WALL, LEFT_T, RIGHT_T, leftWall, rightWall, pts, toIso, edge, type IsoTheme } from './isoKit';
-import { CLASSES, Figure, PaintedFloor, PaintedTorch, PaintedWall, Prop, classFigure } from './paintedKit';
+import { CLASSES, Figure, PaintedFloor, PaintedTorch, PaintedWall, Prop, classFigure, facingOf } from './paintedKit';
 
 export const FLAME_CSS = `@media (prefers-reduced-motion: no-preference){.fx-flame{transform-box:fill-box;transform-origin:50% 100%;animation:fx-flick 1.3s ease-in-out infinite alternate}
 .fx-flame.b{animation-duration:1.8s;animation-delay:-.7s}.fx-glow{animation:fx-glow 2.1s ease-in-out infinite alternate}}
@@ -101,9 +101,10 @@ function DungeonParcel({ gx, gy, kind }: { gx: number; gy: number; kind: 'beta' 
 }
 
 // A worker is one of the painted class figures, picked by its place on the floor so the same report keeps its class.
-// Every other one is mirrored to face down-right (the guild lead, 2026-12-17: "We need to get each one in different angles").
+// Each faces one of four ways, front or back, left or right (the guild lead, 2026-12-17: "We need to get each one in different
+// angles").
 function DungeonWorker({ idx = 0 }: { shirt: string; idx?: number }) {
-  return <Figure name={classFigure(CLASSES[(idx * 7) % CLASSES.length], idx)} h={56} flip={idx % 2 === 1} />;
+  return <Figure name={classFigure(CLASSES[(idx * 7) % CLASSES.length], idx)} h={56} {...facingOf(idx)} />;
 }
 
 function DungeonGm() {

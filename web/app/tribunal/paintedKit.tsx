@@ -81,7 +81,21 @@ const FIG_W: Record<string, number> = {
   rogueF: 122, shadowknightF: 98, necromancerF: 100,
   // the Raid Mimic chest, painted from the logo (2026-12-17): smiling while the lair door is sealed, mouth open in a fight
   mimicSmile: 136, mimicOpen: 130,
+  // back views, facing up-right (2026-12-17): `<class>B` and `<class>FB`
+  warriorB: 133, clericB: 119, wizardB: 113, rogueB: 126, rangerB: 129, bardB: 87, enchanterB: 129, necromancerB: 137, monkB: 92,
+  shamanB: 119, paladinB: 140, shadowknightB: 138,
+  warriorFB: 136, clericFB: 122, wizardFB: 100, rogueFB: 124, rangerFB: 119, bardFB: 83, enchanterFB: 118, necromancerFB: 103,
+  monkFB: 79, shamanFB: 105, paladinFB: 125, shadowknightFB: 131,
 };
+
+/** Which way a figure looks: `back` shows the up-right back view, `flip` mirrors left and right. */
+export type Facing = { back: boolean; flip: boolean };
+export const FRONT: Facing = { back: false, flip: false };
+/** The facing for looking or moving by (dx, dy) on screen: away from the viewer when it goes up the screen, front when down,
+ *  mirrored to the side it goes (the front view faces down-left, the back view up-right). */
+export const facingTo = (dx: number, dy: number): Facing => (dy < 0 ? { back: true, flip: dx < 0 } : { back: false, flip: dx > 0 });
+/** One of the four, picked by `n`, for figures standing about (workers, victors). */
+export const facingOf = (n: number): Facing => ({ back: n % 4 >= 2, flip: n % 2 === 1 });
 // Every class has a female figure. The first female sheet was used only where it read as female (the guild lead,
 // 2026-12-17: the monk, shadow knight and rogue "don't have femininity ... most just added a braid"); those four were redrawn
 // the same day. A class missing from FIG_W's `<class>F` entries falls back to the male figure.
@@ -91,9 +105,10 @@ export const classFigure = (cls: string, n: number) => (n % 3 !== 0 && `${cls}F`
 const MON_W: Record<string, number> = { golem: 253, automaton: 248, drake: 318, lich: 214, fireling: 225, beetle: 384, ogre: 335 };
 
 /** A character standing with its feet at (0, 0), `h` px tall. */
-export function Figure({ name, h, flip = false }: { name: string; h: number; flip?: boolean }) {
-  const w = (FIG_W[name] ?? 120) * (h / 160);
-  return <image href={`${SRC}${name}.webp`} x={-w / 2} y={-h} width={w} height={h} preserveAspectRatio="none" transform={flip ? 'scale(-1 1)' : undefined} />;
+export function Figure({ name, h, flip = false, back = false }: { name: string; h: number; flip?: boolean; back?: boolean }) {
+  const file = back && `${name}B` in FIG_W ? `${name}B` : name;
+  const w = (FIG_W[file] ?? 120) * (h / 160);
+  return <image href={`${SRC}${file}.webp`} x={-w / 2} y={-h} width={w} height={h} preserveAspectRatio="none" transform={flip ? 'scale(-1 1)' : undefined} />;
 }
 
 /** The monster a release is fought as: a big change fighting alone meets the ogre; otherwise the bot is a clockwork
