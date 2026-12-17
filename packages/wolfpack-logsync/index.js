@@ -70,6 +70,8 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.37": ["Command Center: Plane of Time trials, one section each. Your room opens by itself; tap any other to open it.", "Every Mimic shares its room's kills and boss health, so leaders see every trial: count, boss, how many Mimics are there, and a check when it clears.", "The header counts the Phase 1 hour down from the first raider to reach Time B.", "After a wipe, press the trial's reset on each Mimic in that room."],
+  "4.1.36": ["Command Center: the Plane of Time shows your attempt clock and phase. It reads the hourglass messages the zone prints, so the time left fixes itself at each hourly warning.", "The clock shows no time until the first hourglass message; the zone prints nothing when an attempt starts.", "Encounter clocks ignore chat: someone pasting the Ring of Fire or hourglass message no longer starts or stops your clock."],
   "4.1.35": ["Command Center: the Ring of Fire in Acrylia shows its wave, when the next wave and the next boss wave come, and how many possessed you've killed."],
   "4.1.34": ["Command Center: the Coirnav clock now runs 25 minutes, matching the server's patch (it was 15)."],
   "4.1.33": ["Raid parses: Mimic now notes which Rathe Councilman you fought, so each can get his own parse once officers switch that on. Until then parses work as before."],
@@ -21008,6 +21010,7 @@ function _serializeCommandCenterState() {
     relv:          _relvSnapshot(activeChar, Date.now()),   // null unless the Relv event is running
     coirnav:       _coirnavSnapshot(activeChar, Date.now()),   // null unless the Coirnav event is running
     encounters:    _encounterClocksSnapshot(activeChar, Date.now()),   // null unless a scripted encounter clock is running
+    trials:        (() => { try { return _trialsSnapshot(activeChar, Date.now()); } catch { return null; } })(),   // null outside Plane of Time and with no trial seen in 2 h
     solro_cauldrons: _solroSnapshot(activeChar, Date.now()),   // null unless a Tower of Solusek Ro cauldron is up
     enrage:        tank.enrage,
     deathtouch:    tank.deathtouch,
@@ -39703,6 +39706,10 @@ const COMMAND_HTML = `<!doctype html>
   .cn-card .cn-reset{float:right;cursor:pointer;color:rgb(154 164 173);border:1px solid rgb(48 54 61);border-radius:8px;padding:0 6px}
   .cn-card .cn-reset:hover{color:rgb(230 237 243);border-color:rgb(154 164 173)}
   .cn-card .cn-reset.armed{background:rgb(248 113 113);border-color:rgb(248 113 113);color:rgb(13 17 23);font-weight:700}
+  .tr-card .tr-sec{border-top:1px solid rgb(48 54 61);padding:2px 0}
+  .tr-card .tr-head{font-size:12px;line-height:1.7;cursor:pointer;user-select:none;color:rgb(230 237 243)}
+  .tr-card .tr-sec.here .tr-head{font-weight:700}
+  .tr-card .tr-note{font-weight:400;font-size:11px;color:rgb(154 164 173)}
   .cn-card .cn-line.bad{color:rgb(248 113 113);font-weight:700}
   /* drag/lock/setup chrome — shared pattern. */
   #drag-controls{display:none;position:fixed;top:4px;left:4px;gap:4px;z-index:60}
@@ -40009,6 +40016,60 @@ const COMMAND_HTML = `<!doctype html>
     return '<span class="sec-toggle" data-wp-interact data-collapse-key="' + esc(key) + '" title="'
          + (col ? 'Expand' : 'Collapse') + ' this section">'
          + (col ? '▸' : '▾') + ' ' + esc(label) + cnt + '</span>';
+  }
+
+  // Plane of Time trial sections: the room you stand in is open, the other four are folded. The collapse store only knows
+  // "collapsed", so a parallel "expanded" set (wp_cmd_expanded) answers for the rooms you are NOT in. Both are consulted at
+  // render time, never read from the DOM (#content is rebuilt every poll).
+  var _expandedSections = {};
+  try { _expandedSections = JSON.parse(localStorage.getItem('wp_cmd_expanded') || '{}') || {}; } catch (e) { _expandedSections = {}; }
+  function _trialOpen(id, here){ return here ? !_collapsedSections['trial-' + id] : !!_expandedSections['trial-' + id]; }
+  function _trialToggle(id, here){
+    var open = _trialOpen(id, here), key = 'trial-' + id;
+    if (here) _collapsedSections[key] = open; else _expandedSections[key] = !open;
+    try { localStorage.setItem('wp_cmd_collapsed', JSON.stringify(_collapsedSections)); localStorage.setItem('wp_cmd_expanded', JSON.stringify(_expandedSections)); } catch (e) {}
+  }
+  var TRIAL_EMOJI = { earth: '🪨', air: '🌪', undead: '💀', water: '🌊', fire: '🔥' };
+  // The agent sends state.trials in Plane of Time only (or for 2 h after a trial was seen): { done, of, rows[] } with one
+  // generic row per trial. Unknown boss health reads "?", never 0. Same input, same HTML.
+  function trialsHtml(t, nowMs){
+    if (!t || !t.rows || !t.rows.length) return '';
+    var rows = [], i;
+    for (i = 0; i < t.rows.length; i++) if (t.rows[i].here) rows.push(t.rows[i]);
+    for (i = 0; i < t.rows.length; i++) if (!t.rows[i].here) rows.push(t.rows[i]);
+    // ≈ time left: the Phase 1 hour counted from the raid's earliest arrival in Time B (the script prints no start line).
+    var left = '';
+    if (t.ends_at && t.ends_at > nowMs) {
+      var ls = Math.ceil((t.ends_at - nowMs) / 1000);
+      left = ' · ≈' + Math.floor(ls / 60) + ':' + (ls % 60 < 10 ? '0' : '') + (ls % 60) + ' left';
+    }
+    var h = '<div class="card cn-card tr-card"><div class="head" title="Time left is estimated from the first raider to reach Time B; the server warns once, at thirty minutes left">⚔ Time trials · ' + t.done + '/' + t.of + ' done' + left + '</div>';
+    for (i = 0; i < rows.length; i++) {
+      var r = rows[i], open = _trialOpen(r.id, !!r.here);
+      var count = r.need ? r.kills + '/' + r.need : r.kills + ' kills';
+      // Another room comes from the raid: the highest count any Mimic there reported, its boss, and how many Mimics stand in it.
+      var bits = [];
+      if (r.kills > 0) bits.push(count);
+      if (r.boss && r.boss.hp_pct != null) bits.push((r.boss.name || 'boss').split(' ')[0] + ' ' + r.boss.hp_pct + '%');
+      if (r.mimics) bits.push(r.mimics + ' Mimic' + (r.mimics === 1 ? '' : 's') + ' here');
+      var note = r.here ? 'you are here' : (bits.length ? bits.join(' · ') : 'no Mimic there yet');
+      h += '<div class="tr-sec' + (r.here ? ' here' : '') + '"><div class="tr-head" role="button" data-wp-interact data-trial-toggle="' + esc(r.id) + '" data-trial-here="' + (r.here ? '1' : '0') + '" title="'
+        + (open ? 'Collapse' : 'Expand') + ' this trial">' + (open ? '▾' : '▸') + ' ' + (TRIAL_EMOJI[r.id] || '') + ' ' + esc(r.label)
+        + (r.done ? ' ✓' : '') + (open ? '' : ' <span class="tr-note">· ' + esc(note) + '</span>') + '</div>';
+      if (open) {
+        var pct = r.need ? Math.max(0, Math.min(100, Math.round(r.kills * 100 / r.need))) : 0;
+        var armed = typeof visArmed === 'function' && visArmed('trial-reset-' + r.id, nowMs);
+        h += '<div class="cn-row"><b>' + esc(count) + '</b>' + (r.need ? '<span class="cn-bar"><i style="width:' + pct + '%"></i></span>' : '<span class="cn-bar"></span>')
+          + '<span class="cn-reset' + (armed ? ' armed' : '') + '" role="button" data-wp-interact data-trial-reset="' + esc(r.id) + '" title="Forget the kills counted for this trial">'
+          + (armed ? 'press again to reset' : '↺ reset') + '</span></div>';
+        if (r.next) h += '<div class="cn-line">' + esc(r.next) + '</div>';
+        h += '<div class="cn-line">' + esc(r.boss && r.boss.name ? r.boss.name : 'Boss') + ' · '
+          + (r.boss && r.boss.hp_pct != null ? esc(r.boss.hp_pct) + '%' : '?')
+          + (r.mimics ? ' · ' + esc(r.mimics) + ' Mimic' + (r.mimics === 1 ? '' : 's') + ' here' : '') + '</div>';
+      }
+      h += '</div>';
+    }
+    return h + '</div>';
   }
 
   // Divine Intervention (#50) as compact chips beside the HEALER MANA header
@@ -40363,6 +40424,15 @@ const COMMAND_HTML = `<!doctype html>
     function mmss(sec){ sec = Math.max(0, sec); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
     function win(a, b){ return mmss(Math.round((Number(a) - nowMs) / 1000)) + '-' + mmss(Math.round((Number(b) - nowMs) / 1000)); }
     var label = esc(v.label || 'Event');
+    if (v.kind === 'deadline') {
+      // Plane of Time: the attempt clock. deadline_at is null until the first hourglass message (or after a late-phase renewal).
+      if (v.state === 'over') return '<div class="coirnav encclock done"><span>' + label + ' attempt over</span></div>';
+      var dl = v.deadline_at != null ? Math.round((Number(v.deadline_at) - nowMs) / 1000) : null;
+      var hms = dl == null ? null : Math.floor(Math.max(0, dl) / 3600) + ':' + String(Math.floor(Math.max(0, dl) % 3600 / 60)).padStart(2, '0') + ':' + String(Math.max(0, dl) % 60).padStart(2, '0');
+      var ph = v.phase != null ? ' · phase ' + Number(v.phase) : '';
+      return '<div class="coirnav encclock' + (dl != null && dl <= 1800 ? ' crit' : '') + '"><span>⏳ ' + label + ph + ' · '
+           + (hms ? 'closes in <span class="n">' + hms + '</span>' : 'time left shows at the next hourglass message') + '</span></div>';
+    }
     if (v.state === 'over') return '<div class="coirnav encclock done"><span>' + label + ' over · reached wave ' + (Number(v.wave) || 0) + '</span></div>';
     var parts = ['🔥 ' + label + ' · wave ' + (Number(v.wave) || 0)];
     if (v.next_min_at != null) parts.push('next <span class="n">' + win(v.next_min_at, v.next_max_at) + '</span>');
@@ -40827,6 +40897,7 @@ const COMMAND_HTML = `<!doctype html>
     html += zoneFlagsHtml(s.zone_flags);
     html += councilHtml(s.council, Date.now());
     councilSpeak(s.council);
+    html += trialsHtml(s.trials, Date.now());
 
     // Raid-wide DA/invuln broadcasts — every tank currently reporting status
     // via their own raid-chat macro (a member's ">> DA up << 18 secs" etc),
@@ -41217,6 +41288,25 @@ const COMMAND_HTML = `<!doctype html>
         creset.textContent = 'resetting…';
         fetch('http://127.0.0.1:' + PORT + '/api/council/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
           .then(function(r){ if (!r.ok) throw new Error('reset ' + r.status); tick(); }).catch(function(){ creset.textContent = '↺ failed'; });
+        return;
+      }
+      // Plane of Time trials: fold or open one section, or forget one trial's kills (two presses, like the council reset).
+      var trtog = e.target && e.target.closest ? e.target.closest('[data-trial-toggle]') : null;
+      if (trtog) {
+        e.preventDefault(); e.stopPropagation();
+        _trialToggle(trtog.getAttribute('data-trial-toggle'), trtog.getAttribute('data-trial-here') === '1');
+        if (_lastState) render(_lastState);
+        return;
+      }
+      var trreset = e.target && e.target.closest ? e.target.closest('[data-trial-reset]') : null;
+      if (trreset) {
+        e.preventDefault(); e.stopPropagation();
+        var trId = trreset.getAttribute('data-trial-reset'), trNow = Date.now();
+        if (!visArmed('trial-reset-' + trId, trNow)) { _visArm = { key: 'trial-reset-' + trId, until: trNow + VIS_ARM_MS }; if (_lastState) render(_lastState); return; }
+        _visArm = null;
+        trreset.textContent = 'resetting…';
+        fetch('http://127.0.0.1:' + PORT + '/api/trials/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: trId }) })
+          .then(function(r){ if (!r.ok) throw new Error('reset ' + r.status); tick(); }).catch(function(){ trreset.textContent = '↺ failed'; });
         return;
       }
       var hmore = e.target && e.target.closest ? e.target.closest('.hail-more') : null;
@@ -43193,6 +43283,18 @@ function startWebDashboard(port) {
         _councilSaveSoon();
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ ok: true, cleared: ids.length }));
+      }
+      // ↺ on one Plane of Time trial section of the Command Center: forget that trial's kills (body { id }); no id = all five.
+      if (req.url === '/api/trials/reset' && req.method === 'POST') {
+        const body = await _readBody(req);
+        let payload;
+        try { payload = JSON.parse(body || '{}'); }
+        catch { res.writeHead(400); return res.end('invalid json'); }
+        const id = payload && typeof payload.id === 'string' && TRIALS.some(t => t.id === payload.id) ? payload.id : null;
+        if (payload && payload.id != null && !id) { res.writeHead(400); return res.end('unknown trial'); }
+        const cleared = _trialsReset(id);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: true, cleared }));
       }
       // ✕ on a CH chain slot row (the guild lead, 2026-08-14) — takes that healer off the
       // rotation and keeps them off it. Local-only state, so this is a plain
@@ -58128,6 +58230,7 @@ setInterval(_tickSlowCallouts, 1000).unref();
 setInterval(() => { try { ringMezSpeak(Date.now()); } catch { void 0; } }, 1000).unref();
 // The Rathe Council's shared attributions: pull the raid's while a Zeal character is in a ring zone, send what is waiting.
 setInterval(() => { try { ringSyncTick(Date.now()); } catch { void 0; } }, 5000).unref();
+setInterval(() => { try { trialsSyncTick(Date.now()); } catch { void 0; } }, 5000).unref();   // Plane of Time trials, shared
 // Mob tick phases, shared with the raid (collection only): pull while engaged in a zone, send what is waiting.
 setInterval(() => { try { mobTickSyncTick(Date.now()); } catch { void 0; } }, 5000).unref();
 
@@ -68012,7 +68115,34 @@ const ENCOUNTER_CLOCKS = [
     special: { every: 10, from: 10, label: 'boss', names: ['A Possessed Warmonger', 'A Possessed Warlord', 'A Possessed Warmaster', 'A Possessed Underking'] },
     countNames: ['a possessed corpse', 'a possessed priest', 'A Possessed Battlelord', 'A Possessed Battlemaster'],
     maxMs: 3 * 60 * 60 * 1000 },
+  // Plane of Time (zone potimeb), the attempt clock only. potimeb/223077.lua at SecretsOTheP/quests b4b932f. The script prints no
+  // line at the start and none when the guild cycle (6 days 18 hours, lua_modules/potime_cycle.lua:2) ends, so neither is drawn.
+  // What a client sees: the hourly warning emote (223077.lua:12 [3], fired at every whole hour left and at thirty minutes,
+  // SetFailWarningTimer 633-672), the extension emote at each phase start (:15 [4], hours from GetAdditionalHours 1173-1193:
+  // P2 +1, P3 +1.25, P4/P5 +1 per boss still up, P6 +2), the phase-clear speeches that open each dialog (DIALOG_START_STOPS :79),
+  // the saved-progress line when a guild re-enters past Phases 1-2 or 1-3 (PhaseDialog :1270, the 2026-12-15 checkpoint), the late
+  // phase renewals (RenewLatePhase :776-779, the new length depends on bosses we cannot see), and the fail emote (:13 [1], :1132).
+  // A warning line IS the deadline (now + the hours it says), so an agent that starts mid-run still gets it right at the next one.
+  { id: 'potimeb', label: 'Plane of Time', cite: '223077.lua@b4b932f', maxMs: 12 * 60 * 60 * 1000,
+    deadline: {
+      warn: /an hourglass appears, the grains of sand falling methodically into place\.\s+As quickly as the image was formed, it dissipates\.\s+You have (thirty minutes|one hour|two hours|three hours|four hours|five hours|six hours|seven hours|eight hours|nine hours|ten hours|eleven hours) left\./i,
+      add: /the faded image of an hourglass appears\. You have (one additional hour|an additional one hour and fifteen minutes|two additional hours|three additional hours|four additional hours)\./i,
+      renew: [/The armies of the gods return to guard their surviving masters\./i, /The hourglass turns\. Your progress against the gods remains\./i],
+      cleared: [
+        { rx: /This is absurd, why are we wasting our time and energy on this!\?/i, phase: 2 },
+        { rx: /A bright aura streaks through the sky\./i, phase: 3 },
+        { rx: /I am certain my warriors will have no problem holding back any intruders/i, phase: 4 },
+        { rx: /Something is wrong\.\s+I feel Tallon and Vallon's spirits have weakened\./i, phase: 5 },
+        { rx: /How could the races of Norrath have traveled this deep into the Planes\?!/i, phase: 6 },
+      ],
+      saved: /Your guild has already cleared Phases 1 through \d this cycle\. Your saved progress opens the way to Phase (\d)\./i,
+      fail: /An hourglass appears in the distance, the few remaining sands trickling down\./i,
+      // An officer closing the instance (223077.lua:1018-1021, op 2): the fail timer is set to 120 s with this line.
+      shutdown: /WARNING: Instance is shutting down in two minutes\./i,
+    } },
 ];
+const ENC_HOUR_WORDS = { 'thirty minutes': 0.5, 'one hour': 1, 'two hours': 2, 'three hours': 3, 'four hours': 4, 'five hours': 5, 'six hours': 6, 'seven hours': 7, 'eight hours': 8, 'nine hours': 9, 'ten hours': 10, 'eleven hours': 11,
+  'one additional hour': 1, 'an additional one hour and fifteen minutes': 1.25, 'two additional hours': 2, 'three additional hours': 3, 'four additional hours': 4 };
 const ENC_OVER_KEEP_MS = 2 * 60 * 1000;   // an ended row stays this long
 const _encState = new Map();               // `character|id` (lower) → { state, startedAt, endedAt, kills, specialsDown, endWave, specialAt }
 // Wave n's time window [minMs, maxMs] from the start (n >= 1), or null when the entry has no wave n.
@@ -68055,13 +68185,47 @@ function _encResync(entry, st, now) {
   if (m > est && w) { st.startedAt = now - w[1]; st.specialAt = m; }
   else if (m === est) st.specialAt = m;
 }
+// A deadline entry (Plane of Time): the warning emotes set the deadline, the extension emote adds to it, a renewal clears it
+// (the new length is not on the screen), the phase-clear speech names the next phase and the extension emote commits it.
+function _encNoteDeadline(entry, key, st, line, now) {
+  const d = entry.deadline;
+  const running = !!st && st.state === 'running';
+  const hit = (rx) => rx.exec(line);
+  const warn = hit(d.warn), add = hit(d.add);
+  if (!running) {
+    if (!warn && !add) return;
+    const fresh = { state: 'running', startedAt: now, endedAt: 0, kills: 0, specialsDown: 0, endWave: 0, specialAt: null, deadlineAt: null, phase: null, pendingPhase: null };
+    _encState.set(key, fresh);
+    st = fresh;
+  } else if (d.fail.test(line)) { st.state = 'over'; st.endedAt = now; return; }
+  else if (d.shutdown.test(line)) { st.deadlineAt = now + 120e3; return; }
+  if (warn) { st.deadlineAt = now + ENC_HOUR_WORDS[warn[1].toLowerCase()] * 3600e3; return; }
+  if (add) {
+    if (st.deadlineAt != null) st.deadlineAt += ENC_HOUR_WORDS[add[1].toLowerCase()] * 3600e3;
+    if (st.pendingPhase != null) { st.phase = st.pendingPhase; st.pendingPhase = null; }
+    return;
+  }
+  if (d.renew.some((rx) => rx.test(line))) { st.deadlineAt = null; return; }
+  const saved = hit(d.saved);
+  if (saved) { st.pendingPhase = Number(saved[1]); return; }
+  const c = d.cleared.find((e) => e.rx.test(line));
+  if (c) st.pendingPhase = c.phase;
+}
+// A player's own words never move a clock: "<Name> tells the raid, '...'", "You say, '...'" and every other say, tell, shout,
+// auction or channel line is a one-word speaker, a verb, then a comma and a quote. Pasting an emote into chat used to start or end
+// a clock on every listener (the 3.3.2 Lashing trial). The scripted speakers these clocks read have two-word names (Solusek Ro
+// says, '...'), and the zone emotes carry no speaker at all, so this passes them. A clock that reads a ONE-word NPC's speech
+// would need its own exception here.
+const _ENC_PLAYER_CHAT_RX = /^(?:\[[^\]]*\]\s+)?(?:You|[A-Z][a-z]+)\s+(?:say|says|tell|tells|shout|shouts|auction|auctions)\b[^']*,\s+'/;
 function _encNoteLine(line, character, now) {
   if (!line || !character) return;
+  if (_ENC_PLAYER_CHAT_RX.test(line)) return;
   const cl = String(character).toLowerCase();
   for (const entry of ENCOUNTER_CLOCKS) {
     const key = cl + '|' + entry.id;
     const st = _encLive(key, entry, now);
     const running = !!st && st.state === 'running';
+    if (entry.deadline) { _encNoteDeadline(entry, key, st, line, now); continue; }
     if (!running) {
       if (entry.start && entry.start.test(line)) _encState.set(key, { state: 'running', startedAt: now, endedAt: 0, kills: 0, specialsDown: 0, endWave: 0, specialAt: null });
       continue;
@@ -68094,6 +68258,10 @@ function _encounterClocksSnapshot(character, now) {
     const st = _encLive(cl + '|' + entry.id, entry, now);
     if (!st) continue;
     const over = st.state === 'over';
+    if (entry.deadline) {
+      out.push({ id: entry.id, label: entry.label, kind: 'deadline', state: over ? 'over' : 'running', started_at: st.startedAt, phase: st.phase, deadline_at: over ? null : st.deadlineAt });
+      continue;
+    }
     const wave = over ? st.endWave : _encWavesPassed(entry, now - st.startedAt);
     const nw = over ? null : _encWaveWindow(entry, wave + 1);
     const sp = entry.special;
@@ -68113,6 +68281,250 @@ function _encounterClocksSnapshot(character, now) {
   return out.length ? out : null;
 }
 // ── end encounter clocks ─────────────────────────────────────────────────────────────────────────────────────
+// ── Plane of Time Phase 1 trials (the guild lead, 2026-12-17: "each of the trials in the command center collapsible ... and be
+// able to focus in on them. We're going to end up splitting out groups") ─────────────────────────────────────────────────────
+// Quest scripts SecretsOTheP/quests @ b4b932f, potimeb/encounters/Phase1{Earth,Air,Undead,Water,Fire}.lua and potimeb/223077.lua.
+// What THIS client saw, per character, from the live tail: kill lines per trial (the names are unique to a trial, so no
+// position is needed), your own target's health when it is that trial's boss, and the zone's wall message. Local only, never
+// uploaded. Each row is generic ({id, label, here, kills, need, next, boss, done}) so a raid-shared view can add rows later.
+// ⚠ A death line prints only near you: a trial fought out of range shows fewer kills than it had. `done` is true only when this
+// agent counted the trial to its success number; otherwise null (unknown), never false.
+const TRIALS_ZONE_ID      = 223;                 // potimeb, 223077.lua
+const TRIALS_KEEP_MS      = 2 * 60 * 60 * 1000;  // no trial activity this long: the card clears
+const TRIALS_BOSS_KEEP_MS = 60 * 1000;           // your own target's health counts this long after Zeal last saw it
+const TRIALS_WALL_RX = /Ethereal mists gather at the far wall, causing it fade in and out of focus\./i;   // 223077.lua:14 EMOTE_STRINGS[2], zone-wide at every trial success (:1163)
+// Rooms by SERVER y (223077.lua:69-76 REGIONS, x -500..1000). `need` is the success kill count; null = it grows with the fight.
+//   Earth: no fixed count, 3 rubble spawn and each leaves 2-4 assassins (Phase1Earth.lua:40-45), success when every spawn is dead (:34-40).
+//   Fire 16 (Phase1Fire.lua:92-93), Undead 14 (Phase1Undead.lua:83), Water 7 (Phase1Water.lua:34), Air 9 (Phase1Air.lua:81-84).
+// A bossed-out-of-lockout copy is named "Shadow of <X>" (SHADOW_NAME in each script) and counts as the boss.
+const TRIALS = [
+  { id: 'earth',  label: 'Earth',  emoji: '🪨', y: [1500, 2000], need: null, boss: 'Terlok of Earth',      shadow: 'Shadow of Terlok',
+    mobs: ['a pile of living rubble', 'a rock shaped assassin'] },
+  { id: 'air',    label: 'Air',    emoji: '🌪', y: [1230, 1500], need: 9,    boss: 'Neimon of Air',        shadow: 'Shadow of Neimon',
+    mobs: ['an air phoenix noble', 'servitor of xegony'] },
+  { id: 'undead', label: 'Undead', emoji: '💀', y: [1000, 1230], need: 14,   boss: 'Rythor of the Undead', shadow: 'Shadow of Rythor',
+    mobs: ['an undead guardian', 'an undead protector'] },
+  { id: 'water',  label: 'Water',  emoji: '🌊', y: [725, 1000],  need: 7,    boss: 'Anar of Water',        shadow: 'Shadow of Anar',
+    mobs: ['a deepwater triloun', 'a triloun gatherer'] },
+  { id: 'fire',   label: 'Fire',   emoji: '🔥', y: [400, 725],   need: 16,   boss: 'Kazrok of Fire',       shadow: 'Shadow of Kazrok',
+    mobs: ['a flame mephit', 'an inferno mephit'] },
+];
+const _TRIAL_BY_MOB = new Map();
+for (const t of TRIALS) {
+  for (const n of t.mobs) _TRIAL_BY_MOB.set(n, { id: t.id, boss: false });
+  _TRIAL_BY_MOB.set(t.boss.toLowerCase(), { id: t.id, boss: true });
+  _TRIAL_BY_MOB.set(t.shadow.toLowerCase(), { id: t.id, boss: true });
+}
+const _trials = new Map();   // character (lower) → { t: { id → { kills, assassins, boss_dead } }, wall, last }
+function _trialRec(cl, now) {
+  let r = _trials.get(cl);
+  if (!r) { r = { t: {}, wall: 0, last: now }; _trials.set(cl, r); }
+  return r;
+}
+// The trial whose room holds this SERVER y, else null (the lobby, the walkways, another zone).
+function _trialIdAtY(y) {
+  const n = Number(y);
+  if (!Number.isFinite(n)) return null;
+  const t = TRIALS.find(x => n >= x.y[0] && n < x.y[1]);
+  return t ? t.id : null;
+}
+// One log line. `inZone` is the caller's answer to "is this character in the Plane of Time": a flame mephit exists elsewhere.
+function _trialsNoteLine(line, character, now, inZone) {
+  if (!line || !character || !inZone) return;
+  const cl = String(character).toLowerCase();
+  if (TRIALS_WALL_RX.test(line)) {
+    if (_ENC_PLAYER_CHAT_RX.test(line)) return;   // a pasted emote is not the zone's
+    const r = _trialRec(cl, now);
+    r.wall = Math.min(5, r.wall + 1); r.last = now;
+    return;
+  }
+  const dead = _deadMobNameFromLine(line);
+  if (!dead) return;
+  const hit = _TRIAL_BY_MOB.get(dead.toLowerCase());
+  if (!hit) return;
+  const r = _trialRec(cl, now);
+  const s = r.t[hit.id] || (r.t[hit.id] = { kills: 0, assassins: 0, boss_dead: false });
+  s.kills++;
+  if (hit.boss) s.boss_dead = true;
+  else if (dead.toLowerCase() === 'a rock shaped assassin') s.assassins++;
+  r.last = now;
+}
+// What the card says is coming, from the kill count and the script's thresholds.
+function _trialNext(id, s, done) {
+  const k = s ? s.kills : 0;
+  if (done) return 'Cleared';
+  if (id === 'earth') {
+    const a = s ? s.assassins : 0;
+    return a < 6 ? 'Terlok wakes at assassin 6 (' + a + '/6)' : 'Terlok is up: kill every spawn';   // Phase1Earth.lua:44-52
+  }
+  if (id === 'air') return k < 4 ? 'Neimon spawns at noble 4' : 'Neimon and the servitors are open';   // Phase1Air.lua:51-72
+  if (id === 'undead') {   // Phase1Undead.lua:62-92
+    if (k < 3) return 'Wave 2 at 3 kills';
+    if (k < 7) return 'Wave 3 at 7 kills';
+    if (k < 11) return 'Rythor and protectors open at 11';
+    return 'Kill the rest: 14 clears';
+  }
+  if (id === 'water') return 'Adds at Anar 90% and 45%; enrages at 20%';   // Phase1Water.lua:94-107 (no add at 20%)
+  if (id === 'fire') return k < 9 ? 'Kazrok wakes at 9 kills' : 'Adds at Kazrok 75, 50 and 25%';   // Phase1Fire.lua:96-137
+  return '';
+}
+// The rows, in the fixed order. `here` = the id of your room; `bossHp` = { id → hp_pct } from your own target.
+// `shared` (optional) = _trialsSharedFor(): the raid's highest count per trial lifts this Mimic's own; your own target's
+// health wins over a reported one. `own_hp` stays what this Mimic saw, so the post never echoes the raid back as its own.
+function _trialsRows(rec, here, bossHp, shared) {
+  return TRIALS.map(t => {
+    const own = rec ? rec.t[t.id] : null, sh = shared && shared[t.id] ? shared[t.id] : null;
+    const s = own || sh ? { kills: Math.max(own ? own.kills : 0, sh ? sh.kills : 0), assassins: Math.max(own ? own.assassins : 0, sh ? sh.assassins : 0) } : null;
+    const kills = s ? s.kills : 0;
+    const done = t.need != null && kills >= t.need ? true : null;
+    const ownHp = bossHp && bossHp[t.id] != null ? bossHp[t.id] : null;
+    const hp = ownHp != null ? ownHp : (sh && sh.hp != null ? sh.hp : null);
+    return { id: t.id, label: t.label, here: here === t.id, kills, need: t.need, next: _trialNext(t.id, s, done === true),
+      boss: { name: t.boss, hp_pct: hp }, done, mimics: sh ? sh.mimics : 0, own_hp: ownHp };
+  });
+}
+function _trialsSnapshot(character, now, ownOnly) {
+  if (!character) return null;
+  const cl = String(character).toLowerCase();
+  const k = Object.keys(_zealState || {}).find(c => c.toLowerCase() === cl);
+  const st = k ? _zealState[k] : null;
+  const inZone = !!st && Number(st.zone) === TRIALS_ZONE_ID;
+  let rec = _trials.get(cl) || null;
+  if (rec) {
+    // The attempt is over (the fail emote, or the clock ran out) after the last trial activity, or nothing happened for 2 h.
+    const clock = _encState.get(cl + '|potimeb');
+    if (now - rec.last > TRIALS_KEEP_MS || (clock && clock.state === 'over' && clock.endedAt > rec.last)) { _trials.delete(cl); rec = null; }
+  }
+  const zoneAt = _trialsNoteZone(cl, inZone, now);
+  if (!inZone && !rec) return null;
+  // The pipe's x is the server's y (the FRAMES note above _mapServerXY).
+  const sv = inZone ? _mapServerXY(st.loc) : null;
+  const here = sv ? _trialIdAtY(sv.y) : null;
+  const bossHp = {};
+  const m = _selfTargets.get(cl);
+  if (m) for (const e of m.values()) {
+    if (now - e.seen_at > TRIALS_BOSS_KEEP_MS) continue;
+    const hit = _TRIAL_BY_MOB.get(String(e.name).toLowerCase());
+    if (hit && hit.boss && e.hp_pct != null) bossHp[hit.id] = Math.round(e.hp_pct);
+  }
+  const shared = ownOnly ? null : _trialsSharedFor(now);
+  // ≈ the Phase 1 deadline from the earliest arrival this Mimic knows (its own or the raid's); null once it is past.
+  const first = [zoneAt, shared ? shared.zoneAt : null].filter(v => v != null);
+  const endsAt = first.length ? Math.min(...first) + TRIALS_HOUR_MS : null;
+  return { done: Math.max(rec ? rec.wall : 0, shared ? shared.wall : 0), of: TRIALS.length, shared: !!(shared && Object.keys(shared.rows).length),
+    zone_at: zoneAt, ends_at: endsAt != null && endsAt > now ? endsAt : null,
+    rows: _trialsRows(rec, here, bossHp, shared ? shared.rows : null) };
+}
+// ↺ on one trial's section: forget its kills (id), or every trial's (no id). The zone's wall count stays: the zone did that.
+function _trialsReset(id) {
+  let n = 0;
+  for (const rec of _trials.values()) {
+    if (id) { if (rec.t[id]) { delete rec.t[id]; n++; } }
+    else if (Object.keys(rec.t).length) { rec.t = {}; n++; }
+  }
+  return n;
+}
+// Shared across the raid (the guild lead, 2026-12-17: "it's what lets us do raid calling without full visibility to everyone").
+// Each Mimic in the zone posts one mark per trial it has counted to the bot's ring-marks store (zone potimeb, bot 4.1.53):
+// id = (trial index + 1) * 1,000,000 + a hash of the character, tag "k<kills> a<assassins> b<boss %> w<walls>", and x/y only
+// for the room it stands in. Every Mimic pulls the zone's marks and shows, per trial, the highest count any reporter has.
+// ⚠ A reset in game is not seen by the raid: press ↺ on each Mimic in that room, or the others' higher counts come back.
+const TRIALS_SYNC_MS        = 15 * 1000;        // at most one pull and one post this often
+const TRIALS_POST_KEEP_MS   = 60 * 1000;        // an unchanged report is re-sent this often, so "here" stays fresh
+const TRIALS_SHARE_FRESH_MS = 10 * 60 * 1000;   // a reporter's counts count this long after it last posted
+const TRIALS_HERE_FRESH_MS  = 2 * 60 * 1000;    // a reporter stands in a room for this long after it said so
+const _trialsSync = { marks: [], pulledAt: 0, pulling: false, flying: false, postAt: 0, sig: '', backoffUntil: 0 };
+function _trialMarkId(idx, character) {
+  let h = 0;
+  for (const c of String(character).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 999983;
+  return (idx + 1) * 1000000 + h + 1;
+}
+function _trialTag(s, hp, wall, zoneAt) {
+  let t = 'k' + (s ? s.kills : 0);
+  if (s && s.assassins) t += ' a' + s.assassins;
+  if (hp != null) t += ' b' + hp;
+  if (wall) t += ' w' + wall;
+  if (zoneAt) t += ' z' + Math.floor(zoneAt / 1000);   // when this character reached Time B (epoch seconds): the hour's start
+  return t;
+}
+// The Phase 1 hour (223077.lua: the instance is made at the first dial, Phase 1 is set up 45 s later (:877) and fails
+// 3,601 s after that (:1371-1372); the only warning is at thirty minutes left (:641-643)). The script prints nothing when
+// it starts, so the hour is estimated from the raid's EARLIEST arrival in Time B: each Mimic notes when its character got
+// there. A character away from the zone over 75 minutes starts a new arrival (a new attempt).
+const TRIALS_HOUR_MS = (45 + 3601) * 1000;
+const _trialsZoneIn = new Map();   // character (lower) → { at, seen }
+function _trialsNoteZone(cl, inZone, now) {
+  const z = _trialsZoneIn.get(cl);
+  if (!inZone) return z ? z.at : null;
+  if (!z || now - z.seen > 75 * 60 * 1000) { _trialsZoneIn.set(cl, { at: now, seen: now }); return now; }
+  z.seen = now;
+  return z.at;
+}
+// The zone's marks → { id → { kills, assassins, hp, hp_at, mimics } } and the highest wall count, from fresh reports only.
+function _trialsSharedFor(now) {
+  const out = {}; let wall = 0, zoneAt = null;
+  for (const m of _trialsSync.marks) {
+    const id = Math.trunc(Number(m && m.id)), idx = Math.floor(id / 1000000) - 1, seen = Number(m && m.seen_at);
+    if (!(idx >= 0 && idx < TRIALS.length) || !Number.isFinite(seen) || now - seen > TRIALS_SHARE_FRESH_MS) continue;
+    const tag = String(m.tag || ''), num = (rx) => { const x = tag.match(rx); return x ? Number(x[1]) : null; };
+    const t = TRIALS[idx].id, o = out[t] || (out[t] = { kills: 0, assassins: 0, hp: null, hp_at: 0, mimics: 0 });
+    const k = num(/\bk(\d{1,3})\b/), a = num(/\ba(\d{1,3})\b/), b = num(/\bb(\d{1,3})\b/), w = num(/\bw(\d)\b/);
+    if (k != null) o.kills = Math.max(o.kills, k);
+    if (a != null) o.assassins = Math.max(o.assassins, a);
+    if (b != null && b <= 100 && seen > o.hp_at) { o.hp = b; o.hp_at = seen; }
+    if (w != null) wall = Math.max(wall, Math.min(5, w));
+    const z = num(/\bz(\d{9,11})\b/);
+    if (z != null && z * 1000 <= now && now - z * 1000 < TRIALS_HOUR_MS + 30 * 60 * 1000) zoneAt = zoneAt == null ? z * 1000 : Math.min(zoneAt, z * 1000);
+    if (m.x != null && m.y != null && now - seen <= TRIALS_HERE_FRESH_MS) o.mimics++;
+  }
+  return { rows: out, wall, zoneAt };
+}
+// Every 5 s from the agent's tick: in the Plane of Time, pull the raid's marks and post this Mimic's own.
+function trialsSyncTick(now) {
+  if (typeof _ringSyncOn !== 'function' || !_ringSyncOn()) return null;
+  let ch = null;
+  for (const c of Object.keys(_zealState || {})) {
+    const st = _zealState[c];
+    if (st && now - (st.updatedAt || 0) < 60000 && Number(st.zone) === TRIALS_ZONE_ID) { ch = c; break; }
+  }
+  if (!ch) return null;
+  const S = _trialsSync;
+  if (!S.pulling && now >= S.backoffUntil && now - S.pulledAt >= TRIALS_SYNC_MS) {
+    S.pulling = true; S.pulledAt = now;
+    _mapSyncRequest('GET', '?zone=potimeb', null, (err, status, buf) => {
+      S.pulling = false;
+      if (err) return;
+      if (status === 404 || status === 400) { S.backoffUntil = Date.now() + 5 * 60 * 1000; return; }   // a bot without the zone yet
+      if (status !== 200) return;
+      try { const j = JSON.parse(buf.toString('utf8')); if (j && !j.shed && Array.isArray(j.marks)) S.marks = j.marks.slice(0, 200); } catch { /* the next pull asks again */ }
+    }, '/ring-marks');
+  }
+  if (S.flying || now < S.backoffUntil || now - S.postAt < TRIALS_SYNC_MS) return ch;
+  if (typeof _isGuestChar === 'function' && _isGuestChar(ch)) return ch;
+  const snap = _trialsSnapshot(ch, now, true);
+  const rec = _trials.get(String(ch).toLowerCase());
+  if (!snap) return ch;
+  const sv = _mapServerXY(_zealState[ch].loc);
+  const marks = [];
+  TRIALS.forEach((t, idx) => {
+    const s = rec ? rec.t[t.id] : null, row = snap.rows[idx];
+    if (!s && !row.here) return;
+    const m = { id: _trialMarkId(idx, ch), tag: _trialTag(s, row.own_hp, rec ? rec.wall : 0, snap.zone_at), seen_at: now, by: String(ch) };
+    if (row.here && sv) { m.x = Math.round(sv.x); m.y = Math.round(sv.y); }
+    marks.push(m);
+  });
+  if (!marks.length) return ch;
+  const sig = JSON.stringify(marks.map(m => [m.id, m.tag, m.x != null]));
+  if (sig === S.sig && now - S.postAt < TRIALS_POST_KEEP_MS) return ch;
+  S.flying = true; S.postAt = now;
+  _mapSyncRequest('POST', '', { zone: 'potimeb', marks }, (err, status) => {
+    S.flying = false;
+    if (!err && status >= 200 && status < 300) S.sig = sig;
+    else if (!err && (status === 404 || status === 400)) S.backoffUntil = Date.now() + 5 * 60 * 1000;
+  }, '/ring-marks');
+  return ch;
+}
+// ── end Plane of Time trials ─────────────────────────────────────────────────────────────────────────────────────────────────
 // ── Tower of Solusek Ro cauldrons (the guild lead, 2026-11-02: "add in for the command center timers the clicks for
 // the braziers for tower of solro after the mini bosses are completed") ─────────────────────────────────────────────
 // The game calls it a flaming cauldron, the raid calls it a brazier (the Command Center row says brazier; the
@@ -74256,6 +74668,11 @@ async function main() {
         try { _coirnavNoteLine(line, b.character, Date.now()); } catch { void 0; }
         // Scripted encounter clocks (data table; Ring of Fire first): same raw line, same live tail.
         try { _encNoteLine(line, b.character, Date.now()); } catch { void 0; }
+        // Plane of Time Phase 1 trials: kill counts per trial and the wall message, only while this character is in potimeb.
+        try {
+          const _tz = Object.keys(_zealState || {}).find(c => c.toLowerCase() === String(b.character).toLowerCase());
+          _trialsNoteLine(line, b.character, Date.now(), !!_tz && Number(_zealState[_tz].zone) === TRIALS_ZONE_ID);
+        } catch { void 0; }
         // Tower of Solusek Ro cauldrons: wing boss deaths and your clicks (live tail only).
         try { _solroNoteLine(line, b.character, Date.now()); } catch { void 0; }
         // Corpse DM: your own death, with where the corpse lies (live tail only, so a backfill of an old

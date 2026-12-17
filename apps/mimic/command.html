@@ -322,6 +322,10 @@
   .cn-card .cn-reset{float:right;cursor:pointer;color:rgb(154 164 173);border:1px solid rgb(48 54 61);border-radius:8px;padding:0 6px}
   .cn-card .cn-reset:hover{color:rgb(230 237 243);border-color:rgb(154 164 173)}
   .cn-card .cn-reset.armed{background:rgb(248 113 113);border-color:rgb(248 113 113);color:rgb(13 17 23);font-weight:700}
+  .tr-card .tr-sec{border-top:1px solid rgb(48 54 61);padding:2px 0}
+  .tr-card .tr-head{font-size:12px;line-height:1.7;cursor:pointer;user-select:none;color:rgb(230 237 243)}
+  .tr-card .tr-sec.here .tr-head{font-weight:700}
+  .tr-card .tr-note{font-weight:400;font-size:11px;color:rgb(154 164 173)}
   .cn-card .cn-line.bad{color:rgb(248 113 113);font-weight:700}
   /* drag/lock/setup chrome — shared pattern. */
   #drag-controls{display:none;position:fixed;top:4px;left:4px;gap:4px;z-index:60}
@@ -628,6 +632,60 @@
     return '<span class="sec-toggle" data-wp-interact data-collapse-key="' + esc(key) + '" title="'
          + (col ? 'Expand' : 'Collapse') + ' this section">'
          + (col ? '▸' : '▾') + ' ' + esc(label) + cnt + '</span>';
+  }
+
+  // Plane of Time trial sections: the room you stand in is open, the other four are folded. The collapse store only knows
+  // "collapsed", so a parallel "expanded" set (wp_cmd_expanded) answers for the rooms you are NOT in. Both are consulted at
+  // render time, never read from the DOM (#content is rebuilt every poll).
+  var _expandedSections = {};
+  try { _expandedSections = JSON.parse(localStorage.getItem('wp_cmd_expanded') || '{}') || {}; } catch (e) { _expandedSections = {}; }
+  function _trialOpen(id, here){ return here ? !_collapsedSections['trial-' + id] : !!_expandedSections['trial-' + id]; }
+  function _trialToggle(id, here){
+    var open = _trialOpen(id, here), key = 'trial-' + id;
+    if (here) _collapsedSections[key] = open; else _expandedSections[key] = !open;
+    try { localStorage.setItem('wp_cmd_collapsed', JSON.stringify(_collapsedSections)); localStorage.setItem('wp_cmd_expanded', JSON.stringify(_expandedSections)); } catch (e) {}
+  }
+  var TRIAL_EMOJI = { earth: '🪨', air: '🌪', undead: '💀', water: '🌊', fire: '🔥' };
+  // The agent sends state.trials in Plane of Time only (or for 2 h after a trial was seen): { done, of, rows[] } with one
+  // generic row per trial. Unknown boss health reads "?", never 0. Same input, same HTML.
+  function trialsHtml(t, nowMs){
+    if (!t || !t.rows || !t.rows.length) return '';
+    var rows = [], i;
+    for (i = 0; i < t.rows.length; i++) if (t.rows[i].here) rows.push(t.rows[i]);
+    for (i = 0; i < t.rows.length; i++) if (!t.rows[i].here) rows.push(t.rows[i]);
+    // ≈ time left: the Phase 1 hour counted from the raid's earliest arrival in Time B (the script prints no start line).
+    var left = '';
+    if (t.ends_at && t.ends_at > nowMs) {
+      var ls = Math.ceil((t.ends_at - nowMs) / 1000);
+      left = ' · ≈' + Math.floor(ls / 60) + ':' + (ls % 60 < 10 ? '0' : '') + (ls % 60) + ' left';
+    }
+    var h = '<div class="card cn-card tr-card"><div class="head" title="Time left is estimated from the first raider to reach Time B; the server warns once, at thirty minutes left">⚔ Time trials · ' + t.done + '/' + t.of + ' done' + left + '</div>';
+    for (i = 0; i < rows.length; i++) {
+      var r = rows[i], open = _trialOpen(r.id, !!r.here);
+      var count = r.need ? r.kills + '/' + r.need : r.kills + ' kills';
+      // Another room comes from the raid: the highest count any Mimic there reported, its boss, and how many Mimics stand in it.
+      var bits = [];
+      if (r.kills > 0) bits.push(count);
+      if (r.boss && r.boss.hp_pct != null) bits.push((r.boss.name || 'boss').split(' ')[0] + ' ' + r.boss.hp_pct + '%');
+      if (r.mimics) bits.push(r.mimics + ' Mimic' + (r.mimics === 1 ? '' : 's') + ' here');
+      var note = r.here ? 'you are here' : (bits.length ? bits.join(' · ') : 'no Mimic there yet');
+      h += '<div class="tr-sec' + (r.here ? ' here' : '') + '"><div class="tr-head" role="button" data-wp-interact data-trial-toggle="' + esc(r.id) + '" data-trial-here="' + (r.here ? '1' : '0') + '" title="'
+        + (open ? 'Collapse' : 'Expand') + ' this trial">' + (open ? '▾' : '▸') + ' ' + (TRIAL_EMOJI[r.id] || '') + ' ' + esc(r.label)
+        + (r.done ? ' ✓' : '') + (open ? '' : ' <span class="tr-note">· ' + esc(note) + '</span>') + '</div>';
+      if (open) {
+        var pct = r.need ? Math.max(0, Math.min(100, Math.round(r.kills * 100 / r.need))) : 0;
+        var armed = typeof visArmed === 'function' && visArmed('trial-reset-' + r.id, nowMs);
+        h += '<div class="cn-row"><b>' + esc(count) + '</b>' + (r.need ? '<span class="cn-bar"><i style="width:' + pct + '%"></i></span>' : '<span class="cn-bar"></span>')
+          + '<span class="cn-reset' + (armed ? ' armed' : '') + '" role="button" data-wp-interact data-trial-reset="' + esc(r.id) + '" title="Forget the kills counted for this trial">'
+          + (armed ? 'press again to reset' : '↺ reset') + '</span></div>';
+        if (r.next) h += '<div class="cn-line">' + esc(r.next) + '</div>';
+        h += '<div class="cn-line">' + esc(r.boss && r.boss.name ? r.boss.name : 'Boss') + ' · '
+          + (r.boss && r.boss.hp_pct != null ? esc(r.boss.hp_pct) + '%' : '?')
+          + (r.mimics ? ' · ' + esc(r.mimics) + ' Mimic' + (r.mimics === 1 ? '' : 's') + ' here' : '') + '</div>';
+      }
+      h += '</div>';
+    }
+    return h + '</div>';
   }
 
   // Divine Intervention (#50) as compact chips beside the HEALER MANA header
@@ -982,6 +1040,15 @@
     function mmss(sec){ sec = Math.max(0, sec); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
     function win(a, b){ return mmss(Math.round((Number(a) - nowMs) / 1000)) + '-' + mmss(Math.round((Number(b) - nowMs) / 1000)); }
     var label = esc(v.label || 'Event');
+    if (v.kind === 'deadline') {
+      // Plane of Time: the attempt clock. deadline_at is null until the first hourglass message (or after a late-phase renewal).
+      if (v.state === 'over') return '<div class="coirnav encclock done"><span>' + label + ' attempt over</span></div>';
+      var dl = v.deadline_at != null ? Math.round((Number(v.deadline_at) - nowMs) / 1000) : null;
+      var hms = dl == null ? null : Math.floor(Math.max(0, dl) / 3600) + ':' + String(Math.floor(Math.max(0, dl) % 3600 / 60)).padStart(2, '0') + ':' + String(Math.max(0, dl) % 60).padStart(2, '0');
+      var ph = v.phase != null ? ' · phase ' + Number(v.phase) : '';
+      return '<div class="coirnav encclock' + (dl != null && dl <= 1800 ? ' crit' : '') + '"><span>⏳ ' + label + ph + ' · '
+           + (hms ? 'closes in <span class="n">' + hms + '</span>' : 'time left shows at the next hourglass message') + '</span></div>';
+    }
     if (v.state === 'over') return '<div class="coirnav encclock done"><span>' + label + ' over · reached wave ' + (Number(v.wave) || 0) + '</span></div>';
     var parts = ['🔥 ' + label + ' · wave ' + (Number(v.wave) || 0)];
     if (v.next_min_at != null) parts.push('next <span class="n">' + win(v.next_min_at, v.next_max_at) + '</span>');
@@ -1446,6 +1513,7 @@
     html += zoneFlagsHtml(s.zone_flags);
     html += councilHtml(s.council, Date.now());
     councilSpeak(s.council);
+    html += trialsHtml(s.trials, Date.now());
 
     // Raid-wide DA/invuln broadcasts — every tank currently reporting status
     // via their own raid-chat macro (a member's ">> DA up << 18 secs" etc),
@@ -1836,6 +1904,25 @@
         creset.textContent = 'resetting…';
         fetch('http://127.0.0.1:' + PORT + '/api/council/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
           .then(function(r){ if (!r.ok) throw new Error('reset ' + r.status); tick(); }).catch(function(){ creset.textContent = '↺ failed'; });
+        return;
+      }
+      // Plane of Time trials: fold or open one section, or forget one trial's kills (two presses, like the council reset).
+      var trtog = e.target && e.target.closest ? e.target.closest('[data-trial-toggle]') : null;
+      if (trtog) {
+        e.preventDefault(); e.stopPropagation();
+        _trialToggle(trtog.getAttribute('data-trial-toggle'), trtog.getAttribute('data-trial-here') === '1');
+        if (_lastState) render(_lastState);
+        return;
+      }
+      var trreset = e.target && e.target.closest ? e.target.closest('[data-trial-reset]') : null;
+      if (trreset) {
+        e.preventDefault(); e.stopPropagation();
+        var trId = trreset.getAttribute('data-trial-reset'), trNow = Date.now();
+        if (!visArmed('trial-reset-' + trId, trNow)) { _visArm = { key: 'trial-reset-' + trId, until: trNow + VIS_ARM_MS }; if (_lastState) render(_lastState); return; }
+        _visArm = null;
+        trreset.textContent = 'resetting…';
+        fetch('http://127.0.0.1:' + PORT + '/api/trials/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: trId }) })
+          .then(function(r){ if (!r.ok) throw new Error('reset ' + r.status); tick(); }).catch(function(){ trreset.textContent = '↺ failed'; });
         return;
       }
       var hmore = e.target && e.target.closest ? e.target.closest('.hail-more') : null;

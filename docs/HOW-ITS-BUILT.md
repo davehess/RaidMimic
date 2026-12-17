@@ -505,6 +505,13 @@ current target. **Overlay:** the bottom bar exists only on untargeted rows (drai
 6 s, mob-tick marks when known, steady green when held near); the row says "hurt" with the reading's age and has the Map's ☠ killed
 (`POST /api/map-kill`). Keys `wp_ext_hold_secs`, `wp_ext_near_dist` are shared options in `setupBundle.js`.
 
+### Plane of Time trial sections in the Command Center, shared (agent 4.1.37 · bot 4.1.53, 2026-12-17)
+One section per Phase 1 trial, your room open by itself, the others one line each with the raid's count, boss health and Mimics
+there; the header counts the Phase 1 hour down. Agent: the `TRIALS` block in `packages/wolfpack-logsync/index.js`
+(`_trialsNoteLine` from the live tail, `_trialsSnapshot` → `trials` on `/api/command-center`, `trialsSyncTick` every 5 s posting
+and pulling the same ring-marks store below with zone `potimeb`, `POST /api/trials/reset`). Overlay: `trialsHtml` in
+`apps/mimic/command.html` (expanded set `wp_cmd_expanded`). Tests `test/time-trials.test.js`.
+
 ### Rathe Council spawn-id board: ring marks the raid shares (bot 4.1.31 · web 2.2.59, 2026-12-07)
 Every Mimic in `poearthb` posts which clock point a councilman spawned on, mez or no mez, its tag, its last position and its ten-minute mez run to `POST /api/agent/ring-marks` and reads the raid's back with `GET ?zone=` (`utils/ringMarks.js`: merge rules, 3 h keep, bot memory written through to `bot_kv` `ring_marks:<zone>`). Agent side: `ringNote` / `_ringMem` / `_ringMezRuns` in `packages/wolfpack-logsync/index.js` (beta). Web (on beta first): the panel at the top of `https://b.wolfpack.quest/pop/raid` (`web/app/pop/raid/RatheCouncilPanel.tsx`, route `web/app/api/raid/ring-marks/route.ts`, pure half `web/lib/ringMarks.ts`). Tests `test/ring-marks.test.js`, `test/ring-marks-web.test.js`.
 
