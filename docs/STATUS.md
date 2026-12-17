@@ -197,10 +197,10 @@ next touch one rather than assuming a missing row means a missing doc.
   **Painted (beta, the guild lead's Desk pick C "painted tiles"):** every room is built from sprites cut out of Gemini art
   sheets the guild lead generated (`web/public/tribunal/`, ~1.1 MB webp; `paintedKit.tsx` places floor blocks, wall runs,
   props, class figures and monsters in each room's iso projection). The stair tower is the painted tower image; workers and
-  the party are class figures (female versions only for the classes whose sheet read as female: not monk, shadow knight,
-  rogue or necromancer); judges sit on thrones; a release's boss is a monster picked by component (`monsterFor`). One sheet
+  the party are class figures (female versions only for the classes whose sheet read as female: not shadow knight,
+  rogue or necromancer; the monk was redrawn and added); judges sit on thrones; a release's boss is a monster picked by component (`monsterFor`). One sheet
   monster was left out as too close to another game's protected creature. Open: the scene is small on a phone; the Raid
-  Mimic logo in this style; redraws of the four skipped female figures.
+  Mimic logo in this style; redraws of the three skipped female figures.
 - **🧪 2026-12-17 — raidmimic.com menus know your guilds (web, beta).** The guild lead: *"the menus should be dynamic - i'm
   already a raid leader i should be able to build in on here."* `myGuildRoles()` (one cached read per request: hub
   owner/officer roles, plus the built-in guild for its site officers) feeds `sectionsFor()` in `raidmimicNav.ts`; a leader's
