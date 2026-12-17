@@ -37,6 +37,20 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'web-2-2-86-2026-12-17',
+    title: 'Web 2.2.86',
+    version: 'Web 2.2.86',
+    date: '2026-12-17',
+    headline: 'The Pack office is now a dungeon hall, with the Tribunal in its own room and each release as the boss.',
+    features: [
+      { name: 'Dungeon hall', blurb: 'Feedback reports work at war tables in a torch-lit hall, releases wait as chests by the portcullis, and a dungeon master walks the floor.' },
+      { name: 'The Tribunal room', blurb: 'Six judges sit in a chamber up the stairs and give each change its verdict.' },
+      { name: 'Release bosses', blurb: 'A change that passes waits by the door and fights its release with the other changes in it, as a party. A big change takes on its release alone.' },
+      { name: 'More on each report', blurb: 'Click a worker to see when the report was filed and from which app, when an officer first saw it, and each step to the beta and to live.' },
+    ],
+    fixes: [],
+  },
+  {
     key: 'web-2-2-83-2026-12-17',
     title: 'Web 2.2.83',
     version: 'Web 2.2.83 · Bot 4.1.52',
