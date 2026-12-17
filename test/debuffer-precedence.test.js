@@ -186,6 +186,22 @@ describe('a clock an hour ahead is put back, or the landing is dropped', () => {
     expect(row.remaining_secs).toBe(3954);    // the relay's row is not mutated
   });
 
+  // The guild lead, 2026-12-16 raid: "mimic target info is being a little slow today counting down". The relay answer is
+  // cached up to 6 s and its time left was shown as served, so another raider's debuff froze, then jumped.
+  it('_sanitizeRemoteBuffs counts a relay row down from when the answer arrived', () => {
+    const h = build();
+    const row = { name: 'Tashania', observed_at_ms: now - 10000, total_secs: 240, remaining_secs: 230 };
+    const [a] = h._sanitizeRemoteBuffs([row], now + 4000, null, now);
+    expect(a.remaining_secs).toBe(226);       // 4 s after the answer, 4 s less
+    expect(row.remaining_secs).toBe(230);     // the cached row is not mutated
+    // Without the fetch time (the Rathe mez reader), the row is shown as served, as before.
+    expect(h._sanitizeRemoteBuffs([row], now + 4000, null)[0]).toBe(row);
+    // It never counts below zero, and a row with no time left stays as it is.
+    expect(h._sanitizeRemoteBuffs([{ ...row, observed_at_ms: now - 238000, remaining_secs: 2 }], now + 5000, null, now)[0].remaining_secs).toBe(0);
+    const open = { name: 'Harmony', observed_at_ms: now - 10000, total_secs: null, remaining_secs: null };
+    expect(h._sanitizeRemoteBuffs([open], now + 4000, null, now)[0]).toBe(open);
+  });
+
   it('_sanitizeRemoteBuffs drops what cannot be placed and leaves a sane row as the same object', () => {
     const h = build();
     const sane = { name: 'Tashania', observed_at_ms: now - 5000, total_secs: 240, remaining_secs: 235 };
@@ -274,7 +290,7 @@ describe('the debuff list: the debuffer\'s row replaces a bystander\'s of the sa
 describe('the wiring', () => {
   const clean = stripJs(agent);
   it('Target Info clock-corrects the relay, feeds the badge, and applies the precedence before merging', () => {
-    expect(clean).toContain('_sanitizeRemoteBuffs((ctb && Array.isArray(ctb.buffs)) ? ctb.buffs : [], nowRelay, _curIdForRelay)');
+    expect(clean).toContain('_sanitizeRemoteBuffs((ctb && Array.isArray(ctb.buffs)) ? ctb.buffs : [], nowRelay, _curIdForRelay, ctb && ctb.at)');
     expect(clean).toContain('_noteRemoteCasterSlows(st.target_name, remoteOk)');
     expect(clean).toContain('_applyDebufferPrecedence(targetBuffsFor(tnameLower, _curIdForRelay), remoteOk)');
   });

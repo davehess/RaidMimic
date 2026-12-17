@@ -571,6 +571,12 @@ next touch one rather than assuming a missing row means a missing doc.
   line). Not done: tags (no `/tag` parsing exists); distance needs Zeal's `target_loc` (target within 250). Whether Zeal's writes
   reach the disk is measured outside the page (Process Monitor: Paging I/O writes to `zeal_live_*`). Also: Watch a raid no longer
   leaks a reconnecting socket when Watch is pressed twice (Flame trial note).
+- **🧪 Target Info: relayed debuffs count down every second (2026-12-17, agent 4.1.31 on `beta`)**: the guild lead, raid night:
+  *"mimic target info is being a little slow today counting down"*. Rows from other raiders come from the bot's target-buffs
+  relay, cached 6 s (`TARGET_BUFFS_TTL_MS`), and `_sanitizeRemoteBuffs` passed their `remaining_secs` through as served, so they
+  froze and then jumped. It now ages each row by the time since the answer arrived (the cache entry's `at`, both this PC's
+  clock, so a PC clock off the server's moves nothing). The Rathe mez reader passes no fetch time and is unchanged.
+  `test/debuffer-precedence.test.js`.
 - **🧪 The Mimic tab on /live answers wolfpack.quest and raidmimic.com (2026-12-16, agent 4.1.30 on `beta`)**: /live went to
   production and raidmimic.com the same day (web 2.2.77), but the agent's `WEB_BRIDGE_ORIGINS` held only `b.wolfpack.quest`. It
   now also lists `https://wolfpack.quest`, `https://raidmimic.com`, `https://www.raidmimic.com` and `https://b.raidmimic.com`, each
