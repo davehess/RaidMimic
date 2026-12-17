@@ -335,12 +335,17 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
       const [[x, y], ms] = path[0], [fx, fy] = at0;
       at0 = [x, y];
       later(30, () => { setWalkMs(reduce ? 0 : ms); setFace(facingTo(x - fx, y - fy)); setHero([x, y]); });
-      later(ms + 60, () => (path.length > 1 ? walk(path.slice(1), done) : done()));
+      // At the end of a walk it stops: the same way round, in a standing pose.
+      later(ms + 60, () => {
+        if (path.length > 1) { walk(path.slice(1), done); return; }
+        setFace(f => ({ view: f.view === 'walkBack' ? 'back' : f.view === 'side' ? 'front' : f.view, flip: f.flip }));
+        done();
+      });
     };
     walk(legs(UP_STAIRS), () => {
       // Arrived: turn round to face the judges, who sit behind the spot.
       const mid = at(...MIDDLE);
-      setFace(facingTo(mid[0] - STAND[0], mid[1] - STAND[1]));
+      setFace(facingTo(mid[0] - STAND[0], mid[1] - STAND[1], true));
       // Each verdict in turn: the judge's sign, and what the ruling found when it says (the guild lead, 2026-12-17: "we don't
       // see why they're failing or passing in the tribunal and what gets corrected"). A verdict with words stays up long
       // enough to read.
@@ -450,7 +455,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
             const [x, y] = fightAt(k);
             return (
               <g key={m.title}>
-                <g style={{ transform: `translate(${x + (lunge ? 18 : 0)}px, ${y}px)`, transition: 'transform 120ms' }}><Hero big={m.big} cls={partyClass(k)} face={facingTo(BOSS_AT[0] - x, BOSS_AT[1] - y)} /></g>
+                <g style={{ transform: `translate(${x + (lunge ? 18 : 0)}px, ${y}px)`, transition: 'transform 120ms' }}><Hero big={m.big} cls={partyClass(k)} face={facingTo(BOSS_AT[0] - x, BOSS_AT[1] - y, true)} /></g>
                 <Chip x={x} y={y + 6 + (k % 2) * 20} text={short(m.title)} />
               </g>
             );
