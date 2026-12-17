@@ -1,0 +1,301 @@
+// test/time-trials.test.js — the Plane of Time Phase 1 trial sections of the Command Center (the guild lead, 2026-12-17).
+//
+// Server scripts: potimeb/encounters/Phase1{Earth,Air,Undead,Water,Fire}.lua and potimeb/223077.lua at SecretsOTheP/quests b4b932f.
+// Runs the agent's REAL _trialsNoteLine / _trialsRows / _trialsSnapshot / _trialsReset (sliced from the source) and the overlay's
+// REAL trialsHtml. The log lines are the plain death text the live tail sees.
+// Run: npx vitest run test/time-trials.test.js
+
+import { describe, it, expect, beforeEach } from 'vitest';
+import path from 'node:path';
+import { readSource, sliceBlock, AGENT_INDEX, ROOT } from './_source-slice.js';
+
+const agentSrc = readSource(AGENT_INDEX);
+const deathBlock = sliceBlock(agentSrc, 'const _DEATH_SLAIN_BY_RX', '  return null;\n}\n');
+const mapBlock = sliceBlock(agentSrc, 'function _mapServerXY(loc) {', '\n}\n');
+const chatRx = sliceBlock(agentSrc, 'const _ENC_PLAYER_CHAT_RX = ', '\n');
+const trialBlock = sliceBlock(agentSrc, 'const TRIALS_ZONE_ID', '// ── end Plane of Time trials');
+
+let zeal, selfT, encState, T;
+beforeEach(() => {
+  zeal = {}; selfT = new Map(); encState = new Map();
+  // eslint-disable-next-line no-new-func
+  T = new Function('_zealState', '_selfTargets', '_encState', deathBlock + '\n' + mapBlock + '\n' + chatRx + '\n' + trialBlock
+    + '\nreturn { note: _trialsNoteLine, rows: _trialsRows, snap: _trialsSnapshot, reset: _trialsReset, at: _trialIdAtY, trials: _trials, TRIALS,'
+    + ' sync: _trialsSync, shared: _trialsSharedFor, tag: _trialTag, markId: _trialMarkId, HOUR: TRIALS_HOUR_MS };')(zeal, selfT, encState);
+});
+
+const WHO = 'Aldenmar';
+const t0 = Date.UTC(2026, 11, 17, 21, 0, 0);
+const line = (text) => `[Thu Dec 17 21:00:00 2026] ${text}`;
+const slain = (mob, now = t0) => T.note(line(`${mob} has been slain by Brackwyn!`), WHO, now, true);
+const row = (id, now = t0) => { const s = T.snap(WHO, now); return s ? s.rows.find(r => r.id === id) : null; };
+// The pipe's x is the server's y, so a server y of 900 (Water) is a pipe x of 900.
+const standAt = (serverY) => { zeal[WHO] = { zone: 223, loc: { x: serverY, y: 40, z: 496 } }; };
+
+describe('rooms by server y (223077.lua:69-76)', () => {
+  it('maps each band, edges included on the low side, and null outside', () => {
+    expect([400, 724, 725, 999, 1000, 1229, 1230, 1499, 1500, 1999].map(T.at))
+      .toEqual(['fire', 'fire', 'water', 'water', 'undead', 'undead', 'air', 'air', 'earth', 'earth']);
+    expect([399, 2000, NaN, null].map(T.at)).toEqual([null, null, null, null]);
+  });
+  it('reads your room from the pipe x (the swap), not the pipe y', () => {
+    zeal[WHO] = { zone: 223, loc: { x: 1100, y: 500, z: 0 } };   // server y 1100 = Undead; reading pipe y 500 would say Fire
+    expect(T.snap(WHO, t0).rows.filter(r => r.here).map(r => r.id)).toEqual(['undead']);
+  });
+  it('has no room outside the zone, and no card without a zone or trial data', () => {
+    zeal[WHO] = { zone: 222, loc: { x: 1100, y: 0, z: 0 } };
+    expect(T.snap(WHO, t0)).toBeNull();
+  });
+});
+
+describe('kill counting (names are unique per trial)', () => {
+  it('counts each trial\'s mobs and its boss, shadows included', () => {
+    standAt(900);
+    slain('a flame mephit'); slain('an inferno mephit'); slain('Kazrok of Fire'); slain('Shadow of Kazrok');
+    slain('a deepwater triloun'); slain('Anar of Water');
+    slain('an undead guardian'); slain('an undead protector'); slain('Rythor of the Undead');
+    slain('An Air Phoenix Noble'); slain('Servitor of Xegony');
+    slain('a pile of living rubble'); slain('a rock shaped assassin'); slain('Terlok of Earth');
+    expect(['fire', 'water', 'undead', 'air', 'earth'].map(id => row(id).kills)).toEqual([4, 2, 3, 2, 3]);
+  });
+  it('ignores other mobs, other zones and player chat', () => {
+    standAt(900);
+    slain('a decaying skeleton');
+    T.note(line('a flame mephit has been slain by Brackwyn!'), WHO, t0, false);
+    expect(T.snap(WHO, t0).rows.every(r => r.kills === 0)).toBe(true);
+  });
+  it('counts a death that arrives as "died."', () => {
+    standAt(900);
+    T.note(line('a flame mephit died.'), WHO, t0, true);
+    expect(row('fire').kills).toBe(1);
+  });
+  it('done only at the success count: fire 16, undead 14, water 7, air 9; earth never', () => {
+    standAt(900);
+    for (let i = 0; i < 15; i++) slain('a flame mephit');
+    expect(row('fire').done).toBeNull();
+    slain('Kazrok of Fire');
+    expect(row('fire').done).toBe(true);
+    for (let i = 0; i < 7; i++) slain('a deepwater triloun');
+    expect(row('water').done).toBe(true);
+    for (let i = 0; i < 14; i++) slain('an undead guardian');
+    expect(row('undead').done).toBe(true);
+    for (let i = 0; i < 8; i++) slain('Servitor of Xegony');
+    expect(row('air').done).toBeNull();
+    slain('Neimon of Air');
+    expect(row('air').done).toBe(true);
+    for (let i = 0; i < 30; i++) slain('a rock shaped assassin');
+    expect(row('earth').done).toBeNull();
+    expect(row('earth').need).toBeNull();
+  });
+  it('the wall message counts trials done, capped at 5, and not a pasted emote', () => {
+    standAt(900);
+    const wall = 'Ethereal mists gather at the far wall, causing it fade in and out of focus.';
+    T.note(line(wall), WHO, t0, true);
+    T.note(line(wall), WHO, t0, true);
+    T.note(line(`Brackwyn says, '${wall}'`), WHO, t0, true);
+    expect(T.snap(WHO, t0).done).toBe(2);
+    for (let i = 0; i < 9; i++) T.note(line(wall), WHO, t0, true);
+    expect(T.snap(WHO, t0).done).toBe(5);
+  });
+});
+
+describe('next text follows the script thresholds', () => {
+  it('fire wakes at 9, undead waves at 3, 7 and 11, air at noble 4, earth at assassin 6', () => {
+    standAt(900);
+    expect(row('fire').next).toBe('Kazrok wakes at 9 kills');
+    for (let i = 0; i < 9; i++) slain('a flame mephit');
+    expect(row('fire').next).toBe('Adds at Kazrok 75, 50 and 25%');
+    expect(row('undead').next).toBe('Wave 2 at 3 kills');
+    for (let i = 0; i < 3; i++) slain('an undead guardian');
+    expect(row('undead').next).toBe('Wave 3 at 7 kills');
+    for (let i = 0; i < 4; i++) slain('an undead guardian');
+    expect(row('undead').next).toBe('Rythor and protectors open at 11');
+    expect(row('air').next).toBe('Neimon spawns at noble 4');
+    for (let i = 0; i < 4; i++) slain('An Air Phoenix Noble');
+    expect(row('air').next).toBe('Neimon and the servitors are open');
+    for (let i = 0; i < 5; i++) slain('a rock shaped assassin');
+    expect(row('earth').next).toBe('Terlok wakes at assassin 6 (5/6)');
+    slain('a rock shaped assassin');
+    expect(row('earth').next).toBe('Terlok is up: kill every spawn');
+  });
+  it('water has adds at 90 and 45, an enrage at 20 and no third add (Phase1Water.lua:94-107)', () => {
+    standAt(900);
+    expect(row('water').next).toBe('Adds at Anar 90% and 45%; enrages at 20%');
+  });
+});
+
+describe('boss health comes from your own target, unknown is null', () => {
+  it('null with no target; a number from the matching boss; stale reads drop out', () => {
+    standAt(900);
+    expect(row('fire').boss).toEqual({ name: 'Kazrok of Fire', hp_pct: null });
+    selfT.set(WHO.toLowerCase(), new Map([['n:kazrok of fire', { name: 'Kazrok of Fire', spawn_id: 7, hp_pct: 62.4, seen_at: t0 - 5000 }]]));
+    expect(row('fire').boss.hp_pct).toBe(62);
+    expect(row('water').boss.hp_pct).toBeNull();
+    expect(row('fire', t0 + 120000).boss.hp_pct).toBeNull();
+  });
+  it('a Shadow boss target counts as the boss, and a null hp stays null (not 0)', () => {
+    standAt(900);
+    selfT.set(WHO.toLowerCase(), new Map([['n:shadow of anar', { name: 'Shadow of Anar', spawn_id: null, hp_pct: null, seen_at: t0 }]]));
+    expect(row('water').boss.hp_pct).toBeNull();
+    selfT.set(WHO.toLowerCase(), new Map([['n:shadow of anar', { name: 'Shadow of Anar', spawn_id: null, hp_pct: 0, seen_at: t0 }]]));
+    expect(row('water').boss.hp_pct).toBe(0);
+  });
+});
+
+describe('lifetime, reset', () => {
+  it('keeps data for 2 h after leaving the zone, then clears', () => {
+    standAt(900); slain('a flame mephit');
+    zeal[WHO] = { zone: 202, loc: { x: 0, y: 0, z: 0 } };
+    expect(T.snap(WHO, t0 + 3600e3)).not.toBeNull();
+    expect(T.snap(WHO, t0 + 3600e3).rows.every(r => !r.here)).toBe(true);
+    expect(T.snap(WHO, t0 + 2 * 3600e3 + 1)).toBeNull();
+  });
+  it('clears when the attempt clock reports over after the last activity, not before it', () => {
+    standAt(900); slain('a flame mephit');
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'over', endedAt: t0 - 1000 });
+    expect(row('fire').kills).toBe(1);   // the clock ended before this kill: a new attempt
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'over', endedAt: t0 + 1000 });
+    expect(T.snap(WHO, t0 + 2000).rows.every(r => r.kills === 0)).toBe(true);
+  });
+  it('reset forgets one trial only; no id forgets all; the wall count stays', () => {
+    standAt(900);
+    slain('a flame mephit'); slain('a deepwater triloun');
+    T.note(line('Ethereal mists gather at the far wall, causing it fade in and out of focus.'), WHO, t0, true);
+    T.reset('fire');
+    expect(row('fire').kills).toBe(0);
+    expect(row('water').kills).toBe(1);
+    T.reset(null);
+    expect(row('water').kills).toBe(0);
+    expect(T.snap(WHO, t0).done).toBe(1);
+  });
+  it('rows keep a fixed shape and order', () => {
+    standAt(900);
+    const s = T.snap(WHO, t0);
+    expect(s.rows.map(r => r.id)).toEqual(['earth', 'air', 'undead', 'water', 'fire']);
+    expect(Object.keys(s.rows[0]).sort()).toEqual(['boss', 'done', 'here', 'id', 'kills', 'label', 'mimics', 'need', 'next', 'own_hp']);
+    expect(s.of).toBe(5);
+  });
+});
+
+// ── the overlay ──────────────────────────────────────────────────────────────────────────────────────────────────
+const cmd = readSource(path.join(ROOT, 'apps', 'mimic', 'command.html'));
+const uiBlock = sliceBlock(cmd, '  var _expandedSections = {};', "    return h + '</div>';\n  }");
+function makeUi(collapsed = {}, expanded = {}, armed = null) {
+  // eslint-disable-next-line no-new-func
+  return new Function('esc', '_collapsedSections', 'visArmed', 'localStorage', uiBlock + '\nreturn { html: trialsHtml, toggle: _trialToggle, open: _trialOpen, collapsed: _collapsedSections, expanded: _expandedSections };')(
+    (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),
+    collapsed, (k) => k === armed, { getItem: (k) => (k === 'wp_cmd_expanded' ? JSON.stringify(expanded) : null), setItem: () => {} });
+}
+function state(hereId) {
+  standAt(hereId === 'fire' ? 500 : 900);
+  const s = T.snap(WHO, t0);
+  return s;
+}
+const heads = (html) => [...html.matchAll(/data-trial-toggle="(\w+)"/g)].map(m => m[1]);
+
+describe('trialsHtml', () => {
+  it('draws nothing without state', () => {
+    const ui = makeUi();
+    expect(ui.html(null, t0)).toBe('');
+    expect(ui.html({ rows: [] }, t0)).toBe('');
+  });
+  it('is byte-stable for the same input', () => {
+    const ui = makeUi(); const s = state('water');
+    expect(ui.html(s, t0)).toBe(ui.html(JSON.parse(JSON.stringify(s)), t0));
+  });
+  it('puts your room first, then Earth, Air, Undead, Water, Fire; the header says n/5 done', () => {
+    const ui = makeUi(); const s = state('water');
+    const h = ui.html(s, t0);
+    expect(heads(h)).toEqual(['water', 'earth', 'air', 'undead', 'fire']);
+    expect(h).toContain('Time trials · 0/5 done');
+    expect(heads(ui.html(state('fire'), t0))[0]).toBe('fire');
+    standAt(10);   // in the zone, in no room
+    expect(heads(ui.html(T.snap(WHO, t0), t0))).toEqual(['earth', 'air', 'undead', 'water', 'fire']);
+  });
+  it('opens your room and folds the rest; a collapsed here room folds; an expanded other room opens', () => {
+    const s = state('water');
+    let h = makeUi().html(s, t0);
+    expect(h.match(/data-trial-reset=/g).length).toBe(1);
+    expect(h).toContain('data-trial-reset="water"');
+    expect(h).not.toContain('you are here');   // an open room draws its body, not the folded note
+    h = makeUi({ 'trial-water': true }).html(s, t0);
+    expect(h).not.toContain('data-trial-reset=');
+    expect(h).toContain('· you are here');
+    h = makeUi({}, { 'trial-fire': true }).html(s, t0);
+    expect(h).toContain('data-trial-reset="fire"');
+    expect(h).toContain('data-trial-reset="water"');
+  });
+  it('a folded row is one line: "no Mimic there yet", or the count once seen', () => {
+    standAt(900);
+    slain('a flame mephit'); slain('a flame mephit');
+    const h = makeUi().html(T.snap(WHO, t0), t0);
+    expect(h).toContain('· no Mimic there yet');
+    expect(h).toContain('· 2/16');
+  });
+  it('toggling flips the right store: here uses collapsed, others use expanded', () => {
+    const ui = makeUi();
+    expect(ui.open('water', true)).toBe(true);
+    ui.toggle('water', true);
+    expect(ui.collapsed['trial-water']).toBe(true);
+    expect(ui.open('water', true)).toBe(false);
+    expect(ui.open('fire', false)).toBe(false);
+    ui.toggle('fire', false);
+    expect(ui.expanded['trial-fire']).toBe(true);
+    expect(ui.open('fire', false)).toBe(true);
+    ui.toggle('fire', false);
+    expect(ui.open('fire', false)).toBe(false);
+  });
+  it('boss health reads "?" when unknown, the number when known; the reset arms on the first press', () => {
+    const s = state('water');
+    expect(makeUi().html(s, t0)).toContain('Anar of Water · ?');
+    selfT.set(WHO.toLowerCase(), new Map([['n:anar of water', { name: 'Anar of Water', spawn_id: 1, hp_pct: 44, seen_at: t0 }]]));
+    expect(makeUi().html(T.snap(WHO, t0), t0)).toContain('Anar of Water · 44%');
+    expect(makeUi({}, {}, 'trial-reset-water').html(s, t0)).toContain('press again to reset');
+    expect(makeUi().html(s, t0)).toContain('↺ reset');
+  });
+  it('every clickable carries the hover handshake, and no text is under 11px', () => {
+    const h = makeUi({}, { 'trial-fire': true }).html(state('water'), t0);
+    for (const m of h.matchAll(/<[^>]*role="button"[^>]*>/g)) expect(m[0]).toContain('data-wp-interact');
+    expect(cmd.match(/\.tr-card[^{]*\{[^}]*font-size:(\d+)px/g).every(r => Number(r.match(/(\d+)px/)[1]) >= 11)).toBe(true);
+  });
+});
+
+describe('shared across the raid (ring-marks zone potimeb)', () => {
+  const mk = (idx, who, tag, ago = 0, xy = false) => ({ id: T.markId(idx, who), tag, seen_at: t0 - ago, by: who, ...(xy ? { x: 40, y: 1700 } : {}) });
+  it('a mark id carries its trial and stays inside the store\'s int4 range; the tag fits the 32-character cap', () => {
+    expect(Math.floor(T.markId(4, 'Brackwyn') / 1e6) - 1).toBe(4);
+    expect(T.markId(4, 'Brackwyn')).toBeLessThan(2147483647);
+    expect(T.markId(0, 'Brackwyn')).not.toBe(T.markId(0, 'Corvale'));
+    const tag = T.tag({ kills: 16, assassins: 12 }, 100, 5, t0);
+    expect(tag.length).toBeLessThanOrEqual(32);
+    expect(tag).toBe('k16 a12 b100 w5 z' + Math.floor(t0 / 1000));
+  });
+  it('takes the highest count per trial, the newest boss health, the most walls and the earliest arrival; stale reports drop out', () => {
+    T.sync.marks = [mk(0, 'Brackwyn', 'k5 a3 b80 z' + Math.floor((t0 - 600000) / 1000), 30000, true),
+      mk(0, 'Corvale', 'k7 a4 b64 w2', 1000, true), mk(1, 'Rethlan', 'k2', 11 * 60 * 1000)];
+    const s = T.shared(t0);
+    expect(s.rows.earth).toMatchObject({ kills: 7, assassins: 4, hp: 64, mimics: 2 });
+    expect(s.rows.air).toBeUndefined();   // older than ten minutes
+    expect(s.wall).toBe(2);
+    expect(s.zoneAt).toBe(Math.floor((t0 - 600000) / 1000) * 1000);
+  });
+  it('the raid lifts your own count; your own target\'s health wins; another room shows its count, boss and Mimics folded', () => {
+    standAt(900);
+    slain('a pile of living rubble');
+    T.sync.marks = [mk(0, 'Corvale', 'k7 a4 b64', 1000, true)];
+    const r = row('earth');
+    expect(r).toMatchObject({ kills: 7, mimics: 2 - 1, own_hp: null });
+    expect(r.boss.hp_pct).toBe(64);
+    expect(r.next).toBe('Terlok wakes at assassin 6 (4/6)');
+    const h = makeUi().html(T.snap(WHO, t0), t0);
+    expect(h).toContain('· 7 kills · Terlok 64% · 1 Mimic here');
+  });
+  it('the header counts the hour down from the earliest arrival, and drops it once it is past', () => {
+    standAt(900);
+    T.snap(WHO, t0 - 60000);   // arrived a minute ago
+    const s = T.snap(WHO, t0);
+    expect(s.ends_at).toBe(t0 - 60000 + T.HOUR);
+    expect(makeUi().html(s, t0)).toContain('≈' + Math.floor((T.HOUR - 60000) / 60000) + ':');
+    expect(T.snap(WHO, t0 - 60000 + T.HOUR + 1).ends_at).toBeNull();
+  });
+});

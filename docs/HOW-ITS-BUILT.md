@@ -517,6 +517,13 @@ current target. **Overlay:** the bottom bar exists only on untargeted rows (drai
 6 s, mob-tick marks when known, steady green when held near); the row says "hurt" with the reading's age and has the Map's ☠ killed
 (`POST /api/map-kill`). Keys `wp_ext_hold_secs`, `wp_ext_near_dist` are shared options in `setupBundle.js`.
 
+### Plane of Time trial sections in the Command Center, shared (agent 4.1.37 · bot 4.1.53, 2026-12-17)
+One section per Phase 1 trial, your room open by itself, the others one line each with the raid's count, boss health and Mimics
+there; the header counts the Phase 1 hour down. Agent: the `TRIALS` block in `packages/wolfpack-logsync/index.js`
+(`_trialsNoteLine` from the live tail, `_trialsSnapshot` → `trials` on `/api/command-center`, `trialsSyncTick` every 5 s posting
+and pulling the same ring-marks store below with zone `potimeb`, `POST /api/trials/reset`). Overlay: `trialsHtml` in
+`apps/mimic/command.html` (expanded set `wp_cmd_expanded`). Tests `test/time-trials.test.js`.
+
 ### Rathe Council spawn-id board: ring marks the raid shares (bot 4.1.31 · web 2.2.59, 2026-12-07)
 Every Mimic in `poearthb` posts which clock point a councilman spawned on, mez or no mez, its tag, its last position and its ten-minute mez run to `POST /api/agent/ring-marks` and reads the raid's back with `GET ?zone=` (`utils/ringMarks.js`: merge rules, 3 h keep, bot memory written through to `bot_kv` `ring_marks:<zone>`). Agent side: `ringNote` / `_ringMem` / `_ringMezRuns` in `packages/wolfpack-logsync/index.js` (beta). Web (on beta first): the panel at the top of `https://b.wolfpack.quest/pop/raid` (`web/app/pop/raid/RatheCouncilPanel.tsx`, route `web/app/api/raid/ring-marks/route.ts`, pure half `web/lib/ringMarks.ts`). Tests `test/ring-marks.test.js`, `test/ring-marks-web.test.js`.
 
@@ -1481,8 +1488,15 @@ Tests: `test/feedback-log-slice.test.js` (agent + card), `test/feedback-ingest.t
   (`DIALOG_START_STOPS`) and the saved-progress line (1270, the 2026-12-15 checkpoint) name the next phase; a late-phase renewal
   (776-779) clears the time until the next warning; the two-minute shutdown (1020) sets 2:00; the fail emote (`[1]`) ends it.
   Not drawn: the start (no line; the first warning lands ~2 s after Phase 1 begins), the 6 d 18 h guild cycle, the Phase 5
-  "room guards may return in…" timer, Quarm's death dropping the instance to 1 h, and each phase's wave cadence
-  (`potimeb/encounters/*.lua`, not read yet). No live capture of these lines exists; they are matched as plain zone emotes.
+  "room guards may return in…" timer and Quarm's death dropping the instance to 1 h. No live capture of these lines exists;
+  they are matched as plain zone emotes.
+  **There is no per-phase wave clock to draw** (`potimeb/encounters/*.lua` read 2026-12-17): Phases 1-5 advance on kills and
+  health percentages, never on a timer (Phase1Earth/Fire/Undead/Water and Phase2 set no timer at all; Air and Phase 3 only a
+  buff and an anti-kite pulse). The timed parts are elsewhere and are candidates, not built: the phase-change dialogue (one
+  emote every 3 s, `223077.lua:1275`; the next phase opens 42/33/15/21/18 s after the first line, P1→P2 … P5→P6); Quarm's AoE
+  (first 10 s after engage, then 25-33 s, reset to 30 s at each head explosion, `Phase6.lua:46,158,238`; the three head emotes
+  135/143/150 anchor the reset, engage has no line); Quarm's vortices every 25 s from engage (no line); and the eject 41 s after
+  "Suddenly in a bright flash a feminine figure appears before you." (`Phase6.lua:299-340`, printed within 125 units only).
 - **Chat never moves a clock (agent 4.1.36)**: `_ENC_PLAYER_CHAT_RX` drops say/tell/shout/auction/channel lines (one-word
   speaker or "You", a verb, a comma and a quote) before any entry sees them; the scripted gods speak with two-word names. From the
   3.3.2 Lashing trial.

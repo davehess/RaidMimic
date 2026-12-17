@@ -106,6 +106,17 @@ next touch one rather than assuming a missing row means a missing doc.
 
 ## The work ledger
 
+- **🧪 2026-12-17 — Plane of Time trials in the Command Center, shared across the raid (agent 4.1.37 on beta; bot 4.1.53 on
+  main).** The guild lead: *"each of the trials in the command center collapsible like we do with others (rathe) and be able to
+  focus in on them. We're going to end up splitting out groups"*; picked B (whole raid) the same evening. One section per trial;
+  the room you stand in (Zeal position, server-y bands from `223077.lua:69-76`) opens by itself, the rest fold to one line.
+  Kills per trial come from death lines (names unique per trial; counts from `Phase1*.lua` at b4b932f: Fire 16, Undead 14,
+  Air 9, Water 7, Earth open-ended), boss health from your own target. Each Mimic posts one mark per trial to the ring-marks
+  store (zone `potimeb`, the bot's only change), and every Mimic shows the raid's highest count, newest boss health and how
+  many Mimics stand in each room. The header counts the Phase 1 hour (45 s + 3,601 s, `223077.lua:877, 1371`) down from the
+  raid's earliest arrival in Time B, since the script prints nothing at the start. Open: an in-game trial reset is not seen
+  (press ↺ on each Mimic in that room); death lines out of range are missed unless a Mimic stands in that room; the store's
+  200-mark zone cap allows about 40 raiders reporting all five trials (Flame note). `test/time-trials.test.js`.
 - **🧪 2026-12-17 — Each Rathe Councilman gets his own parse (agent 4.1.33, beta; bot + database half pending).** The guild
   lead, after the 2026-12-16 win: *"we're missing a bunch of fights from tonight"*. Cause: all twelve councilmen are one NPC
   (id 222003), so the agent pooled them by name, the bot merged them by npc ± 30 min and each raider's upload overwrote the
@@ -134,7 +145,8 @@ next touch one rather than assuming a missing row means a missing doc.
 - **✅ 2026-12-17 — the Tribunal is live (web 2.2.88).** The guild lead said put it live: everything in the Tribunal
   entries below (the painted dungeon, the one-way story, findings on screen, the facings, attack frames for four classes,
   the phone camera) is now at `/tribunal` on main; `/office` redirects. Still `[beta]` at the top until the guild lead says
-  it is settled. Open: attack sheets for the other eight classes.
+  it is settled. Attack sheets for the other eight classes landed on beta the same evening (96 frames; front rows drawn
+  facing right mirrored, each sheet scaled by its shortest front frame); they reach main with the one-scale map.
 
 - **✅ 2026-12-17 — Pack office, a members-only page at `/office` [beta] (web 2.2.82).** The guild lead: *"a visual of
   these changes going through in a graphical version in the form of a little sims-minigame … a GM account watching over
@@ -528,9 +540,11 @@ next touch one rather than assuming a missing row means a missing doc.
   rows (they only count when they moved). Graduates with the next Mimic cut.
 - **🧪 Plane of Time attempt clock on the Command Center (2026-12-17, agent 4.1.36, beta)**: the guild lead: *"if there are
   pertinent timers to have for time we need to have those in command center"*. Phase + "closes in H:MM:SS" from the zone's
-  hourglass emotes (`potimeb/223077.lua` at quests b4b932f); encounter clocks now ignore chat. Open: each phase's wave cadence
-  (`potimeb/encounters/*.lua`, the session could not list that folder), the Phase 5 guard-return timer, a live capture to confirm
-  the emotes print as plain lines, and the clocks in the relay `cc` so /live watchers see them. `docs/HOW-ITS-BUILT.md`.
+  hourglass emotes (`potimeb/223077.lua` at quests b4b932f); encounter clocks now ignore chat. Phases 1-5 have no wave clock
+  (kill- and health-driven; the encounter scripts were read). Open: the timed parts that remain (phase-change dialogue
+  countdown, Quarm's AoE and the post-Quarm 41 s eject; candidates listed in `docs/HOW-ITS-BUILT.md`), the Phase 5
+  guard-return timer, a live capture to confirm the emotes print as plain lines, and the clocks in the relay `cc` so /live
+  watchers see them.
 - **✅ Mimic 3.3.2 stable (2026-12-17, agent 4.1.35)**: the guild lead: *"push the rest of beta up into a new point release and
   repark"*. File-level graduation of beta's `apps/mimic` and `packages/wolfpack-logsync` (beta at deb980b5) with eleven tests, through
   the six trials. Carries: the Ring of Fire encounter clock (§726), Coirnav at 25 min, Your cooldowns chips and skill-press

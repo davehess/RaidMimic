@@ -116,6 +116,25 @@ const ATK: Record<string, [number, number, number]> = {
   rogueA1: [161, 160, 84], rogueA2: [203, 153, 139], rogueA3: [175, 160, 108], rogueK1: [158, 163, 90],
   rogueK2: [202, 168, 52], rogueK3: [203, 163, 95], rogueFA1: [138, 159, 65], rogueFA2: [207, 147, 125],
   rogueFA3: [210, 160, 118], rogueFK1: [144, 163, 94], rogueFK2: [202, 157, 59], rogueFK3: [178, 164, 79],
+  // the second batch: front rows drawn facing right were mirrored so every front frame faces down-left; each sheet is scaled by
+  // its shortest front frame, since a raised staff or a spell makes the follow-through taller than the body. The shaman's
+  // ground ring sits under the feet, so those frames stand a little high.
+  rangerA1: [119, 162, 55], rangerA2: [150, 163, 76], rangerA3: [206, 160, 126], rangerK1: [127, 160, 61], rangerK2: [151, 182, 68], rangerK3: [195, 181, 73],
+  rangerFA1: [114, 160, 68], rangerFA2: [125, 171, 78], rangerFA3: [216, 160, 143], rangerFK1: [121, 158, 60], rangerFK2: [133, 179, 54], rangerFK3: [219, 176, 73],
+  monkA1: [117, 161, 51], monkA2: [155, 160, 99], monkA3: [154, 167, 64], monkK1: [114, 160, 62], monkK2: [139, 161, 52], monkK3: [152, 163, 68],
+  monkFA1: [112, 160, 51], monkFA2: [141, 161, 87], monkFA3: [147, 166, 67], monkFK1: [105, 159, 62], monkFK2: [125, 162, 38], monkFK3: [148, 161, 64],
+  bardA1: [125, 162, 64], bardA2: [183, 160, 64], bardA3: [161, 160, 66], bardK1: [115, 169, 56], bardK2: [170, 167, 68], bardK3: [137, 168, 103],
+  bardFA1: [128, 164, 61], bardFA2: [174, 160, 110], bardFA3: [169, 164, 104], bardFK1: [117, 166, 56], bardFK2: [176, 163, 73], bardFK3: [152, 164, 65],
+  clericA1: [151, 199, 69], clericA2: [188, 175, 128], clericA3: [164, 160, 104], clericK1: [139, 185, 68], clericK2: [199, 172, 62], clericK3: [152, 170, 50],
+  clericFA1: [137, 189, 64], clericFA2: [194, 164, 113], clericFA3: [152, 160, 74], clericFK1: [142, 183, 82], clericFK2: [199, 168, 56], clericFK3: [141, 166, 53],
+  wizardA1: [149, 181, 89], wizardA2: [239, 163, 173], wizardA3: [241, 160, 172], wizardK1: [131, 169, 61], wizardK2: [217, 173, 52], wizardK3: [234, 166, 68],
+  wizardFA1: [144, 183, 84], wizardFA2: [221, 166, 156], wizardFA3: [229, 160, 166], wizardFK1: [114, 172, 43], wizardFK2: [200, 180, 50], wizardFK3: [216, 168, 62],
+  enchanterA1: [134, 160, 75], enchanterA2: [241, 179, 156], enchanterA3: [224, 160, 133], enchanterK1: [126, 164, 56], enchanterK2: [240, 175, 90], enchanterK3: [224, 164, 95],
+  enchanterFA1: [137, 160, 74], enchanterFA2: [206, 182, 137], enchanterFA3: [201, 160, 110], enchanterFK1: [129, 161, 58], enchanterFK2: [189, 187, 57], enchanterFK3: [200, 161, 95],
+  necromancerA1: [162, 182, 62], necromancerA2: [264, 160, 184], necromancerA3: [216, 164, 143], necromancerK1: [156, 181, 65], necromancerK2: [245, 170, 71], necromancerK3: [146, 174, 64],
+  necromancerFA1: [151, 174, 45], necromancerFA2: [257, 160, 200], necromancerFA3: [219, 163, 162], necromancerFK1: [165, 177, 66], necromancerFK2: [248, 185, 60], necromancerFK3: [116, 179, 50],
+  shamanA1: [159, 169, 88], shamanA2: [218, 160, 84], shamanA3: [184, 162, 84], shamanK1: [150, 171, 76], shamanK2: [217, 154, 118], shamanK3: [185, 168, 96],
+  shamanFA1: [141, 170, 63], shamanFA2: [225, 164, 106], shamanFA3: [189, 160, 96], shamanFK1: [138, 170, 61], shamanFK2: [236, 156, 119], shamanFK3: [189, 164, 96],
 };
 /** The attack frame `frame` (1-3) for figure `name` facing `back` or front, or null when it has no attack sheet yet. */
 export function attackFrame(name: string, back: boolean, frame: number): string | null {
