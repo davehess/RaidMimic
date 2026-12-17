@@ -195,6 +195,33 @@ A web browser with no Mimic and no account can WATCH a code party.
   name (damage, healing, roster HP, trigger-fire text, timers). Treat a code like a link to the party's overlay, share it
   accordingly. `/health` is unchanged.
 
+## Command Center summary `cc` (1.4.0)
+
+A `pub` frame may carry an optional `cc`: a small summary of the raid's Command Center (the engaged mob and its HP, the main
+tank, the council card, defensives, healer mana, who needs a rez). Viewers and members both get it as `view.cc`.
+
+- **No positions.** No x/y/z, distance or range anywhere. Every key is checked against the contract at every level and the
+  object is rebuilt field by field; any key outside it makes the whole `cc` invalid.
+- **A bad `cc` costs only the `cc`.** Validation is separate from the rest of the frame: the frame's numbers, roster, fires and
+  timers still count. Strings are trimmed, length-capped and free of control characters; percentages are clamped 0..100;
+  times outside now ± 7 days become null; lists are capped (council rows 12, the other lists 20, over a cap is invalid).
+- **One sender's `cc`, as a whole object.** The relay keeps each member's last `cc` and stamps its `at` with the relay's
+  own receive time; the sender's `at` is only validated (more than 5 s ahead of the relay's clock is invalid), never used to rank.
+  The view shows one sender's: a guild member's outranks a guest's or a raidmimic.com player's (`trusted`, from the session's
+  scope), then a fresh one (under 15 s) beats a stale one, then one with the fight in it (an engaged mob or the council card)
+  beats one with only lists, then the newest. The sender the view showed last keeps the slot while
+  its `cc` is fresh and nobody outranks it, so two raiders' agents do not take turns. A frame without `cc` leaves the member's
+  earlier one in place; a member's `cc` outlives the member until it is 2 minutes old; a party keeps at most 96 (a full
+  party of 72 plus 24 who left), and over that a guest's or player's goes first, so joining and leaving under new names
+  cannot push a guild member's out. Text fields (`warn`, `what`, names) are checked for length and control characters
+  only: a viewer must render them as text, never as markup (`readCc` on the website does). In auto mode each
+  member's view picks among its mutual set the same way.
+  Why (Lashing trial, 2026-12-16): the first draft kept the `cc` with the largest sender `at`, so one member sending `at` = now + 5 s on
+  every frame was always the freshest and locked every other sender out. Among untrusted senders the first one shown still keeps
+  the slot while it sends; a guild member's `cc` replaces it at once.
+- **`stale: true`** is added to the view's `cc` once it is older than 15 s. A view with no live `cc` has no `cc` key.
+- The `cc` is carried for every tier: it is raid state, not a per-player stat.
+
 ## Not built
 
 The Railway project's own domain beyond the default, applying the migration if not yet applied, and a way for an operator to grant
