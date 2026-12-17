@@ -66,7 +66,7 @@ module.exports = {
           value: [
             '`/pvpkill <mob> [timer_hours]` — Record a PVP mob kill with optional respawn timer',
             '`/pvpunkill <mob>` — Remove a PVP mob kill record',
-            '`/quake [time]` — Set a quake time to reset all PVP mob timers; posts 1-hour notice',
+            '`/quake [time]` — Set a quake time: killed PVP raid targets repop (ones still alive stay up); posts 1-hour notice',
             '`/pvprole [silent]` — Toggle your @PVP role; omit `silent` to announce in PVP channel',
             '`/pvpalert <zone>` — Ping @PVP with a zone howl; others click 🐺 Howl! to join',
           ].join('\n'),

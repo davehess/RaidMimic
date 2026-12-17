@@ -55,7 +55,7 @@ export function genericDef(e: PopEvent): SplitsDef {
 }
 
 const EXPLICIT: Record<string, SplitsDef> = {
-  // Guardian of Coirnav dies (the 15-minute clock starts) -> the three real minibosses in any order -> Coirnav.
+  // Guardian of Coirnav dies (the 25-minute clock starts) -> the three real minibosses in any order -> Coirnav.
   // The 75th fiend is not a row (the fiends are not event mobs), so there is no moment for it.
   'powater-coirnav': {
     slug: 'powater-coirnav',

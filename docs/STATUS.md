@@ -139,6 +139,14 @@ next touch one rather than assuming a missing row means a missing doc.
   boss trusts uploaders' spawn ids; unlist it if phantom encounters appear (splits already made stay split). The setting
   has no field on /admin/overlays yet.
 
+- **✅ 2026-12-17 — Project Quarm's 2026-12-15 patch applied (bot 4.1.52, web 2.2.83, on main).** Words and data only, each
+  change checked against the server's scripts (quests b4b932f, EQMacEmu f574ce0): Coirnav 25 minutes (warnings 20/22/24, 15
+  adds every 72 s), Mystical Arbitor 2 hours, Binden needs no Quintessence of Knowledge, a Phase 3 checkpoint when Phase 2
+  completes, the Air rainbow portal (1 hour, Prismatic Recluses for anyone else), quake copy (a quake repops KILLED raid
+  targets; every 7 to 10 days, 8-hour window) and mem blur every 45 to 60 s in Earth A, Earth B and Air (`quest-scripted.json`
+  mechanics re-read at b4b932f; `quest-mechanics.js` now reads a `math.random(a, b)` timer). Left alone: Hedge Maze / Keeper of
+  Sorrows flags (waiting on the guild lead), Blade of War odds, councilman and Air loot (mirror predates the patch), click-buff
+  durations. Open: `commands/quake.js` embeds still say every PVP timer resets. DECISIONS §724.
 - **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
   lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
   exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just
