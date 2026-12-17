@@ -574,7 +574,7 @@ next touch one rather than assuming a missing row means a missing doc.
   line). Not done: tags (no `/tag` parsing exists); distance needs Zeal's `target_loc` (target within 250). Whether Zeal's writes
   reach the disk is measured outside the page (Process Monitor: Paging I/O writes to `zeal_live_*`). Also: Watch a raid no longer
   leaks a reconnecting socket when Watch is pressed twice (Flame trial note).
-- **🧪 A character's inventory page shows all 30 bank bags (2026-12-17, web 2.2.81 on `beta`)**: the guild lead: *"the
+- **✅ A character's inventory page shows all 30 bank bags (2026-12-17, web 2.2.81 on `beta`, then `main` the same night)**: the guild lead: *"the
   website is missing the last 6 bags it looks like on the bank"*. `/character/<name>/inventory` built the bank from Bank1..24
   while Quarm's bank has 30 (uploads reach `Bank30`). It now counts up to the highest Bank slot uploaded, at least 30, at
   most 100 (`highestSlot`, `web/lib/inventorySlots.ts`). `/me/inventory` and the agent never capped it.

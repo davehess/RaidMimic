@@ -41,7 +41,6 @@ export const releases: Release[] = [
     title: 'Web 2.2.81',
     version: 'Web 2.2.81',
     date: '2026-12-17',
-    channel: 'beta',
     headline: 'A character\'s inventory page shows all 30 bank bags.',
     features: [],
     fixes: ['The bank on a character\'s inventory page stopped at bag 24, so the last six bank bags never showed.'],
