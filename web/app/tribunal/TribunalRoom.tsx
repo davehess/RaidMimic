@@ -243,13 +243,13 @@ function Judge({ i }: { i: number }) {
 // ---- the change (a hero) and the release boss (a painted monster, paintedKit.tsx) ----------------------------------------
 // Origin is the feet of both, so a position is a spot on the floor. A normal change is a warrior (or the class `cls` names,
 // so a party is mixed); a big change, which solos its release, is the paladin, drawn larger. The painted figures face down-left;
-// `face` turns one any of four ways, front or back view, mirrored or not (the guild lead, 2026-12-17: "We need to get each one
-// in different angles").
+// `face` turns one any of six ways, front, back or side view, mirrored or not (the guild lead, 2026-12-17: "We need to get each
+// one in different angles").
 function Hero({ big, cls, face = FRONT }: { big: boolean; cls?: string; face?: Facing }) {
   return (
     <>
       <ellipse cy="2" rx={big ? 22 : 14} ry={big ? 7 : 5} fill="rgba(0,0,0,.3)" />
-      <Figure name={big ? 'paladin' : (cls ?? 'warrior')} h={big ? 84 : 52} flip={face.flip} back={face.back} />
+      <Figure name={big ? 'paladin' : (cls ?? 'warrior')} h={big ? 84 : 52} flip={face.flip} view={face.view} />
     </>
   );
 }
@@ -284,7 +284,8 @@ function Bubble({ say }: { say: NonNullable<Say> }) {
   );
 }
 
-export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = []): { layer: ReactNode; controls: ReactNode } {
+/** `focus` is where the story is happening, for the phone camera (OfficeSceneIso.tsx); null when nothing is on. */
+export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = []): { layer: ReactNode; controls: ReactNode; focus: Pt | null } {
   // A release's queued changes are one stepper entry (the party stands together).
   const cases = useMemo(() => allCases.filter((c, i) => c.end !== 'queued' || allCases.findIndex(o => o.end === 'queued' && o.release === c.release) === i), [allCases]);
   const [cur, setCur] = useState(0);
@@ -327,8 +328,8 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
       return;
     }
     const mine = Math.max(0, partyOf(allCases, f).findIndex(m => m.title === f.title));
-    // The walker faces where it is going: its back going up the screen (a flight up, into a room), its front coming down,
-    // mirrored to the side it heads.
+    // The walker faces where it is going: in profile across a floor, its back climbing a flight or going into a room, its
+    // front coming down, mirrored to the side it heads.
     let at0: Pt = HOME;
     const walk = (path: [Pt, number][], done: () => void) => {
       const [[x, y], ms] = path[0], [fx, fy] = at0;
@@ -393,7 +394,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
   }, [cur, run, cases.length]);
 
   const go = (d: number) => { auto.current = false; setCur(k => (k + d + n) % n); };
-  if (!c) return { layer: null, controls: null };
+  if (!c) return { layer: null, controls: null, focus: null };
 
   const solo = c.big, queued = c.end === 'queued';
   const bs = solo ? 1.4 : 1;
@@ -505,5 +506,11 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
         : banner && <p className="mt-1 text-sm text-text">{banner}</p>}
     </>
   );
-  return { layer, controls };
+  // The camera follows the walker; otherwise it holds on the fight, the queue, the victors' hall or the judges.
+  const focus: Pt = heroOn ? hero
+    : fight === 'live' || fight === 'dead' ? [(BOSS_AT[0] + fightAt(0)[0]) / 2, BOSS_AT[1] - 30]
+    : won ? VSPOTS[0]
+    : queued ? queueAt(0)
+    : STAND;
+  return { layer, controls, focus };
 }

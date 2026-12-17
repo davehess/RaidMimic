@@ -210,8 +210,12 @@ next touch one rather than assuming a missing row means a missing doc.
   answered was not written down, and the page says so), the Coirnav clock from its commit. Each verdict's finding shows as a
   bubble in the room and as a list under the scene; the scene moves on when a case's story ends instead of every 30 s.
   Every class has a female figure now; the agent's boss is a stone beetle and a big change fighting alone meets an ogre; the
-  painted Raid Mimic chest keeps the release queue. Open: the scene is small on a phone; figures have only front views
-  (mirrored for the other side), so true back views need a Gemini sheet.
+  painted Raid Mimic chest keeps the release queue. **Third pass:** back views and side profiles for every class, male and
+  female (`<class>B`, `<class>S`, `F` before the letter for the female figure): a figure shows one of six facings
+  (`facingTo` / `facingOf` in `paintedKit.tsx`), profile across a floor, back up a flight, front coming down; the champion
+  turns to face the judges. On a phone (≤ 640 px) the scene zooms 2.4× and follows the story (the walker, the judges, the
+  fight, the victors' hall, or the worker just tapped), with a Whole map / Follow button; desktop is unchanged. Art on beta
+  is about 1.7 MB of webp.
 - **🧪 2026-12-17 — raidmimic.com menus know your guilds (web, beta).** The guild lead: *"the menus should be dynamic - i'm
   already a raid leader i should be able to build in on here."* `myGuildRoles()` (one cached read per request: hub
   owner/officer roles, plus the built-in guild for its site officers) feeds `sectionsFor()` in `raidmimicNav.ts`; a leader's

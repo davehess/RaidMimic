@@ -43,6 +43,17 @@ export default function OfficeSceneIso({ workers, parcels, board, cases }: { wor
     });
   }, [workers]);
 
+  // The phone camera (the whole map is about ten pixels a figure at phone width): on a narrow screen the scene zooms in and
+  // follows the story, or the worker just picked; "Whole map" turns it off. Desktop always shows the whole map.
+  const [narrow, setNarrow] = useState(false);
+  const [follow, setFollow] = useState(true);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 640px)');
+    const on = () => setNarrow(mq.matches);
+    on(); mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+
   const [sel, setSel] = useState(-1);
   const selRef = useRef(-1);
   selRef.current = sel;
@@ -157,12 +168,30 @@ export default function OfficeSceneIso({ workers, parcels, board, cases }: { wor
   theme.extras.forEach(e => items.push({ key: e.key, d: e.d, node: <g key={e.key} data-d={e.d} pointerEvents="none">{e.node}</g> }));
   items.sort((a, b) => a.d - b.d);
 
+  // The camera: scale ZOOM about the focus, held inside the map's edges.
+  const ZOOM = 2.4;
+  const target = sel >= 0 && placed[sel] ? toIso(placed[sel].gx, placed[sel].gy) : tri.focus;
+  let cam: string | undefined;
+  if (narrow && follow && target) {
+    const hw = VB_W / (2 * ZOOM), hh = VB_H / (2 * ZOOM);
+    const fx = Math.min(VB_X + VB_W - hw, Math.max(VB_X + hw, target[0]));
+    const fy = Math.min(VB_Y + VB_H - hh, Math.max(VB_Y + hh, target[1] - 40));
+    cam = `translate(${VB_X + VB_W / 2}px, ${VB_Y + VB_H / 2}px) scale(${ZOOM}) translate(${-fx}px, ${-fy}px)`;
+  }
+
   return (
     <>
       <style>{BOB_CSS + (theme.css ?? '')}</style>
-      <div className="rounded-xl overflow-hidden border border-border" style={{ background: theme.bg }}>
+      <div className="relative rounded-xl overflow-hidden border border-border" style={{ background: theme.bg }}>
+        {narrow && (
+          <button type="button" onClick={() => setFollow(f => !f)}
+            className="absolute right-2 top-2 z-10 min-h-[44px] rounded-md border border-border bg-panel px-3 text-sm text-text focus-visible:outline focus-visible:outline-2">
+            {follow ? 'Whole map' : 'Follow'}
+          </button>
+        )}
         <svg viewBox={`${VB_X} ${VB_Y} ${VB_W} ${VB_H}`} role="img" aria-label={theme.aria} className="block w-full h-auto" fontFamily="inherit">
           <rect x={VB_X} y={VB_Y} width={VB_W} height={VB_H} fill={theme.bg} />
+          <g style={{ transform: cam, transformOrigin: '0 0', transition: 'transform 900ms ease-in-out' }}>
           <Shell board={board} parcelsEmpty={parcels.length === 0} />
           {/* desks, workers, parcels, props and the GM, nearest last */}
           <g ref={layerRef}>
@@ -179,6 +208,7 @@ export default function OfficeSceneIso({ workers, parcels, board, cases }: { wor
             <text ref={bubText} x="12" y="22" fill={ART.ink} fontSize="14" fontWeight="700" />
           </g>
           {tri.layer}
+          </g>
         </svg>
       </div>
       {tri.controls}
