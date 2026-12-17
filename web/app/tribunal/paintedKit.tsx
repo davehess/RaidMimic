@@ -75,10 +75,16 @@ export function Prop({ name, x, y, w, opacity }: { name: PropName; x: number; y:
 // many-eyed floating monster on the sheet was left out on purpose: it is too close to another game's own creature.
 export const CLASSES = ['warrior', 'cleric', 'wizard', 'rogue', 'ranger', 'bard', 'enchanter', 'necromancer', 'monk', 'shaman', 'paladin', 'shadowknight'] as const;
 const FIG_W: Record<string, number> = {
-  warrior: 136, cleric: 122, wizard: 112, rogue: 139, ranger: 130, bard: 117, enchanter: 129, necromancer: 145, monk: 99,
-  shaman: 127, paladin: 170, shadowknight: 165, gm: 125, judge0: 98, judge1: 95, judge2: 98, judge3: 96, judge4: 95, judge5: 98,
-  warriorF: 136, clericF: 125, wizardF: 105, rangerF: 132, bardF: 117, enchanterF: 128, shamanF: 127, paladinF: 171, monkF: 116,
-  rogueF: 122, shadowknightF: 98, necromancerF: 100,
+  // standing, front and back (`R`), a matched set (2026-12-17); the front replaced the first character sheets
+  warrior: 132, cleric: 116, wizard: 103, rogue: 117, ranger: 115, bard: 96, enchanter: 120, necromancer: 134, monk: 77, shaman: 115,
+  paladin: 148, shadowknight: 147,
+  warriorF: 128, clericF: 112, wizardF: 98, rogueF: 111, rangerF: 108, bardF: 93, enchanterF: 116, necromancerF: 101, monkF: 64,
+  shamanF: 111, paladinF: 152, shadowknightF: 150,
+  warriorR: 144, clericR: 116, wizardR: 104, rogueR: 135, rangerR: 124, bardR: 88, enchanterR: 115, necromancerR: 133, monkR: 80,
+  shamanR: 113, paladinR: 136, shadowknightR: 134,
+  warriorFR: 140, clericFR: 110, wizardFR: 95, rogueFR: 128, rangerFR: 121, bardFR: 85, enchanterFR: 118, necromancerFR: 104,
+  monkFR: 67, shamanFR: 110, paladinFR: 131, shadowknightFR: 135,
+  gm: 125, judge0: 98, judge1: 95, judge2: 98, judge3: 96, judge4: 95, judge5: 98,
   // the Raid Mimic chest, painted from the logo (2026-12-17): smiling while the lair door is sealed, mouth open in a fight
   mimicSmile: 136, mimicOpen: 130,
   // back views, facing up-right (2026-12-17): `<class>B` and `<class>FB`
@@ -93,19 +99,19 @@ const FIG_W: Record<string, number> = {
   monkFS: 79, shamanFS: 108, paladinFS: 152, shadowknightFS: 148,
 };
 
-/** Which view a figure shows: the front (facing down-left), the back (up-right) or the side profile (walking left);
- *  `flip` mirrors it to the other side. */
-export type Facing = { view: 'front' | 'back' | 'side'; flip: boolean };
+/** Which view a figure shows. Standing: `front` (facing down-left) and `back` (up-right). Walking: `walkBack` (up-right, mid
+ *  step) and `side` (profile, walking left); a walker coming down uses the standing front. `flip` mirrors any of them. */
+export type Facing = { view: 'front' | 'back' | 'walkBack' | 'side'; flip: boolean };
 export const FRONT: Facing = { view: 'front', flip: false };
-/** The facing for moving or looking by (dx, dy) on screen: the side profile along the floor (an iso axis is 2:1, so a
- *  shallow move), the back going up a steeper line (a flight up, into a room), the front coming down; mirrored to the side
- *  it heads. */
-export const facingTo = (dx: number, dy: number): Facing =>
-  Math.abs(dy) <= 0.6 * Math.abs(dx) ? { view: 'side', flip: dx > 0 }
-  : dy < 0 ? { view: 'back', flip: dx < 0 } : { view: 'front', flip: dx > 0 };
-/** One of the six, picked by `n`, for figures standing about (workers, victors, the queue). */
-export const facingOf = (n: number): Facing => ({ view: (['front', 'back', 'side'] as const)[Math.floor(n / 2) % 3], flip: n % 2 === 1 });
-const SUFFIX = { front: '', back: 'B', side: 'S' } as const;
+/** The facing for moving by (dx, dy) on screen: the side profile along the floor (an iso axis is 2:1, so a shallow move),
+ *  the back going up a steeper line (a flight up, into a room), the front coming down; mirrored to the side it heads.
+ *  `still` gives a standing pose looking that way instead (no profile: the side sheet is mid-stride). */
+export const facingTo = (dx: number, dy: number, still = false): Facing =>
+  !still && Math.abs(dy) <= 0.6 * Math.abs(dx) ? { view: 'side', flip: dx > 0 }
+  : dy < 0 ? { view: still ? 'back' : 'walkBack', flip: dx < 0 } : { view: 'front', flip: dx > 0 };
+/** One of four standing facings, picked by `n`, for figures standing about (workers, victors, the queue). */
+export const facingOf = (n: number): Facing => ({ view: Math.floor(n / 2) % 2 ? 'back' : 'front', flip: n % 2 === 1 });
+const SUFFIX = { front: '', back: 'R', walkBack: 'B', side: 'S' } as const;
 // Every class has a female figure. The first female sheet was used only where it read as female (the guild lead,
 // 2026-12-17: the monk, shadow knight and rogue "don't have femininity ... most just added a braid"); those four were redrawn
 // the same day. A class missing from FIG_W's `<class>F` entries falls back to the male figure.
