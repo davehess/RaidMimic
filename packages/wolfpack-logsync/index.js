@@ -70,7 +70,8 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
-  "4.1.30": ["The Live page on wolfpack.quest and raidmimic.com can now read your character from Mimic on this PC, not just the beta site. Each site still needs your Allow first."],
+  "4.1.31": ["Target Info: debuffs other raiders landed now count down every second, instead of pausing and then jumping a few seconds at a time."],
+  "4.1.30": ["The Live page on the guild website and raidmimic.com can now read your character from Mimic on this PC, not just the beta site. Each site still needs your Allow first."],
   "4.1.29": ["Map: spawn timers and watches from your guild now arrive with Mimic's regular check-in instead of a separate request every 10 seconds, so the Map is lighter on your connection.", "Map: only a kill Mimic has tied to a spawn point is shared with the guild; a best-guess kill still starts your own timer."],
   "4.1.28": ["Command Center: a Your cooldowns line shows every cooldown the HUD has (kick, taunt, shield, mend and the rest) beside your discipline, green when ready."],
   "4.1.27": ["With the newest Zeal test build, your cooldowns start the moment you press the skill, even when nothing shows in chat (a taunt or feign death that fails, a hide).", "New timers once you use them: Hide, Sneak, Instill Doubt, Forage, Fishing, Sense and Disarm Traps, Beg and Pick Pocket."],
@@ -63134,7 +63135,7 @@ function _reconcileLandingClock(castAtMs, totalSecs, nowMs) {
 // (the bot already scopes by id; this is for a bot that does not yet send it), and each row's landing time goes
 // through _reconcileLandingClock. Rows it cannot place are dropped. An untouched row is returned as the same
 // object; a corrected one is a copy with the new time, the time left recomputed, and clock_shifted: true.
-function _sanitizeRemoteBuffs(buffs, nowMs, wantId) {
+function _sanitizeRemoteBuffs(buffs, nowMs, wantId, fetchedAtMs) {
   if (!Array.isArray(buffs)) return [];
   const out = [];
   for (const b of buffs) {
@@ -63145,7 +63146,15 @@ function _sanitizeRemoteBuffs(buffs, nowMs, wantId) {
     const total = Number(b.total_secs) > 0 ? Number(b.total_secs) : 0;
     const fix = _reconcileLandingClock(at, total, nowMs);
     if (!fix) continue;
-    if (fix.castAtMs === at) { out.push(b); continue; }
+    if (fix.castAtMs === at) {
+      // The relay's time left is what it was when the bot answered (cached up to 6 s), so a row from another
+      // raider froze and then jumped. Count it down from when the answer arrived (both times are this PC's, so a
+      // PC clock a few seconds off the server's moves nothing).
+      const aged = fetchedAtMs > 0 && typeof b.remaining_secs === 'number' && nowMs > fetchedAtMs;
+      const left = aged ? Math.max(0, Math.round(b.remaining_secs - (nowMs - fetchedAtMs) / 1000)) : b.remaining_secs;
+      out.push(left === b.remaining_secs ? b : { ...b, remaining_secs: left });
+      continue;
+    }
     out.push({ ...b, observed_at_ms: fix.castAtMs, clock_shifted: fix.shifted,
       remaining_secs: total > 0 ? Math.max(0, Math.round(total - (nowMs - fix.castAtMs) / 1000)) : b.remaining_secs });
   }
@@ -65570,7 +65579,7 @@ function buildMobInfo() {
     const nowRelay = Date.now();
     // The relay's rows, clock-corrected (an hour-ahead stamp is put back or dropped), then the debuffer's
     // landing outranks a bystander's of the same effect — in this list and in the slow badge below.
-    const remoteOk = _sanitizeRemoteBuffs((ctb && Array.isArray(ctb.buffs)) ? ctb.buffs : [], nowRelay, _curIdForRelay);
+    const remoteOk = _sanitizeRemoteBuffs((ctb && Array.isArray(ctb.buffs)) ? ctb.buffs : [], nowRelay, _curIdForRelay, ctb && ctb.at);
     try { _noteRemoteCasterSlows(st.target_name, remoteOk); } catch { /* the badge falls back to local landings */ }
     const prec = _applyDebufferPrecedence(targetBuffsFor(tnameLower, _curIdForRelay), remoteOk);
     const local  = prec.local;
