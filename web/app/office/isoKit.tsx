@@ -7,7 +7,7 @@ export const TW = 40, TH = 20;        // half tile: 2:1 diamonds, 80 x 40 px
 export const OX = 500, OY = 210;      // screen position of the grid's back corner (gx 0, gy 0)
 export const N = 10;                  // floor is N x N tiles
 export const WALL = 170;              // wall height in px
-export const VB_W = 1000, VB_H = 640;
+export const VB_W = 1000, VB_Y = -220, VB_H = 1120;  // the Tribunal room sits above the hall's right wall (y < 0), the release lair below its right edge (y > 610)
 export const PX = 8.6;                // the release queue's column (gx)
 
 export type Pt = [number, number];
@@ -50,7 +50,7 @@ export type Extra = { key: string; d: number; node: ReactNode };
 
 /** What a theme supplies. The scene owns sorting, the GM's walk, selection, labels and the panels. */
 export type IsoTheme = {
-  id: 'office' | 'dungeon' | 'camp';
+  id: 'dungeon';
   aria: string;
   /** Page-side box colour and the svg's base fill. */
   bg: string;
@@ -69,6 +69,6 @@ export type IsoTheme = {
   /** The GM, feet at (0,0). */
   Gm: ComponentType;
   gmName: string;
-  /** Free-standing props (campfire, barrels...) sorted in with everything else. */
+  /** Free-standing props (brazier, barrels...) sorted in with everything else. */
   extras: Extra[];
 };

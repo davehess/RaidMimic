@@ -15,11 +15,7 @@ import { GUILD_TAG } from '@/lib/guild';
 import NewPageTag from '@/components/NewPageTag';
 import { feedbackWorkers, releaseParcels, type FeedbackRow, type OfficeParcel, type ReleaseRow } from '@/lib/officeData';
 import { TRIBUNAL_CASES } from '@/lib/officeTribunal';
-import OfficeScene from './OfficeScene';
 import OfficeSceneIso from './OfficeSceneIso';
-import TribunalArena from './TribunalArena';
-import { CAMP, DUNGEON } from './officeThemes';
-import { CAMP_ARENA, DUNGEON_ARENA } from './tribunalThemes';
 
 export const metadata = {
   title: '[beta] Pack office',
@@ -48,7 +44,7 @@ async function loadReports(): Promise<FeedbackRow[]> {
   } catch { return []; }
 }
 
-export default async function OfficePage({ searchParams }: { searchParams?: { v?: string } }) {
+export default async function OfficePage() {
   const { data: { user } } = await supabaseServer().auth.getUser();
   if (!user) redirect('/auth/signin?next=/office');
   await requireMember(user.id);
@@ -58,29 +54,18 @@ export default async function OfficePage({ searchParams }: { searchParams?: { v?
   const waiting = workers.filter(w => w.st === 'wait').length;
   const onBeta = workers.filter(w => w.desk === 'beta').length;
 
-  const sceneProps = { workers, parcels, board: [`${waiting} waiting · ${onBeta} on beta`, 'feedback reports, newest first'] as [string, string] };
-  // No ?v= stays the flat scene; ?v=b is the isometric office; ?v=c the dungeon hall and ?v=d the open-air camp, each
-  // with a Tribunal drawn in the same setting.
-  const v = searchParams?.v;
-  const scene = v === 'c' ? <OfficeSceneIso {...sceneProps} theme={DUNGEON} />
-    : v === 'd' ? <OfficeSceneIso {...sceneProps} theme={CAMP} />
-    : v === 'b' ? <OfficeSceneIso {...sceneProps} />
-    : <OfficeScene {...sceneProps} />;
-  const arena = v === 'c' ? DUNGEON_ARENA : v === 'd' ? CAMP_ARENA : undefined;
+  const board: [string, string] = [`${waiting} waiting · ${onBeta} on beta`, 'feedback reports, newest first'];
 
   return (
     <div className="max-w-5xl mx-auto space-y-5">
       <NewPageTag note="A work-in-progress scene, still being shaped." />
       <div>
         <h1 className="text-2xl text-gold">Pack office</h1>
-        <p className="text-sm text-dim mt-1">Reports at their desks, releases by the door, the GM doing rounds. Click a worker.</p>
+        <p className="text-sm text-dim mt-1">Reports at their desks, releases by the door, the GM doing rounds. Click a worker. The Tribunal sits in the room at the top right: a change that passes waits in the beta queue, then fights its release, with its party or alone if it is big.</p>
       </div>
-      {scene}
       <div>
-        <h2 className="text-xl text-gold">The Tribunal, then the boss</h2>
-        <p className="text-sm text-dim mt-1">Each change stands before the six judges. Pass them all and it fights a boss; a big feature goes in as a champion.</p>
+        <OfficeSceneIso workers={workers} parcels={parcels} board={board} cases={TRIBUNAL_CASES} />
       </div>
-      <TribunalArena cases={TRIBUNAL_CASES} theme={arena} />
       <p className="text-xs text-dim">Verdicts are typed in by hand (snapshot of 2026-12-17). Reports and releases are live.</p>
     </div>
   );
