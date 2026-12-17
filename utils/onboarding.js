@@ -29,6 +29,9 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.53': [
+    'Plane of Time: every Mimic in a trial room shares that room\'s kills and boss health, so the Command Center shows all five trials while the raid is split up.',
+  ],
   '4.1.52': [
     'Project Quarm\'s 2026-12-15 patch: the Coirnav event now runs 25 minutes (warnings at 20, 22 and 24), and the Mystical Arbitor of Earth stays up 2 hours.',
     'Quake wording fixed: a quake repops the raid targets that were killed; targets still alive when it ends stay up.',
