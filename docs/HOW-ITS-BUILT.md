@@ -1473,6 +1473,19 @@ Tests: `test/feedback-log-slice.test.js` (agent + card), `test/feedback-ingest.t
   `_encounterClocksSnapshot` → `s.encounters`; `apps/mimic/command.html` `encounterClockHtml`. Tests:
   `test/encounter-clocks.test.js`. A new event is a table entry (`firstWaveS` + cycled `gapsS`, or a fixed `wavesAtS`).
 - **Limits:** the wave is a clock estimate (the log never says a wave spawned); kills are what this client saw.
+- **Plane of Time attempt clock (agent 4.1.36 beta, 2026-12-17)**: the guild lead: *"if there are pertinent timers to have for
+  time we need to have those in command center"*. A `deadline` entry (`potimeb`, `_encNoteDeadline`): "⏳ Plane of Time · phase N ·
+  closes in H:MM:SS", flashing in the last 30 min. Read from `potimeb/223077.lua` at quests b4b932f, every string checked
+  against the script: the hourly / thirty-minute warning (`EMOTE_STRINGS[3]`, `SetFailWarningTimer` 633-672) IS the deadline;
+  the phase-start emote (`[4]`, 684) adds `GetAdditionalHours` (P2 +1, P3 +1.25, P4/P5 +1 per god up, P6 +2); the clear speeches
+  (`DIALOG_START_STOPS`) and the saved-progress line (1270, the 2026-12-15 checkpoint) name the next phase; a late-phase renewal
+  (776-779) clears the time until the next warning; the two-minute shutdown (1020) sets 2:00; the fail emote (`[1]`) ends it.
+  Not drawn: the start (no line; the first warning lands ~2 s after Phase 1 begins), the 6 d 18 h guild cycle, the Phase 5
+  "room guards may return in…" timer, Quarm's death dropping the instance to 1 h, and each phase's wave cadence
+  (`potimeb/encounters/*.lua`, not read yet). No live capture of these lines exists; they are matched as plain zone emotes.
+- **Chat never moves a clock (agent 4.1.36)**: `_ENC_PLAYER_CHAT_RX` drops say/tell/shout/auction/channel lines (one-word
+  speaker or "You", a verb, a comma and a quote) before any entry sees them; the scripted gods speak with two-word names. From the
+  3.3.2 Lashing trial.
 
 ### Coirnav fiend counter and 15-minute clock (agent 4.0.62 beta, 2026-11-04)
 - **What:** a Command Center row during Coirnav's event in Plane of Water: "Coirnav: fiends N/75 · wave 2 in 0:42 · 12:42
