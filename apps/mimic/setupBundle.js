@@ -110,6 +110,7 @@ const SHARED_BY_KEY = new Map(SHARED.map(r => [r[0], r]));
 const PRIVATE_KEYS = new Set([
   'wp:bufferClass',                       // the class this person buffs as
   'wp:bq:collapsed', 'wp_cmd_collapsed',  // which sections are folded
+  'wp_cmd_expanded',                      // which Plane of Time trial sections (other than your room) are open
   'wp_cmd_dead_dismissed',                // Last deaths rows put away (who + when, this session's deaths)
   'wp_ext_hidden',                        // mobs / names hidden by hand
   'wpCharmPetsOpen',                      // a panel's open state
