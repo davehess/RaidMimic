@@ -77,13 +77,15 @@ export const CLASSES = ['warrior', 'cleric', 'wizard', 'rogue', 'ranger', 'bard'
 const FIG_W: Record<string, number> = {
   warrior: 136, cleric: 122, wizard: 112, rogue: 139, ranger: 130, bard: 117, enchanter: 129, necromancer: 145, monk: 99,
   shaman: 127, paladin: 170, shadowknight: 165, gm: 125, judge0: 98, judge1: 95, judge2: 98, judge3: 96, judge4: 95, judge5: 98,
-  warriorF: 136, clericF: 125, wizardF: 105, rangerF: 132, bardF: 117, enchanterF: 128, shamanF: 127, paladinF: 171,
+  warriorF: 136, clericF: 125, wizardF: 105, rangerF: 132, bardF: 117, enchanterF: 128, shamanF: 127, paladinF: 171, monkF: 116,
 };
 // Female figures exist only where the guild lead found them convincing (2026-12-17: the monk, shadow knight and rogue "don't
-// have femininity ... most just added a braid"; the necromancer was masked either way). The others are redone separately.
-const FEMALE = new Set(['warrior', 'cleric', 'wizard', 'ranger', 'bard', 'enchanter', 'shaman', 'paladin']);
-/** A class figure, female for odd `n` where a female figure exists. */
-export const classFigure = (cls: string, n: number) => (n % 2 && FEMALE.has(cls) ? `${cls}F` : cls);
+// have femininity ... most just added a braid"; the necromancer was masked either way). The monk was redrawn the same day
+// ("got a better monk in there"); the shadow knight, rogue and necromancer are still to come.
+const FEMALE = new Set(['warrior', 'cleric', 'wizard', 'ranger', 'bard', 'enchanter', 'shaman', 'paladin', 'monk']);
+/** A class figure, female for two in three `n` where a female figure exists. Not `n % 2`: the callers pick the class with
+ *  an odd multiplier mod 12, so parity followed the class and half the classes could never be drawn female. */
+export const classFigure = (cls: string, n: number) => (n % 3 !== 0 && FEMALE.has(cls) ? `${cls}F` : cls);
 const MON_W: Record<string, number> = { golem: 253, automaton: 248, drake: 318, lich: 214, fireling: 225 };
 
 /** A character standing with its feet at (0, 0), `h` px tall. */
