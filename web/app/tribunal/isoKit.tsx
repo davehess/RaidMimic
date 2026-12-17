@@ -7,9 +7,9 @@ export const TW = 40, TH = 20;        // half tile: 2:1 diamonds, 80 x 40 px
 export const OX = 500, OY = 210;      // screen position of the grid's back corner (gx 0, gy 0)
 export const N = 10;                  // floor is N x N tiles
 export const WALL = 170;              // wall height in px
-// The Tribunal room sits above the hall's right wall (y < 0), the release lair below its right edge (y > 610), and the painted
-// stair tower (TribunalRoom.tsx) stands to the right of all three, so the view is wider than the hall's 1000.
-export const VB_X = 40, VB_W = 1400, VB_Y = -220, VB_H = 1120;
+// The upper gallery (victors' hall, boss room, Tribunal) runs behind the hall's back wall and out to its right, over the
+// hallway and stairwell (TribunalRoom.tsx), so the view is wider than the hall's 1000 and reaches above it.
+export const VB_X = 40, VB_W = 1520, VB_Y = -300, VB_H = 1010;
 export const PX = 8.6;                // the release queue's column (gx)
 
 export type Pt = [number, number];
