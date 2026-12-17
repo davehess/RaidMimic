@@ -147,6 +147,31 @@ next touch one rather than assuming a missing row means a missing doc.
   mechanics re-read at b4b932f; `quest-mechanics.js` now reads a `math.random(a, b)` timer). Left alone: Hedge Maze / Keeper of
   Sorrows flags (waiting on the guild lead), Blade of War odds, councilman and Air loot (mirror predates the patch), click-buff
   durations. Open: `commands/quake.js` embeds still say every PVP timer resets. DECISIONS §724.
+- **🧪 2026-12-17 — Scripted encounter clocks, Ring of Fire first (agent 4.1.35, beta).** One data table
+  (`ENCOUNTER_CLOCKS`) and one tracker replace a hand-built counter per event: start and end lines, wave windows, special
+  (boss) waves, mobs to count. The Command Center draws every entry with `encounterClockHtml`. Ring of Fire
+  (`RingOfFire.lua@b8ce996`): wave, next wave window, next boss wave (10, 20, 30), possessed killed; a boss kill or combat
+  line pulls the wave estimate forward, raid chat naming a boss does not. Next: Target Info line, Coirnav and Relv moved onto
+  the table. The old guild-trigger boss callouts (13:00, 26:20, 39:40) fire before the script's windows. DECISIONS §725-726.
+- **🧪 2026-12-17 — Pack office: isometric variant and worker detail (web 2.2.84, beta).** `?v=b` draws the office in a 2:1
+  isometric room (`OfficeSceneIso.tsx`, depth-sorted, desk names in a top layer); no `?v=` stays the flat scene. Both share
+  `WorkerDetail.tsx`: filed date and app version, first seen by an officer, days open, and the bot's dated On beta / Live
+  lines from `notes` (reduced server-side by `historyOf`, so officer text and the report's words never reach the page), with
+  a link to the report for its author and officers.
+  **Fantasy themes (web 2.2.85, beta):** the guild lead turned down the classroom look ("i'd rather it be a dungeon or a
+  fantasy scene, and the tribunal boss battle"). The iso scene now takes a theme (`isoKit.tsx`, `officeThemes.tsx`): `?v=c`
+  dungeon hall (torches, quest board, war tables with scrying crystals, chests by a portcullis) and `?v=d` open-air camp
+  (dusk sky, pavilions, palisade, supply crates at a gate); the Tribunal follows (`tribunalThemes.tsx`: stone thrones and a
+  cavern lair, or standing stones and a forest clearing). No `?v=` and `?v=b` are unchanged. Waiting on the pick (Desk card
+  `office-view`); the losers are deleted with it.
+  **Dungeon picked (web 2.2.86, beta):** the guild lead chose the dungeon hall, so `/office` now draws it with no `?v=`; the flat
+  scene, the office and camp themes and the separate arena panel are deleted. The Tribunal is a room in the same map at the
+  top right (`TribunalRoom.tsx`, up a stair tower from the hall's right corner), and the boss is the RELEASE, not a game
+  boss: a change that passes waits in the beta queue by the portcullis and fights its release's golem when it ships, with
+  every other queued change of that release as a party, or alone if it is `big`. `officeTribunal.ts` swaps `boss` for
+  `release` and gains `partyOf`; two cases added (Agent 4.1.24, Bot 4.1.52 · Web 2.2.83). The fight happens in a lair room
+  below the hall's right edge (sealed door, no dimming), both rooms hang off one stair tower, and a third `end`,
+  `'queued'`, shows the Mimic 3.3.2 beta queue as one party waiting at the portcullis (all verdicts `?`: trials run at the cut).
 - **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
   lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
   exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just

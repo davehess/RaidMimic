@@ -31,6 +31,24 @@
   --art-sky:    159 216 239; /* #9fd8ef */
   --art-hill:   127 191 138; /* #7fbf8a */
   --art-parcel: 201 141 75;  /* #c98d4b */
+  /* fantasy themes (/office?v=c dungeon hall, ?v=d open-air camp) */
+  --art-brick:  78 74 90;    /* #4e4a5a dungeon wall stone */
+  --art-brick2: 58 54 68;    /* #3a3644 dungeon wall mortar, dark stone */
+  --art-flag:   66 68 80;    /* #424450 flagstone floor */
+  --art-iron:   38 40 48;    /* #262830 portcullis, braziers */
+  --art-banner: 140 34 52;   /* #8c2234 banner cloth */
+  --art-crystal: 120 210 255; /* #78d2ff scrying crystal */
+  --art-cave:   46 34 30;    /* #2e221e cavern rock */
+  --art-cavefloor: 70 54 42; /* #46362a cavern floor */
+  --art-dusk1:  52 46 104;   /* #342e68 sky, top */
+  --art-dusk2:  226 120 120; /* #e27878 sky, middle */
+  --art-dusk3:  250 184 110; /* #fab86e sky, horizon */
+  --art-grass:  92 146 74;   /* #5c924a */
+  --art-grass2: 80 132 64;   /* #508440 */
+  --art-dirt:   178 142 98;  /* #b28e62 path */
+  --art-leaf:   40 92 54;    /* #285c36 pine, hedge */
+  --art-menhir: 138 140 148; /* #8a8c94 standing stone */
+  --art-canvas: 226 214 184; /* #e2d6b8 tent cloth, shaded side */
 }
 
 :root {
