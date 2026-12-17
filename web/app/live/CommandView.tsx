@@ -3,7 +3,7 @@
 // Command Center variant of the raid watch (?v=cc). Everything in the view is untrusted text from other clients:
 // it is only ever rendered as React text. Each block hides itself when it has nothing to show.
 
-import { pickCallouts, lowHealth, hpTone, threatBars, damageBars, activeTimers, type CcView } from '@/lib/raidCommand';
+import { pickCallouts, lowHealth, hpTone, threatBars, damageBars, activeTimers, clock, councilLines, councilHpTone, type CcView, type Cc } from '@/lib/raidCommand';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const left = (ms: number) => {
@@ -30,6 +30,112 @@ function Block({ title, children, className = '' }: { title: string; children: R
   );
 }
 
+const CHIP = { red: 'text-red', green: 'text-green', plain: 'text-text2' } as const;
+
+function CcBlocks({ cc, now }: { cc: Cc; now: number }) {
+  const lines = cc.council ? councilLines(cc.council.rows, now) : [];
+  const weakened = cc.council?.weaken_until && cc.council.weaken_until > now ? cc.council.weaken_until : null;
+  const healers = [...cc.healers].sort((a, b) => a.mana - b.mana);
+  const defs = cc.defensives.filter(d => d.until !== null && d.until > now);
+  return (
+    <>
+      {cc.stale ? <div className="text-xs tabular-nums text-gold lg:col-span-2">data {Math.max(0, Math.round((now - cc.at) / 1000))} s old</div> : null}
+
+      {cc.engaged ? (
+        <section className="rounded-lg border border-border bg-panel p-4 lg:col-span-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="truncate text-xl font-semibold">{cc.engaged.name}</div>
+            <div className="flex gap-3 text-sm tabular-nums">
+              {cc.engaged.enrage ? <span className="font-semibold text-red">ENRAGED</span> : null}
+              {cc.engaged.dt_at !== null && cc.engaged.dt_at > now ? <span>Death Touch in {clock(cc.engaged.dt_at - now)}</span> : null}
+            </div>
+          </div>
+          {cc.engaged.hp !== null ? (
+            <div className="mt-2 flex items-center gap-2">
+              <Bar pct={Math.round(cc.engaged.hp)} label={`${cc.engaged.name} health`} tone={TONE[hpTone(cc.engaged.hp)]} />
+              <span className="w-10 text-right text-sm tabular-nums text-text2">{Math.round(cc.engaged.hp)}%</span>
+            </div>
+          ) : null}
+          {cc.mt ? (
+            <div className="mt-2 flex items-center gap-2 text-sm">
+              <span className="w-24 shrink-0 truncate">{cc.mt.name}</span>
+              {cc.mt.hp !== null ? (
+                <>
+                  <Bar pct={Math.round(cc.mt.hp)} label={`${cc.mt.name} health`} tone={TONE[hpTone(cc.mt.hp)]} />
+                  <span className="w-10 text-right tabular-nums text-text2">{Math.round(cc.mt.hp)}%</span>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {cc.council ? (
+        <Block title={`Rathe Council · ${cc.council.seen} of 12 seen · ${cc.council.down} down`} className="lg:col-span-2">
+          {cc.council.warn ? <div className="mb-2 break-words text-sm text-gold">{cc.council.warn}</div> : null}
+          {weakened ? <div className="mb-2 text-sm">Gintolaken weakened until {new Date(weakened).toLocaleString()}</div> : null}
+          {lines.length > 0 ? (
+            <ul className="m-0 list-none space-y-1.5 p-0 text-sm">
+              {lines.map(l => (
+                <li key={l.id} className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${l.dead ? 'opacity-70' : ''}`}>
+                  <span className="w-32 shrink-0 truncate">{l.label}</span>
+                  {!l.dead && l.hp !== null ? (
+                    <>
+                      <Bar pct={Math.round(l.hp)} label={`${l.label} health`} tone={TONE[councilHpTone(l.hp)]} />
+                      <span className="w-10 text-right tabular-nums text-text2">{Math.round(l.hp)}%</span>
+                    </>
+                  ) : null}
+                  {l.chips.map((c, i) => <span key={i} className={`text-xs tabular-nums ${CHIP[c.tone]}`}>{c.text}</span>)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </Block>
+      ) : null}
+
+      {healers.length > 0 ? (
+        <Block title="Healers' mana">
+          <ul className="m-0 list-none space-y-1 p-0 text-sm">
+            {healers.map(h => (
+              <li key={h.name} className="flex items-center gap-2">
+                <span className="w-24 shrink-0 truncate">{h.name}</span>
+                <Bar pct={Math.round(h.mana)} label={`${h.name} mana`} />
+                <span className="w-10 text-right tabular-nums text-text2">{Math.round(h.mana)}%</span>
+              </li>
+            ))}
+          </ul>
+        </Block>
+      ) : null}
+
+      {defs.length > 0 ? (
+        <Block title="Defensives">
+          <ul className="m-0 list-none space-y-0.5 p-0 text-sm">
+            {defs.map((d, i) => (
+              <li key={`${d.name}-${i}`} className="flex justify-between gap-2">
+                <span className="truncate">{d.name}<span className="text-text2"> · {d.what}</span></span>
+                <span className="tabular-nums">{clock((d.until ?? now) - now)}</span>
+              </li>
+            ))}
+          </ul>
+        </Block>
+      ) : null}
+
+      {cc.rez.length > 0 ? (
+        <Block title="Needs rez">
+          <ul className="m-0 list-none space-y-0.5 p-0 text-sm">
+            {cc.rez.map((r, i) => (
+              <li key={`${r.name}-${i}`} className="flex justify-between gap-2">
+                <span className="truncate">{r.name}</span>
+                <span className="tabular-nums text-text2">dead {clock(now - r.at)}</span>
+              </li>
+            ))}
+          </ul>
+        </Block>
+      ) : null}
+    </>
+  );
+}
+
 export default function CommandView({ view, now }: { view: CcView; now: number }) {
   const { latest, older } = pickCallouts(view.fires, now);
   const threat = threatBars(view.players);
@@ -39,6 +145,7 @@ export default function CommandView({ view, now }: { view: CcView; now: number }
 
   return (
     <div className="grid gap-4 text-text lg:grid-cols-2" data-variant="cc">
+      {view.cc ? <CcBlocks cc={view.cc} now={now} /> : null}
       <section className="rounded-lg border border-border bg-panel p-4 lg:col-span-2">
         <div className="truncate text-2xl font-semibold">{view.target ?? 'No target'}</div>
         {view.casting ? <div className="mt-1 truncate text-sm text-orange">Casting {view.casting}</div> : null}
