@@ -91,6 +91,13 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   folder's `Logs` subfolder for Zeal's file (`findZeal`). The Mimic tab answers only where the agent's `WEB_BRIDGE_ORIGINS` lists the site:
   agent 4.1.30 (beta) adds wolfpack.quest and raidmimic.com (+ www, b.), each allowed on its own (the 403's `allow_url` is
   `/bridge?site=<origin>`, and the allow page names and allows only a listed site); older agents list `b.wolfpack.quest` only.
+  **The whole Zeal file, decoded (web 2.2.78, beta)**: `web/app/live/ZealPanel.tsx` under the log tab shows Character (stats, resists,
+  HP/mana, AC, ATK, weight, XP, AA), Target (spawn id, level, class, health, distance from `target_loc` when Zeal sends it, PQDI link),
+  Buffs with time left, Spell gems, AAs, Raw and File activity (reads, bytes, rewrites seen and missed, time between rewrites, size,
+  read time; Copy stats). Decoders in `web/lib/zealSnapshot.ts` (label/gauge names copied from the agent's `WP_ZLABELS`/`WP_ZGAUGES`),
+  counters in `web/lib/zealFileStats.ts`. The PQDI link is the panel's one request: the public catalog `eqemu_npc_types` inside the
+  zone's id range, by name, once per new target (`web/lib/zealNpcLookup.ts`). Tags are not shown: nothing parses `/tag` lines yet.
+  Tests `test/zeal-snapshot.test.js`, `test/zeal-live-extras.test.js`.
 - **Visitor passes: ask, then an officer allows or denies (bot 4.1.43 + web 2.2.64, 2026-12-13, §699/§701)**. Table `visitor_passes`
   (migration `20261213180000_visitor_passes.sql`; service role only). A Discord member holding a role in `VISITOR_ROLE_IDS` who signs in from
   Mimic's link page fails the role gate in `web/app/auth/callback/route.ts` and lands in the visitor branch (`web/lib/visitorPass.ts`): it

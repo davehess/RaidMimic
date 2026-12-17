@@ -5,6 +5,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RELAY_URL, normalizeCode, errorText, codeFromClose, FATAL_CODES } from '@/lib/raidRelay';
+import { readCc, type Cc } from '@/lib/raidCommand';
+import CommandView from './CommandView';
 
 const BACKOFF_START_MS = 2000;
 const BACKOFF_MAX_MS = 30000;
@@ -16,6 +18,7 @@ type View = {
   players: Player[]; roster: { name: string; hp: number }[];
   fires: { text: string; at: number }[]; timers: Timer[];
   target: string | null; casting: string | null;
+  cc: Cc | null;
 };
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -34,6 +37,7 @@ function readView(j: Record<string, unknown>): View {
     timers: arr(j.timers).map(t => { const r = rec(t); return { spell: str(r.spell, 60), target: str(r.target, 64), caster: str(r.caster, 24), endsAt: num(r.endsAt) }; }),
     target: str(j.target, 120) || null,
     casting: str(j.casting, 120) || null,
+    cc: readCc(j.cc),
   };
 }
 
@@ -48,6 +52,7 @@ export default function RaidWatch() {
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [variant, setVariant] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const stopped = useRef(true);
   const backoff = useRef(BACKOFF_START_MS);
@@ -73,7 +78,10 @@ export default function RaidWatch() {
       }
     };
     ws.onclose = (e) => {
-      if (wsRef.current === ws) wsRef.current = null;
+      // A socket that stop() or a newer Watch already let go of never reconnects (the Flame trial, 2026-12-16: pressing
+      // Watch while watching left the old socket reconnecting forever, out of reach of Stop and holding a viewer slot).
+      if (wsRef.current !== ws) return;
+      wsRef.current = null;
       const c = codeFromClose(e.code);
       if (c) { setError(errorText(c)); if (FATAL_CODES.includes(c)) fatal = c; }
       if (stopped.current || fatal) { stopped.current = true; setPhase('idle'); return; }
@@ -95,7 +103,7 @@ export default function RaidWatch() {
     setError(null);
     setView(null);
     setInput(code);
-    try { history.replaceState(null, '', `?party=${code}`); } catch { /* not worth failing for */ }
+    try { history.replaceState(null, '', `?party=${code}${new URLSearchParams(window.location.search).get('v') === 'cc' ? '&v=cc' : ''}`); } catch { /* not worth failing for */ }
     connect(code);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connect]);
@@ -111,7 +119,9 @@ export default function RaidWatch() {
 
   useEffect(() => {
     try {
-      const p = new URLSearchParams(window.location.search).get('party');
+      const q = new URLSearchParams(window.location.search);
+      setVariant(q.get('v'));
+      const p = q.get('party');
       if (p && normalizeCode(p)) watch(p);
     } catch { /* no URL, no auto-watch */ }
     return () => { stopped.current = true; if (retryTimer.current) clearTimeout(retryTimer.current); wsRef.current?.close(); };
@@ -151,7 +161,9 @@ export default function RaidWatch() {
         {error ? <span className="ml-2 text-red">{error}</span> : null}
       </p>
 
-      {view ? (
+      {view && variant === 'cc' ? <CommandView view={view} now={now} /> : null}
+
+      {view && variant !== 'cc' ? (
         <div className="space-y-4 rounded-lg border border-border bg-panel p-4 text-text">
           <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
             <span><b className="tabular-nums text-[rgb(var(--wp-bone))]">{view.members}</b> <span className="text-text2">in party</span></span>

@@ -412,6 +412,12 @@ next touch one rather than assuming a missing row means a missing doc.
   (standing 3 min) ages it out. On the Map and the radar; ⚙ → Show → Remembered mobs, default on. Tests: `test/map-remembered-mobs.test.js`
   (behaviour, mutation-checked). **Not yet seen in a real blind**; positions of OTHER raiders' targets are only as fresh as the bot's shared
   rows (they only count when they moved). Graduates with the next Mimic cut.
+- **✅ /live on production and raidmimic.com (2026-12-16, web 2.2.77 on `main`)**: the guild lead: *"push the live fix to
+  production"* and *"we need this available on raidmimic.com too"*. The page went from beta-only to `https://wolfpack.quest/live`
+  and `https://raidmimic.com/live` (added to the raidmimic open paths), still marked [beta]. Works for everyone: "My log file"
+  (Chrome/Edge on a computer, now also finds Zeal's `/pipefile` in the `Logs` subfolder) and "Watch a raid" (the relay sets no
+  origin list). "Mimic on this PC" works only from a beta Mimic whose agent lists the site in `WEB_BRIDGE_ORIGINS`. Zeal's file
+  needs a Zeal build with `/pipefile`; no public build carries it yet. Test `test/live-from-pc.test.js`.
 - **✅ Raid-night fixes, 2026-12-13 → Mimic 3.3.1 stable (agent 4.1.23; DECISIONS §705, §706)**: asked for during the Rathe Council
   attempt and cut to stable after the freeze, through all six trials.
   - Threat meter: player mounts ("<name>`s Mount") never show as mobs; each mob chip but your target has a ✕ that hides it until
@@ -549,6 +555,30 @@ next touch one rather than assuming a missing row means a missing doc.
 - **🧪 Script tables + seen drops on mob pages + quest rewards (2026-11-19, web 2.2.20 on `beta`, not yet on `main`; migrations COMMITTED, NOT APPLIED)**: the guild lead's Desk picks: `script-data` A (two tables refreshed weekly), *"show seen drops on mob pages too, DENOTE not in DB"*, and `sd-turnins` yes. Migrations `20261119140000_eqemu_script_tables.sql` (`eqemu_script_spawns`, `eqemu_script_loot`, `eqemu_script_rewards`, anon-readable, service-role writes) and `20261119140100_npc_seen_drops.sql` (RPC `npc_seen_drops`; `item_seen_drops` re-created so a pair a script lists counts as in DB). Loader `scripts/sync-script-tables.js` reads `data/quest-scripted.json`, upserts, then deletes rows of an older `source_sha`. The extractor now emits `rewards` (4,228 literal `QuestReward` / `SummonCursorItem` calls at quests sha `f94be33`, unchanged). Pages: `/db/npc/<id>` gets Spawned by script, Given by script, Seen dropping in our raids ("not in DB" tag), Quest rewards; `/db/item/<id>` gets Given by script, Quest reward, and the tag text is now "not in DB". **Waits on:** apply both migrations, then run the loader once (SUPABASE env) and add the weekly workflow step (a workflow edit, not made here). Limits: the file is refreshed by hand (extractor then the audit's joins); a reward's hand-in is the nearest earlier `check_turn_in` in the handler; script loot with no npc id cannot pair with a seen drop. Test `test/script-tables.test.js`.
 
 - **🧪 /live "My log file" finds Zeal's /pipefile in a Logs subfolder (2026-12-16, web 2.2.76 on `beta`)**: the guild lead, testing `/pipefile`: Zeal wrote `zeal_live_<name>.json` into `<EverQuest>\Logs` while this client wrote the live `eqlog_` into the EverQuest folder itself, so the page (which looked only in the picked folder) never found it, and picking `Logs` showed "No EverQuest logs in that folder". `findZeal` (`web/app/live/LogReader.tsx`) now looks in the picked folder, then in its `Logs` subfolder (one level, that name only). The real file from that session parsed cleanly with `web/lib/zealSnapshot.ts` (HP, mana, target). Open: Zeal itself should write next to the live log (and its "turn on /log" hint is wrong; the v5 client tester's bug 3). Test `test/live-from-pc.test.js`.
+- **🧪 /live "Watch a raid": Command Center layout, `?v=cc` (2026-12-16, web 2.2.79 on `beta`)**: the guild lead, mid-raid:
+  *"can we display the command center stuff on that join page on the live site? that should be stuff that's displayable
+  from everyone"*. `web/app/live/CommandView.tsx` (+ pure `web/lib/raidCommand.ts`) lays the relay view out as boss and
+  cast, latest callout, threat, raid health (lowest first), timers on the boss, damage. Default (no `?v=`) unchanged.
+  Built only from what the relay already carries; the Rathe Council card, engaged boss HP, healers' mana, defensives and
+  rez list need a new relay field `cc` (agent 4.1.31 + relay 1.4.0, drafted). Test `test/raid-command.test.js`.
+  **web 2.2.80 (beta)** draws `view.cc` when it arrives: engaged boss (HP, ENRAGED, Death Touch countdown) and main tank,
+  the Rathe Council card (12 rows by HP, dead last: root/slow countdowns, NO MEZ / mez ok, hate-wipe clock, back-in
+  timer; Gintolaken weakening), healers' mana, defensives, needs rez, and "data N s old" when stale. `readCc` in
+  `web/lib/raidCommand.ts` rebuilds the untrusted field piece by piece. Damage bars now scale to the top damage.
+  Nothing shows until the relay (1.4.0) and agent (4.1.31) halves ship; no positions ever leave a PC.
+- **🧪 /live shows the whole Zeal file, plus read/write counters (2026-12-16, web 2.2.78 on `beta`)**: the guild lead: *"Most of
+  this is gibberish, it would be nice to display full zeal pipe data on that page, even if its just local to the user (AAs, HP all
+  of that stuff) Target info (from zeal, spawn ID, tags, distance, health, link to pqdi)"* and *"gather analytics on writes and
+  reads"* for tonight. `ZealPanel.tsx`: Character, Target, Buffs, Spell gems, AAs, Raw, File activity (Copy stats gives one JSON
+  line). Not done: tags (no `/tag` parsing exists); distance needs Zeal's `target_loc` (target within 250). Whether Zeal's writes
+  reach the disk is measured outside the page (Process Monitor: Paging I/O writes to `zeal_live_*`). Also: Watch a raid no longer
+  leaks a reconnecting socket when Watch is pressed twice (Flame trial note).
+- **🧪 Target Info: relayed debuffs count down every second (2026-12-17, agent 4.1.31 on `beta`)**: the guild lead, raid night:
+  *"mimic target info is being a little slow today counting down"*. Rows from other raiders come from the bot's target-buffs
+  relay, cached 6 s (`TARGET_BUFFS_TTL_MS`), and `_sanitizeRemoteBuffs` passed their `remaining_secs` through as served, so they
+  froze and then jumped. It now ages each row by the time since the answer arrived (the cache entry's `at`, both this PC's
+  clock, so a PC clock off the server's moves nothing). The Rathe mez reader passes no fetch time and is unchanged.
+  `test/debuffer-precedence.test.js`.
 - **🧪 The Mimic tab on /live answers wolfpack.quest and raidmimic.com (2026-12-16, agent 4.1.30 on `beta`)**: /live went to
   production and raidmimic.com the same day (web 2.2.77), but the agent's `WEB_BRIDGE_ORIGINS` held only `b.wolfpack.quest`. It
   now also lists `https://wolfpack.quest`, `https://raidmimic.com`, `https://www.raidmimic.com` and `https://b.raidmimic.com`, each

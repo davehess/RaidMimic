@@ -125,6 +125,9 @@ describe('/live raid watch', () => {
   it('never renders relay text as HTML', () => {
     expect(raid).not.toMatch(/dangerouslySetInnerHTML|innerHTML/);
   });
+  it('a socket let go of by Stop or a newer Watch never reconnects (Flame trial, 2026-12-16)', () => {
+    expect(raid).toMatch(/ws\.onclose = \(e\) => \{\s*if \(wsRef\.current !== ws\) return;\s*wsRef\.current = null;/);
+  });
   it('the party code rule matches the relay (apps/raidmimic-relay/lib.js)', async () => {
     const { normalizeCode, CODE_ALPHABET, errorText, codeFromClose, FATAL_CODES } = await import('../web/lib/raidRelay.ts');
     const relay = (await import('node:module')).createRequire(import.meta.url)('../apps/raidmimic-relay/lib.js');
