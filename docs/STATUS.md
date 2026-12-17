@@ -104,6 +104,17 @@ next touch one rather than assuming a missing row means a missing doc.
 
 ## The work ledger
 
+- **🧪 2026-12-17 — Plane of Time trials in the Command Center, shared across the raid (agent 4.1.37 on beta; bot 4.1.53 on
+  main).** The guild lead: *"each of the trials in the command center collapsible like we do with others (rathe) and be able to
+  focus in on them. We're going to end up splitting out groups"*; picked B (whole raid) the same evening. One section per trial;
+  the room you stand in (Zeal position, server-y bands from `223077.lua:69-76`) opens by itself, the rest fold to one line.
+  Kills per trial come from death lines (names unique per trial; counts from `Phase1*.lua` at b4b932f: Fire 16, Undead 14,
+  Air 9, Water 7, Earth open-ended), boss health from your own target. Each Mimic posts one mark per trial to the ring-marks
+  store (zone `potimeb`, the bot's only change), and every Mimic shows the raid's highest count, newest boss health and how
+  many Mimics stand in each room. The header counts the Phase 1 hour (45 s + 3,601 s, `223077.lua:877, 1371`) down from the
+  raid's earliest arrival in Time B, since the script prints nothing at the start. Open: an in-game trial reset is not seen
+  (press ↺ on each Mimic in that room); death lines out of range are missed unless a Mimic stands in that room; the store's
+  200-mark zone cap allows about 40 raiders reporting all five trials (Flame note). `test/time-trials.test.js`.
 - **🧪 2026-12-17 — Each Rathe Councilman gets his own parse (agent 4.1.33, beta; bot + database half pending).** The guild
   lead, after the 2026-12-16 win: *"we're missing a bunch of fights from tonight"*. Cause: all twelve councilmen are one NPC
   (id 222003), so the agent pooled them by name, the bot merged them by npc ± 30 min and each raider's upload overwrote the
