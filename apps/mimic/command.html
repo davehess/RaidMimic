@@ -975,6 +975,22 @@
     return '<div class="coirnav' + (soon ? ' crit' : '') + '"><span>🌊 Coirnav: fiends <span class="n">' + kills + '/75</span> · ' + mid + ' · ' + leftTxt + ' left</span>'
          +   note + '</div>';
   }
+  // Scripted encounter clocks (s.encounters, one entry per running clock; Ring of Fire first). The agent sends ms timestamps; the
+  // countdowns are worked out here on each poll. The wave is an estimate from the clock, so times are windows (min-max). The row
+  // flashes when the next wave is the special (boss) wave.
+  function encounterClockHtml(v, nowMs){
+    function mmss(sec){ sec = Math.max(0, sec); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+    function win(a, b){ return mmss(Math.round((Number(a) - nowMs) / 1000)) + '-' + mmss(Math.round((Number(b) - nowMs) / 1000)); }
+    var label = esc(v.label || 'Event');
+    if (v.state === 'over') return '<div class="coirnav encclock done"><span>' + label + ' over · reached wave ' + (Number(v.wave) || 0) + '</span></div>';
+    var parts = ['🔥 ' + label + ' · wave ' + (Number(v.wave) || 0)];
+    if (v.next_min_at != null) parts.push('next <span class="n">' + win(v.next_min_at, v.next_max_at) + '</span>');
+    var soon = v.next_special_wave != null && v.next_special_wave === v.next_wave;
+    if (v.next_special_wave != null && !soon) parts.push(esc(v.special_label || 'special') + ' (wave ' + Number(v.next_special_wave) + ') <span class="n">' + win(v.next_special_min_at, v.next_special_max_at) + '</span>');
+    if (soon) parts.push('<b>' + esc(v.special_label || 'special') + ' next</b>');
+    parts.push((Number(v.kills) || 0) + ' down');
+    return '<div class="coirnav encclock' + (soon ? ' crit' : '') + '"><span>' + parts.join(' · ') + '</span></div>';
+  }
   // Tower of Solusek Ro braziers (the guild lead, 2026-11-02; the game calls it a flaming cauldron, the raid calls it a
   // brazier, and the row says brazier): one row per wing boss killed, counting down to the brazier's depop (30 minutes after it spawned) and saying whether THIS character has clicked it. The agent sends
   // s.solro_cauldrons only while one is up; the countdown is worked out here from expires_at on each poll.
@@ -1412,6 +1428,7 @@
     for (var ri = 0; ri < rampRows.length; ri++) html += rampHtml(rampRows[ri], rampRows.length > 1);
     if (s.relv) html += relvHtml(s.relv);
     if (s.coirnav) html += coirnavHtml(s.coirnav, Date.now());
+    if (s.encounters && s.encounters.length) for (var ei = 0; ei < s.encounters.length; ei++) html += encounterClockHtml(s.encounters[ei], Date.now());
     if (s.solro_cauldrons && s.solro_cauldrons.length) html += solroHtml(s.solro_cauldrons, Date.now());
 
     // PoP hail board — straight under the fight cluster (target, enrage, Death Touch, Main Tank, rampage),

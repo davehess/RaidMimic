@@ -160,6 +160,12 @@ next touch one rather than assuming a missing row means a missing doc.
   mechanics re-read at b4b932f; `quest-mechanics.js` now reads a `math.random(a, b)` timer). Left alone: Hedge Maze / Keeper of
   Sorrows flags (waiting on the guild lead), Blade of War odds, councilman and Air loot (mirror predates the patch), click-buff
   durations. Open: `commands/quake.js` embeds still say every PVP timer resets. DECISIONS §724.
+- **🧪 2026-12-17 — Scripted encounter clocks, Ring of Fire first (agent 4.1.35, beta).** One data table
+  (`ENCOUNTER_CLOCKS`) and one tracker replace a hand-built counter per event: start and end lines, wave windows, special
+  (boss) waves, mobs to count. The Command Center draws every entry with `encounterClockHtml`. Ring of Fire
+  (`RingOfFire.lua@b8ce996`): wave, next wave window, next boss wave (10, 20, 30), possessed killed; a boss kill or combat
+  line pulls the wave estimate forward, raid chat naming a boss does not. Next: Target Info line, Coirnav and Relv moved onto
+  the table. The old guild-trigger boss callouts (13:00, 26:20, 39:40) fire before the script's windows. DECISIONS §725-726.
 - **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
   lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
   exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just

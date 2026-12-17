@@ -1462,6 +1462,14 @@ Tests: `test/feedback-log-slice.test.js` (agent + card), `test/feedback-ingest.t
   the JSON. Test: `test/named-bosses.test.js`. Bot 4.0.37 (2026-10-30, §477) added Falto, Jeplak, Ston`Ruak and Drornok to the
   Plane of Storms list so a comma-named boss registers as curated.
 
+### Scripted encounter clocks: Ring of Fire first (agent 4.1.35 beta, 2026-12-17)
+- **What:** a Command Center row per running scripted event, drawn from data: "🔥 Ring of Fire · wave 7 · next 0:42-0:52 ·
+  boss (wave 10) 4:10-4:40 · 18 down", flashing when the next wave is the boss wave, then "over · reached wave N" for 2 min.
+- **Where:** agent `ENCOUNTER_CLOCKS` + `_encNoteLine` (called beside `_coirnavNoteLine` in the live tail) +
+  `_encounterClocksSnapshot` → `s.encounters`; `apps/mimic/command.html` `encounterClockHtml`. Tests:
+  `test/encounter-clocks.test.js`. A new event is a table entry (`firstWaveS` + cycled `gapsS`, or a fixed `wavesAtS`).
+- **Limits:** the wave is a clock estimate (the log never says a wave spawned); kills are what this client saw.
+
 ### Coirnav fiend counter and 15-minute clock (agent 4.0.62 beta, 2026-11-04)
 - **What:** a Command Center row during Coirnav's event in Plane of Water: "Coirnav: fiends N/75 · wave 2 in 0:42 · 12:42
   left", flashing "wave 2 soon" in the last 30 s before waves 2 and 3; at 20 or 45 kills before the next wave the sub-line says
