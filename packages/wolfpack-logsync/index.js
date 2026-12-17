@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.35": ["Command Center: the Ring of Fire in Acrylia shows its wave, when the next wave and the next boss wave come, and how many possessed you've killed."],
   "4.1.34": ["Command Center: the Coirnav clock now runs 25 minutes, matching the server's patch (it was 15)."],
   "4.1.33": ["Raid parses: Mimic now notes which Rathe Councilman you fought, so each can get his own parse once officers switch that on. Until then parses work as before."],
   "4.1.32": ["People watching your raid on the Live page can now see the Command Center: the Rathe Council, the engaged boss, healers' mana, defensives and who needs a rez."],
@@ -21006,6 +21007,7 @@ function _serializeCommandCenterState() {
     rampages:      tank.rampages,
     relv:          _relvSnapshot(activeChar, Date.now()),   // null unless the Relv event is running
     coirnav:       _coirnavSnapshot(activeChar, Date.now()),   // null unless the Coirnav event is running
+    encounters:    _encounterClocksSnapshot(activeChar, Date.now()),   // null unless a scripted encounter clock is running
     solro_cauldrons: _solroSnapshot(activeChar, Date.now()),   // null unless a Tower of Solusek Ro cauldron is up
     enrage:        tank.enrage,
     deathtouch:    tank.deathtouch,
@@ -40354,6 +40356,22 @@ const COMMAND_HTML = `<!doctype html>
     return '<div class="coirnav' + (soon ? ' crit' : '') + '"><span>🌊 Coirnav: fiends <span class="n">' + kills + '/75</span> · ' + mid + ' · ' + leftTxt + ' left</span>'
          +   note + '</div>';
   }
+  // Scripted encounter clocks (s.encounters, one entry per running clock; Ring of Fire first). The agent sends ms timestamps; the
+  // countdowns are worked out here on each poll. The wave is an estimate from the clock, so times are windows (min-max). The row
+  // flashes when the next wave is the special (boss) wave.
+  function encounterClockHtml(v, nowMs){
+    function mmss(sec){ sec = Math.max(0, sec); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+    function win(a, b){ return mmss(Math.round((Number(a) - nowMs) / 1000)) + '-' + mmss(Math.round((Number(b) - nowMs) / 1000)); }
+    var label = esc(v.label || 'Event');
+    if (v.state === 'over') return '<div class="coirnav encclock done"><span>' + label + ' over · reached wave ' + (Number(v.wave) || 0) + '</span></div>';
+    var parts = ['🔥 ' + label + ' · wave ' + (Number(v.wave) || 0)];
+    if (v.next_min_at != null) parts.push('next <span class="n">' + win(v.next_min_at, v.next_max_at) + '</span>');
+    var soon = v.next_special_wave != null && v.next_special_wave === v.next_wave;
+    if (v.next_special_wave != null && !soon) parts.push(esc(v.special_label || 'special') + ' (wave ' + Number(v.next_special_wave) + ') <span class="n">' + win(v.next_special_min_at, v.next_special_max_at) + '</span>');
+    if (soon) parts.push('<b>' + esc(v.special_label || 'special') + ' next</b>');
+    parts.push((Number(v.kills) || 0) + ' down');
+    return '<div class="coirnav encclock' + (soon ? ' crit' : '') + '"><span>' + parts.join(' · ') + '</span></div>';
+  }
   // Tower of Solusek Ro braziers (the guild lead, 2026-11-02; the game calls it a flaming cauldron, the raid calls it a
   // brazier, and the row says brazier): one row per wing boss killed, counting down to the brazier's depop (30 minutes after it spawned) and saying whether THIS character has clicked it. The agent sends
   // s.solro_cauldrons only while one is up; the countdown is worked out here from expires_at on each poll.
@@ -40791,6 +40809,7 @@ const COMMAND_HTML = `<!doctype html>
     for (var ri = 0; ri < rampRows.length; ri++) html += rampHtml(rampRows[ri], rampRows.length > 1);
     if (s.relv) html += relvHtml(s.relv);
     if (s.coirnav) html += coirnavHtml(s.coirnav, Date.now());
+    if (s.encounters && s.encounters.length) for (var ei = 0; ei < s.encounters.length; ei++) html += encounterClockHtml(s.encounters[ei], Date.now());
     if (s.solro_cauldrons && s.solro_cauldrons.length) html += solroHtml(s.solro_cauldrons, Date.now());
 
     // PoP hail board — straight under the fight cluster (target, enrage, Death Touch, Main Tank, rampage),
@@ -67974,6 +67993,126 @@ function _coirnavSnapshot(character, now) {
   };
 }
 // ── end Coirnav fiend counter ────────────────────────────────────────────────────────────────────────────────
+// ── Scripted encounter clocks (the guild lead, 2026-12-17: "we should be able to accommodate for all scripted encounters") ──
+// One generic tracker driven by DATA, so a scripted raid event is a table entry instead of a hand-built tracker (Coirnav and
+// Relv above predate this and are left alone). An entry: { id, label, cite, start: RegExp, end: [RegExp], firstWaveS: [min,max],
+// gapsS: [[min,max], ...] cycled, wavesAtS: [secs | [min,max], ...] (a fixed clock; used instead of firstWaveS/gapsS),
+// special: { every, from, label, names }, countNames, maxMs }. No waves at all is a one-shot timer.
+// Ring of Fire (acrylia/encounters/RingOfFire.lua, SecretsOTheP/quests at b8ce996): a player stepping in makes the trigger NPC emote
+// (RingOfFire.lua:54 first wave timer = 70000 + random(10000) ms); after each wave the gap alternates 90-100 s / 70-80 s starting
+// with the long one (waveToggle, RingOfFire.lua:108-119); waves 10, 20, 30... spawn ONE boss and no trash; the event ends the
+// moment the ring is empty (checked every 2 s) with the warder's "cleansed of trespassers" shout, and there is no resume.
+// ⚠ Like the Coirnav counter: what THIS client saw. A death line prints only near the player, so kills are a floor, and the wave
+// is an estimate from the clock (a boss sighting pulls it forward, never back).
+const ENCOUNTER_CLOCKS = [
+  { id: 'ring_of_fire', label: 'Ring of Fire', cite: 'RingOfFire.lua@b8ce996',
+    start: /you step into the grimling's ring of fire/i,
+    end: [/The sacred ring of fire has been cleansed of trespassers\./i],
+    firstWaveS: [70, 80], gapsS: [[90, 100], [70, 80]],   // cycled
+    special: { every: 10, from: 10, label: 'boss', names: ['A Possessed Warmonger', 'A Possessed Warlord', 'A Possessed Warmaster', 'A Possessed Underking'] },
+    countNames: ['a possessed corpse', 'a possessed priest', 'A Possessed Battlelord', 'A Possessed Battlemaster'],
+    maxMs: 3 * 60 * 60 * 1000 },
+];
+const ENC_OVER_KEEP_MS = 2 * 60 * 1000;   // an ended row stays this long
+const _encState = new Map();               // `character|id` (lower) → { state, startedAt, endedAt, kills, specialsDown, endWave, specialAt }
+// Wave n's time window [minMs, maxMs] from the start (n >= 1), or null when the entry has no wave n.
+function _encWaveWindow(entry, n) {
+  if (!entry || !(n >= 1)) return null;
+  if (entry.wavesAtS) {
+    const w = entry.wavesAtS[n - 1];
+    if (w == null) return null;
+    const a = Array.isArray(w) ? w : [w, w];
+    return [a[0] * 1000, a[1] * 1000];
+  }
+  if (!entry.firstWaveS) return null;
+  const gaps = entry.gapsS && entry.gapsS.length ? entry.gapsS : [entry.firstWaveS];
+  let lo = entry.firstWaveS[0], hi = entry.firstWaveS[1];
+  for (let k = 1; k < n; k++) { const g = gaps[(k - 1) % gaps.length]; lo += g[0]; hi += g[1]; }
+  return [lo * 1000, hi * 1000];
+}
+// Waves whose LATEST time has passed (the conservative count).
+function _encWavesPassed(entry, elapsedMs) {
+  let n = 0;
+  while (n < 400) { const w = _encWaveWindow(entry, n + 1); if (!w || w[1] > elapsedMs) break; n++; }
+  return n;
+}
+function _encLive(key, entry, now) {
+  const st = _encState.get(key);
+  if (!st) return null;
+  const over = st.state === 'over' ? now > st.endedAt + ENC_OVER_KEEP_MS : now > st.startedAt + (entry.maxMs || 3 * 3600 * 1000);
+  if (over) { _encState.delete(key); return null; }
+  return st;
+}
+// A special-name mob seen (dying or named in a line): the current wave is the nearest multiple of `every`; forward only.
+function _encResync(entry, st, now) {
+  const sp = entry.special;
+  if (!sp) return;
+  const est = _encWavesPassed(entry, now - st.startedAt);
+  if (st.specialAt != null && est - st.specialAt <= sp.every / 2) return;   // the same boss, still fighting
+  let m = Math.round(est / sp.every) * sp.every;
+  if (m < sp.from) m = sp.from;
+  const w = _encWaveWindow(entry, m);
+  if (m > est && w) { st.startedAt = now - w[1]; st.specialAt = m; }
+  else if (m === est) st.specialAt = m;
+}
+function _encNoteLine(line, character, now) {
+  if (!line || !character) return;
+  const cl = String(character).toLowerCase();
+  for (const entry of ENCOUNTER_CLOCKS) {
+    const key = cl + '|' + entry.id;
+    const st = _encLive(key, entry, now);
+    const running = !!st && st.state === 'running';
+    if (!running) {
+      if (entry.start && entry.start.test(line)) _encState.set(key, { state: 'running', startedAt: now, endedAt: 0, kills: 0, specialsDown: 0, endWave: 0, specialAt: null });
+      continue;
+    }
+    if ((entry.end || []).some((rx) => rx.test(line))) {
+      st.state = 'over'; st.endedAt = now; st.endWave = _encWavesPassed(entry, now - st.startedAt);
+      continue;
+    }
+    const sp = entry.special;
+    const dead = _deadMobNameFromLine(line);
+    const deadL = dead ? dead.toLowerCase() : '';
+    const isSpecialDead = !!(sp && deadL && sp.names.some((n) => n.toLowerCase() === deadL));
+    if (isSpecialDead) st.specialsDown++;
+    if (isSpecialDead || (deadL && (entry.countNames || []).some((n) => n.toLowerCase() === deadL))) st.kills++;
+    if (sp) {
+      const ll = line.toLowerCase();
+      // A chat line ("X tells the raid, 'A Possessed Warmonger up!'") names the boss without it being there; every
+      // say/tell/shout/channel line carries a comma then a quote (raid chat puts two spaces between them), so only
+      // combat and death lines count as a sighting.
+      const chat = /,\s+'/.test(ll);
+      if (isSpecialDead || (!chat && sp.names.some((n) => ll.indexOf(n.toLowerCase()) !== -1))) _encResync(entry, st, now);
+    }
+  }
+}
+// The Command Center rows: null when no clock is running (or just ended) for this character; timestamps in ms.
+function _encounterClocksSnapshot(character, now) {
+  const cl = String(character || '').toLowerCase();
+  const out = [];
+  for (const entry of ENCOUNTER_CLOCKS) {
+    const st = _encLive(cl + '|' + entry.id, entry, now);
+    if (!st) continue;
+    const over = st.state === 'over';
+    const wave = over ? st.endWave : _encWavesPassed(entry, now - st.startedAt);
+    const nw = over ? null : _encWaveWindow(entry, wave + 1);
+    const sp = entry.special;
+    let nsWave = null, nsWin = null;
+    if (sp && !over) {
+      nsWave = wave < sp.from ? sp.from : sp.from + (Math.floor((wave - sp.from) / sp.every) + 1) * sp.every;
+      nsWin = _encWaveWindow(entry, nsWave);
+    }
+    out.push({
+      id: entry.id, label: entry.label, state: over ? 'over' : 'running', started_at: st.startedAt, wave,
+      next_wave: nw ? wave + 1 : null, next_min_at: nw ? st.startedAt + nw[0] : null, next_max_at: nw ? st.startedAt + nw[1] : null,
+      special_label: sp ? sp.label : null,
+      next_special_wave: nsWin ? nsWave : null, next_special_min_at: nsWin ? st.startedAt + nsWin[0] : null, next_special_max_at: nsWin ? st.startedAt + nsWin[1] : null,
+      kills: st.kills, specials_down: st.specialsDown,
+    });
+  }
+  return out.length ? out : null;
+}
+// ── end encounter clocks ─────────────────────────────────────────────────────────────────────────────────────
 // ── Tower of Solusek Ro cauldrons (the guild lead, 2026-11-02: "add in for the command center timers the clicks for
 // the braziers for tower of solro after the mini bosses are completed") ─────────────────────────────────────────────
 // The game calls it a flaming cauldron, the raid calls it a brazier (the Command Center row says brazier; the
@@ -74115,6 +74254,8 @@ async function main() {
         try { _relvNoteLine(line, b.character, Date.now()); } catch { void 0; }
         // Coirnav event (Plane of Water): the Command Center's fiend counter (live tail only).
         try { _coirnavNoteLine(line, b.character, Date.now()); } catch { void 0; }
+        // Scripted encounter clocks (data table; Ring of Fire first): same raw line, same live tail.
+        try { _encNoteLine(line, b.character, Date.now()); } catch { void 0; }
         // Tower of Solusek Ro cauldrons: wing boss deaths and your clicks (live tail only).
         try { _solroNoteLine(line, b.character, Date.now()); } catch { void 0; }
         // Corpse DM: your own death, with where the corpse lies (live tail only, so a backfill of an old
