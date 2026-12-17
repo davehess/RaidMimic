@@ -633,6 +633,9 @@ function memberFrom(identity, token, character, now) {
     character,
     tier: ['pro', 'trial'].includes(identity.tier) ? identity.tier : 'free',   // decided by the RPC (see playerTier)
     trialEndsAt: identity.trial_ends_at || null,
+    // A guild session. Guests and raidmimic.com players are not: their Command Center summary (cc) never outranks
+    // a guild member's (Lashing trial, 2026-12-16).
+    trusted: identity.scope !== 'guest' && identity.scope !== 'player',
   };
 }
 
