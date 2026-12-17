@@ -195,6 +195,22 @@ A web browser with no Mimic and no account can WATCH a code party.
   name (damage, healing, roster HP, trigger-fire text, timers). Treat a code like a link to the party's overlay, share it
   accordingly. `/health` is unchanged.
 
+## Command Center summary `cc` (1.4.0)
+
+A `pub` frame may carry an optional `cc`: a small summary of the raid's Command Center (the engaged mob and its HP, the main
+tank, the council card, defensives, healer mana, who needs a rez). Viewers and members both get it as `view.cc`.
+
+- **No positions.** No x/y/z, distance or range anywhere. Every key is checked against the contract at every level and the
+  object is rebuilt field by field; any key outside it makes the whole `cc` invalid.
+- **A bad `cc` costs only the `cc`.** Validation is separate from the rest of the frame: the frame's numbers, roster, fires and
+  timers still count. Strings are trimmed, length-capped and free of control characters; percentages are clamped 0..100;
+  times outside now ± 7 days become null; lists are capped (council rows 12, the other lists 20, over a cap is invalid).
+- **Freshest wins, as a whole object.** Per party the relay keeps the `cc` with the largest `at` (an `at` more than 5 s ahead of
+  the relay's clock is invalid). A frame without `cc` leaves the earlier one in place. When the member who sent it leaves it stays
+  until a fresher one arrives or it is 2 minutes old. In auto mode each member's own `cc` is merged across that member's mutual set.
+- **`stale: true`** is added to the view's `cc` once it is older than 15 s. A view with no live `cc` has no `cc` key.
+- The `cc` is carried for every tier: it is raid state, not a per-player stat.
+
 ## Not built
 
 The Railway project's own domain beyond the default, applying the migration if not yet applied, and a way for an operator to grant

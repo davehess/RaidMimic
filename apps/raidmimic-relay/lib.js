@@ -120,12 +120,101 @@ function validateHello(o) {
   return { ok: true, hello: { token: o.token, party, create, auto: false, character: o.character, agentVersion } };
 }
 
+// ── The Command Center summary `cc` (relay 1.4.0) ─────────────────────────────────────────────────────────────
+// Validated apart from the rest of the frame: a bad `cc` yields null and costs the frame ONLY its `cc`. Rebuilt field
+// by field; any key outside the contract (so any position, distance or range) makes the whole `cc` invalid.
+const CC_FRESH_MS = 15 * 1000;            // older than this the view carries `stale: true`
+const CC_KEEP_MS = 2 * 60 * 1000;         // a cc older than this is dropped, even if its sender left
+const CC_FUTURE_MS = 5 * 1000;
+const CC_RANGE_MS = 7 * 24 * 3600 * 1000;
+const CC_MAX_COUNCIL = 12;
+const CC_MAX_LIST = 20;
+const ccText = (t, max) => typeof t === 'string' && t.length >= 1 && t.length <= max && t === t.trim() && !/[\u0000-\u001f\u007f]/.test(t);
+const ccKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
+const ccPct = (n) => (n == null ? null : (typeof n === 'number' && Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : undefined));
+// ms inside now ± 7 days, else null; a non-number (not null) is a violation (undefined).
+const ccMs = (n, now) => (n == null ? null : (typeof n === 'number' && Number.isFinite(n) ? (Math.abs(n - now) <= CC_RANGE_MS ? Math.round(n) : null) : undefined));
+
+function validateCc(c, now) {
+  const BAD = null;
+  if (!isPlainObject(c) || !ccKeys(c, ['at', 'engaged', 'mt', 'council', 'defensives', 'healers', 'rez'])) return BAD;
+  if (typeof c.at !== 'number' || !Number.isFinite(c.at) || Math.abs(c.at - now) > CC_RANGE_MS || c.at > now + CC_FUTURE_MS) return BAD;
+  const out = { at: Math.round(c.at), engaged: null, mt: null, council: null, defensives: [], healers: [], rez: [] };
+  if (c.engaged != null) {
+    const e = c.engaged;
+    if (!isPlainObject(e) || !ccKeys(e, ['name', 'hp', 'enrage', 'dt_at']) || !ccText(e.name, 64) || /[^A-Za-z0-9 '`-]/.test(e.name)) return BAD;
+    const hp = ccPct(e.hp), dt = ccMs(e.dt_at, now);
+    if (hp === undefined || dt === undefined || typeof e.enrage !== 'boolean') return BAD;
+    out.engaged = { name: e.name, hp, enrage: e.enrage, dt_at: dt };
+  }
+  if (c.mt != null) {
+    const m = c.mt;
+    if (!isPlainObject(m) || !ccKeys(m, ['name', 'hp']) || !validName(m.name)) return BAD;
+    const hp = ccPct(m.hp);
+    if (hp === undefined) return BAD;
+    out.mt = { name: m.name, hp };
+  }
+  if (c.council != null) {
+    const k = c.council;
+    if (!isPlainObject(k) || !ccKeys(k, ['seen', 'down', 'weaken_until', 'warn', 'rows'])) return BAD;
+    const cnt = (n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= CC_MAX_COUNCIL;
+    if (!cnt(k.seen) || !cnt(k.down)) return BAD;
+    const weaken = ccMs(k.weaken_until, now);
+    if (weaken === undefined || (k.warn != null && !ccText(k.warn, 120)) || !Array.isArray(k.rows) || k.rows.length > CC_MAX_COUNCIL) return BAD;
+    const rows = [];
+    for (const r of k.rows) {
+      if (!isPlainObject(r) || !ccKeys(r, ['id', 'hp', 'root_end', 'slow_end', 'mez', 'mez_end', 'wipe_at', 'dead_at', 'back_at'])) return BAD;
+      if (typeof r.id !== 'number' || !Number.isInteger(r.id) || r.id < 1 || r.id > 65535) return BAD;
+      if (r.mez != null && r.mez !== 'ok' && r.mez !== 'no') return BAD;
+      const hp = ccPct(r.hp), root = ccMs(r.root_end, now), slow = ccMs(r.slow_end, now), mezEnd = ccMs(r.mez_end, now), wipe = ccMs(r.wipe_at, now), dead = ccMs(r.dead_at, now), back = ccMs(r.back_at, now);
+      if ([hp, root, slow, mezEnd, wipe, dead, back].includes(undefined)) return BAD;
+      rows.push({ id: r.id, hp, root_end: root, slow_end: slow, mez: r.mez ?? null, mez_end: mezEnd, wipe_at: wipe, dead_at: dead, back_at: back });
+    }
+    out.council = { seen: k.seen, down: k.down, weaken_until: weaken, warn: k.warn ?? null, rows };
+  }
+  const list = (v, keys, build) => {
+    if (v == null) return [];
+    if (!Array.isArray(v) || v.length > CC_MAX_LIST) return null;
+    const res = [];
+    for (const x of v) {
+      if (!isPlainObject(x) || !ccKeys(x, keys) || !validName(x.name)) return null;
+      const b = build(x);
+      if (!b) return null;
+      res.push(b);
+    }
+    return res;
+  };
+  const defensives = list(c.defensives, ['name', 'what', 'until'], (x) => {
+    const until = ccMs(x.until, now);
+    return ccText(x.what, 60) && until !== undefined ? { name: x.name, what: x.what, until } : null;
+  });
+  const healers = list(c.healers, ['name', 'mana'], (x) => {
+    const mana = ccPct(x.mana);
+    return x.mana != null && mana !== undefined ? { name: x.name, mana } : null;
+  });
+  const rez = list(c.rez, ['name', 'at'], (x) => {
+    const at = ccMs(x.at, now);
+    return x.at != null && at != null ? { name: x.name, at } : null;
+  });
+  if (!defensives || !healers || !rez) return BAD;
+  out.defensives = defensives; out.healers = healers; out.rez = rez;
+  return out;
+}
+
+// The freshest valid cc of a set of candidates { cc, ... }, dropping any past CC_KEEP_MS; null when none. A cc is
+// returned as sent plus `stale: true` once older than CC_FRESH_MS.
+function ccForView(candidates, now) {
+  let best = null;
+  for (const x of candidates) if (x && x.at <= now + CC_FUTURE_MS && now - x.at <= CC_KEEP_MS && (!best || x.at > best.at)) best = x;
+  return best ? (now - best.at > CC_FRESH_MS ? { ...best, stale: true } : best) : null;
+}
+
 // A `pub` frame. Strict: ANY violation drops the whole frame ({ok:false, reason}); the reason is a fixed word, never
 // the offending input. The result is a fresh object built field by field, so nothing a client sent rides along.
 // `character` is the publishing member's own character (from the hello): the only caster a timer may name.
 function validatePub(o, now = Date.now(), character = null) {
   if (!isPlainObject(o) || o.type !== 'pub') return { ok: false, reason: 'shape' };
-  const out = { perPlayer: new Map(), target: null, casting: null, roster: null, members: null, fires: [], timers: null };
+  const out = { perPlayer: new Map(), target: null, casting: null, roster: null, members: null, fires: [], timers: null, cc: null };
 
   if (o.perPlayer != null) {
     if (!isPlainObject(o.perPlayer)) return { ok: false, reason: 'perPlayer' };
@@ -187,6 +276,8 @@ function validatePub(o, now = Date.now(), character = null) {
     }
     out.timers = [...seen.values()];
   }
+  // `cc` last, and never fatal: a bad one leaves out.cc null and the frame's numbers intact.
+  if (o.cc != null) out.cc = validateCc(o.cc, now);
   return { ok: true, pub: out };
 }
 
@@ -263,6 +354,7 @@ class Party {
     this.history = [];            // [{ t, players }] at most HISTORY_SPAN_MS / HISTORY_STEP_MS entries
     this.lastHistoryAt = 0;
     this.timers = new Map();      // timerKey → { kind, spell, target, caster, endsAt, may_break, at }; outlives its caster until endsAt
+    this.cc = null;               // the freshest valid Command Center summary; outlives its sender until a fresher one or CC_KEEP_MS
   }
 
   tier(now) { return partyTier([...this.members.values()].map((m) => memberTier(m, now))); }
@@ -288,6 +380,7 @@ class Party {
     const full = !limited(this.tier(now));
     m.pub = full ? pub : { perPlayer: new Map(), target: null, casting: null, roster: pub.roster, fires: pub.fires };
     m.pubAt = now;
+    if (pub.cc && (!this.cc || pub.cc.at > this.cc.at || now - this.cc.at > CC_KEEP_MS)) this.cc = pub.cc;
     if (pub.timers) {
       // The frame is a snapshot of the caster's active timers: whatever it no longer lists is gone.
       const keys = new Set();
@@ -324,7 +417,10 @@ class Party {
     if (tier === 'trial' && !forViewer) {
       for (const x of this.members.values()) if (memberTier(x, now) === 'trial' && (!trialEndsAt || x.trialEndsAt > trialEndsAt)) trialEndsAt = x.trialEndsAt;
     }
+    if (this.cc && now - this.cc.at > CC_KEEP_MS) this.cc = null;
+    const cc = ccForView([this.cc], now);
     return {
+      ...(cc ? { cc } : {}),
       type: 'view', party: this.code, tier, trial_ends_at: trialEndsAt, members: this.members.size, viewers: this.viewers.size,
       players: limited(tier) ? [] : m.players.map((p) => ({ name: p.name, dmg: p.dmg, heal: p.heal, took: p.took, threat: p.threat, age_ms: p.age })),
       roster: m.roster,
@@ -375,6 +471,7 @@ class AutoIndex {
     if (entry.lastPubAt && now - entry.lastPubAt < MIN_PUB_GAP_MS) return false;
     entry.lastPubAt = now;
     entry.pub = pub; entry.pubAt = now;
+    if (pub.cc && (!entry.cc || pub.cc.at > entry.cc.at || now - entry.cc.at > CC_KEEP_MS)) entry.cc = pub.cc;
     // The list is `members`, else the roster's names. A frame carrying neither keeps the last known list.
     const list = pub.members || (pub.roster && pub.roster.map((r) => r.name));
     if (list) entry.names = new Set(list.slice(0, MAX_AUTO_NAMES).map((n) => n.toLowerCase()));
@@ -414,10 +511,12 @@ class AutoIndex {
       for (const [k, t] of x.timers) { if (t.endsAt <= now) x.timers.delete(k); else timers.push(t); }
     }
     timers.sort((a, b) => a.endsAt - b.endsAt || (a.spell < b.spell ? -1 : 1));
+    const cc = ccForView(set.map((x) => x.cc), now);
     const seen = new Set(), fires = [];
     for (const x of set) for (const f of x.fires) { const k = `${f.at}|${f.text}`; if (!seen.has(k)) { seen.add(k); fires.push(f); } }
     fires.sort((a, b) => a.at - b.at || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0));   // a tie on time is ordered by text so every member's view agrees
     return {
+      ...(cc ? { cc } : {}),
       type: 'view', auto: true, party: null, tier, trial_ends_at: trialEndsAt, members: set.length, viewers: 0,
       players: limited(tier) ? [] : m.players.map((p) => ({ name: p.name, dmg: p.dmg, heal: p.heal, took: p.took, threat: p.threat, age_ms: p.age })),
       roster: m.roster,
@@ -542,7 +641,7 @@ module.exports = {
   MAX_FRAME_BYTES, MAX_ROWS, MAX_TEXT, MAX_TIMERS_PER_FRAME, MAX_TIMERS_IN_VIEW, TIMER_MAX_MS, FREE_MEMBER_CAP, PAID_MEMBER_CAP, MAX_CLIENTS,
   PARTY_GRACE_MS, SAMPLE_TTL_MS, STALE_MS, HISTORY_STEP_MS, HISTORY_SPAN_MS, MIN_PUB_GAP_MS,
   RESOLVE_HIT_MS, RESOLVE_MISS_MS, FAILED_HELLOS_PER_MIN,
-  makeCode, normalizeCode, parseFrame, validateHello, validatePub,
+  makeCode, normalizeCode, parseFrame, validateHello, validatePub, validateCc, CC_FRESH_MS, CC_KEEP_MS,
   MAX_VIEWERS_PER_PARTY, MAX_VIEWERS, MAX_AUTO_NAMES, mergeMembers, playerTier, memberTier, partyTier, capForTier, Party, AutoIndex, FailLimiter,
   ResolveError, supabaseRpc, cachedResolver, identityKey, memberFrom,
 };

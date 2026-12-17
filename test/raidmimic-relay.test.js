@@ -1135,3 +1135,46 @@ e2e('end to end', () => {
     expect(src).not.toMatch(/service_role|SERVICE_ROLE/i);
   });
 });
+
+describe('command center summary cc (1.4.0)', () => {
+  const goodCc = (o = {}) => ({
+    at: T0, engaged: { name: 'Gintolaken', hp: 150, enrage: false, dt_at: null }, mt: { name: 'Aldenmar', hp: 80 },
+    council: { seen: 3, down: 1, weaken_until: T0 + 60000, warn: 'hold dps: 3 at 18%', rows: [{ id: 41, hp: 18, root_end: null, slow_end: T0 + 5000, mez: 'ok', mez_end: null, dead_at: null, back_at: null }] },
+    defensives: [{ name: 'Brackwyn', what: 'Divine Aura', until: T0 + 3000 }], healers: [{ name: 'Corvale', mana: 55 }], rez: [{ name: 'Zarrin', at: T0 - 1000 }], ...o,
+  });
+  const run = (cc, now = T0) => lib.validatePub({ type: 'pub', perPlayer: { Aldenmar: { dmg: 10, heal: 0, took: 0, threat: 0 } }, roster: [{ name: 'Aldenmar', hp: 90 }], cc }, now);
+
+  it('keeps a good cc, clamps hp and rebuilds it field by field', () => {
+    const v = run(goodCc());
+    expect(v.pub.cc.engaged).toEqual({ name: 'Gintolaken', hp: 100, enrage: false, dt_at: null });
+    expect(v.pub.cc.council.rows[0]).toEqual({ id: 41, hp: 18, root_end: null, slow_end: T0 + 5000, mez: 'ok', mez_end: null, wipe_at: null, dead_at: null, back_at: null });
+    expect(v.pub.cc.healers).toEqual([{ name: 'Corvale', mana: 55 }]);
+  });
+  it('a bad cc drops only the cc: damage and roster survive', () => {
+    for (const bad of [goodCc({ mt: { name: 'Aldenmar', hp: 5, x: 1 } }), goodCc({ pos: { x: 1, y: 2, z: 3 } }), goodCc({ at: T0 + 60000 }), goodCc({ healers: [{ name: 'Bad Name!', mana: 5 }] }), goodCc({ engaged: { name: 'a\nb', hp: 1, enrage: false, dt_at: null } }), 'x']) {
+      const v = run(bad);
+      expect(v.ok).toBe(true);
+      expect(v.pub.cc).toBeNull();
+      expect(v.pub.perPlayer.get('Aldenmar').dmg).toBe(10);
+      expect(v.pub.roster).toEqual([{ name: 'Aldenmar', hp: 90 }]);
+    }
+  });
+  it('caps lists and strings', () => {
+    expect(run(goodCc({ rez: Array.from({ length: 21 }, () => ({ name: 'Zarrin', at: T0 })) })).pub.cc).toBeNull();
+    expect(run(goodCc({ rez: Array.from({ length: 20 }, () => ({ name: 'Zarrin', at: T0 })) })).pub.cc).not.toBeNull();
+    expect(run(goodCc({ council: { seen: 1, down: 0, weaken_until: null, warn: 'w'.repeat(121), rows: [] } })).pub.cc).toBeNull();
+  });
+  it('the party keeps the freshest cc, a frame without cc keeps it, and the view marks it stale', () => {
+    const p = new lib.Party('ABC234', T0);
+    p.add(member('a')); p.add(member('b'));
+    p.ingest('a', run(goodCc({ at: T0 })).pub, T0);
+    p.ingest('b', run(goodCc({ at: T0 - 5000, mt: { name: 'Corvale', hp: 1 } })).pub, T0 + 1000);   // older: loses
+    p.ingest('b', pub({}), T0 + 2000);                                                                // no cc: keeps
+    expect(p.view(T0 + 3000).cc.mt.name).toBe('Aldenmar');
+    expect(p.view(T0 + 3000).cc.stale).toBeUndefined();
+    expect(p.view(T0 + 16000, true).cc.stale).toBe(true);
+    p.remove('a', T0 + 17000);
+    expect(p.view(T0 + 100000).cc).toBeDefined();
+    expect(p.view(T0 + 121000).cc).toBeUndefined();
+  });
+});
