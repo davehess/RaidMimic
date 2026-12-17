@@ -168,7 +168,13 @@ next touch one rather than assuming a missing row means a missing doc.
   isometric room (`OfficeSceneIso.tsx`, depth-sorted, desk names in a top layer); no `?v=` stays the flat scene. Both share
   `WorkerDetail.tsx`: filed date and app version, first seen by an officer, days open, and the bot's dated On beta / Live
   lines from `notes` (reduced server-side by `historyOf`, so officer text and the report's words never reach the page), with
-  a link to the report for its author and officers. Waiting on the guild lead's pick between flat and isometric.
+  a link to the report for its author and officers.
+  **Fantasy themes (web 2.2.85, beta):** the guild lead turned down the classroom look ("i'd rather it be a dungeon or a
+  fantasy scene, and the tribunal boss battle"). The iso scene now takes a theme (`isoKit.tsx`, `officeThemes.tsx`): `?v=c`
+  dungeon hall (torches, quest board, war tables with scrying crystals, chests by a portcullis) and `?v=d` open-air camp
+  (dusk sky, pavilions, palisade, supply crates at a gate); the Tribunal follows (`tribunalThemes.tsx`: stone thrones and a
+  cavern lair, or standing stones and a forest clearing). No `?v=` and `?v=b` are unchanged. Waiting on the pick (Desk card
+  `office-view`); the losers are deleted with it.
 - **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
   lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
   exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just
