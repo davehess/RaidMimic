@@ -118,6 +118,11 @@ next touch one rather than assuming a missing row means a missing doc.
   to send a snare percent per spell. `apps/mimic/targetInfoShared.js` `etaView`, `test/target-info-eta.test.js`. The canvas
   Target Info piece shows no Distance today, so it has no ETA either.
 
+- **✅ 2026-12-17 — the Tribunal is live (web 2.2.88).** The guild lead said put it live: everything in the Tribunal
+  entries below (the painted dungeon, the one-way story, findings on screen, the facings, attack frames for four classes,
+  the phone camera) is now at `/tribunal` on main; `/office` redirects. Still `[beta]` at the top until the guild lead says
+  it is settled. Open: attack sheets for the other eight classes.
+
 - **✅ 2026-12-17 — Pack office, a members-only page at `/office` [beta] (web 2.2.82).** The guild lead: *"a visual of
   these changes going through in a graphical version in the form of a little sims-minigame … a GM account watching over
   them walking around like a teacher in a classroom"*, then *"they go before the tribunal, get passed or failed by all and
@@ -172,6 +177,39 @@ next touch one rather than assuming a missing row means a missing doc.
   `release` and gains `partyOf`; two cases added (Agent 4.1.24, Bot 4.1.52 · Web 2.2.83). The fight happens in a lair room
   below the hall's right edge (sealed door, no dimming), both rooms hang off one stair tower, and a third `end`,
   `'queued'`, shows the Mimic 3.3.2 beta queue as one party waiting at the portcullis (all verdicts `?`: trials run at the cut).
+  **Live on main (web 2.2.86).** **Renamed the Tribunal (web 2.2.87, beta, `/tribunal`; `/office` redirects):** the guild lead,
+  on the live page: *"The release queue is after going to the tribunal ... on the other side of the boss fight we should see
+  those features together"*, *"It's awkward to see them move up the tower, back down the tower, say 'i'm good' then go down
+  and fight the boss"*, *"Nothing is on beta or live in the office and the tower"*, *"this should show a signed in authorized
+  user the details"*. Now: the hall has no queue; a change climbs to the Tribunal and goes straight down the tower into the
+  lair, where the release queue (Mimic releases as chests, queued changes beside them) waits by the sealed door; the fight
+  takes the lair's front; the party leaves through the far door into a new victors' hall (bottom left) where each shipped
+  release's changes stand together. The beta, main · live, Tower and fork desks show keepers for what runs there
+  (`releaseKeepers`: package.json on main and beta, Mimic heads, the Zeal fork's newest test builds; GitHub, cached 5 min).
+  The detail panel shows a report's words to a viewer allowed to open it (`reportTexts` + `canOpenReport`: officers, or the
+  report's author); the submitter id stays on the server. Quest board text fits its parchment.
+  **Painted (beta, the guild lead's Desk pick C "painted tiles"):** every room is built from sprites cut out of Gemini art
+  sheets the guild lead generated (`web/public/tribunal/`, ~1.1 MB webp; `paintedKit.tsx` places floor blocks, wall runs,
+  props, class figures and monsters in each room's iso projection). The stair tower is the painted tower image; workers and
+  the party are class figures (female versions only for the classes whose sheet read as female: not shadow knight,
+  rogue or necromancer; the monk was redrawn and added); judges sit on thrones; a release's boss is a monster picked by component (`monsterFor`). One sheet
+  monster was left out as too close to another game's protected creature. **Second pass (same day, beta):** the guild lead:
+  *"The champions move directly down the stairwell in a straight line ... there's no entrance for the tribunal room ... We
+  need to get each one in different angles ... the tribunal should all be sitting facing the middle ... we don't see why
+  they're failing or passing in the tribunal and what gets corrected"*. The walk now follows the painted tower's four
+  flights and landings (points measured on the image) and enters the Tribunal through an arch in its back-right wall; the
+  six judges sit in a horseshoe facing the champion; figures face the way they walk, the party faces the boss, workers and
+  victors alternate. `officeTribunal.ts` gained `findings` (per trial, with the round when the ruling names it) and `skipped`,
+  copied from the rulings: relay 1.4.0 from its pull request, the councilman split from its commit (which round each fix
+  answered was not written down, and the page says so), the Coirnav clock from its commit. Each verdict's finding shows as a
+  bubble in the room and as a list under the scene; the scene moves on when a case's story ends instead of every 30 s.
+  Every class has a female figure now; the agent's boss is a stone beetle and a big change fighting alone meets an ogre; the
+  painted Raid Mimic chest keeps the release queue. **Third pass:** back views and side profiles for every class, male and
+  female (`<class>B`, `<class>S`, `F` before the letter for the female figure): a figure shows one of six facings
+  (`facingTo` / `facingOf` in `paintedKit.tsx`), profile across a floor, back up a flight, front coming down; the champion
+  turns to face the judges. On a phone (≤ 640 px) the scene zooms 2.4× and follows the story (the walker, the judges, the
+  fight, the victors' hall, or the worker just tapped), with a Whole map / Follow button; desktop is unchanged. Art on beta
+  is about 1.7 MB of webp.
 - **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
   lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
   exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just

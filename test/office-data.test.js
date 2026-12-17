@@ -1,6 +1,71 @@
-// test/office-data.test.js: /office maps feedback rows and releases to the scene (web/lib/officeData.ts).
+// test/office-data.test.js: /tribunal (was /office) maps feedback rows, versions and releases to the scene
+// (web/lib/officeData.ts).
 import { describe, it, expect } from 'vitest';
-import { feedbackWorkers, releaseParcels } from '../web/lib/officeData.ts';
+import { readFileSync } from 'node:fs';
+import { feedbackWorkers, releaseParcels, releaseKeepers, zealBuilds, reportTexts, mimicHeads } from '../web/lib/officeData.ts';
+import { canOpenReport } from '../web/lib/feedbackReport.ts';
+
+describe('tribunal desks show what runs there', () => {
+  it('beta, main · live, Tower and fork each get their running versions; a missing or odd version is skipped', () => {
+    const k = releaseKeepers({
+      bot: '4.1.52', web: '2.2.86', agent: '4.1.24', bristlebane: '1.0.0', webBeta: '2.2.87', agentBeta: '<img>',
+      mimicStable: '3.3.1', mimicBeta: '3.3.2-beta.14', zealBuilds: [{ name: 'pipefile', tag: 'test-pipefile-build' }, { name: 'x"><script>', tag: 'bad' }],
+    });
+    const at = d => k.filter(w => w.desk === d).map(w => w.title);
+    expect(at('beta')).toEqual(['Mimic 3.3.2-beta.14', 'Web 2.2.87']);
+    expect(at('main')).toEqual(['Bot 4.1.52', 'Web 2.2.86', 'Mimic 3.3.1', 'Agent 4.1.24']);
+    expect(at('tower')).toEqual(['Bristlebane 1.0.0']);
+    expect(at('fork')).toEqual(['Zeal pipefile']);
+    expect(k.every(w => w.kind === 'release' && !w.text)).toBe(true);
+    expect(k.find(w => w.title === 'Mimic 3.3.1').href).toBe('https://github.com/davehess/raidmimic/releases/tag/v3.3.1');
+  });
+  it('the fork desk shows the newest three test builds, not the old rolling betas', () => {
+    const z = zealBuilds([
+      { tag_name: 'wolfpack-beta', name: 'Wolf Pack Zeal beta', draft: false, published_at: '2026-12-20' },
+      { tag_name: 'test-a-build', name: '', draft: false, published_at: '2026-12-10' },
+      { tag_name: 'test-b-build', name: '', draft: false, published_at: '2026-12-16' },
+      { tag_name: 'test-c-build', name: '', draft: true, published_at: '2026-12-17' },
+      { tag_name: 'test-d-build', name: '', draft: false, published_at: '2026-12-12' },
+      { tag_name: 'test-e-build', name: '', draft: false, published_at: '2026-12-01' },
+    ]);
+    expect(z.map(b => b.name)).toEqual(['b', 'd', 'a']);
+  });
+  it('the Mimic heads are the newest stable and the newest -beta.N', () => {
+    const asset = [{ name: 'Raid-Mimic-Setup-1.exe' }];
+    const r = (tag, pre, at) => ({ tag_name: tag, prerelease: pre, draft: false, published_at: at, assets: asset });
+    expect(mimicHeads([r('v3.3.2-beta.14', true, '2026-12-16'), r('v3.3.1', false, '2026-12-10'), r('v3.0.0-alpha.9', true, '2026-12-17')]))
+      .toEqual({ stable: '3.3.1', beta: '3.3.2-beta.14' });
+  });
+});
+
+describe('a report\'s words reach only a viewer who may open it', () => {
+  const rows = [
+    { ref: 1, message: '[from wolfpack.quest] mine', submitter_discord_id: 'me' },
+    { ref: 2, message: 'someone else', submitter_discord_id: 'other' },
+    { ref: 3, message: 'no submitter', submitter_discord_id: null },
+  ];
+  it('a member sees only their own report, without the source prefix', () => {
+    const t = reportTexts(rows, s => canOpenReport('me', s, false));
+    expect([...t.entries()]).toEqual([[1, 'mine']]);
+  });
+  it('an officer sees every one', () => {
+    expect([...reportTexts(rows, s => canOpenReport('me', s, true)).keys()]).toEqual([1, 2, 3]);
+  });
+  it('a viewer with no linked Discord id sees none', () => {
+    expect(reportTexts(rows, s => canOpenReport(null, s, false)).size).toBe(0);
+  });
+  it('the page checks the viewer before attaching words, and never sends the submitter id to the browser', () => {
+    const src = readFileSync(new URL('../web/app/tribunal/page.tsx', import.meta.url), 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
+    expect(src).toMatch(/canOpenReport\(viewer\.discordId, submitter, viewer\.officer\)/);
+    expect(src).not.toMatch(/submitter_discord_id[^\n]*OfficeSceneIso|w\.submitter/);
+  });
+});
+
+describe('old /office links', () => {
+  it('redirect to /tribunal', () => {
+    expect(readFileSync(new URL('../web/next.config.js', import.meta.url), 'utf8')).toMatch(/source: '\/office', destination: '\/tribunal'/);
+  });
+});
 import { TRIBUNAL_CASES, TRIALS, partyOf } from '../web/lib/officeTribunal.ts';
 
 describe('office feedback workers', () => {
@@ -91,5 +156,28 @@ describe('tribunal data', () => {
     expect(q).toHaveLength(3);
     expect(partyOf(TRIBUNAL_CASES, q[0]).map(x => x.title)).toEqual(q.map(x => x.title));
     expect(q.every(x => x.release === 'Mimic 3.3.2' && !x.big)).toBe(true);
+  });
+  it('a finding sits on a trial that ran, and a named round is a verdict that trial has', () => {
+    let seen = 0;
+    for (const c of TRIBUNAL_CASES) {
+      for (const [ji, list] of Object.entries(c.findings ?? {})) {
+        const vs = c.verdicts[Number(ji)];
+        expect(vs, `${c.title} trial ${ji}`).toBeDefined();
+        expect(vs.every(v => v === 'n' || v === '?'), `${c.title}: a finding on a trial that did not run`).toBe(false);
+        for (const f of list) {
+          seen++;
+          expect(f.text.length).toBeGreaterThan(10);
+          if (f.round !== undefined) expect(f.round, `${c.title} ${TRIALS[ji]}`).toBeLessThan(vs.length);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(5);
+  });
+  it('every shipped case that convicted says what each conviction trial found, or that it was not written down', () => {
+    for (const c of TRIBUNAL_CASES.filter(x => x.end === 'ship')) {
+      c.verdicts.forEach((vs, ji) => {
+        if (vs.includes('g')) expect(c.findings?.[ji]?.length, `${c.title} ${TRIALS[ji]}`).toBeGreaterThan(0);
+      });
+    }
   });
 });

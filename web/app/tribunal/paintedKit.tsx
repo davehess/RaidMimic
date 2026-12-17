@@ -1,0 +1,179 @@
+// Painted tiles for the Tribunal rooms (the guild lead picked option C on the Decision Desk, 2026-12-17: "Painted tiles C").
+// The sprites are cut from one original tile sheet made for this page with the guild lead's prompt (web/public/tribunal/:
+// floor0-3, wallL0-2 and wallR0-2 where 2 is the arch, torch). Every room keeps its own projection `at(cx, cy, z)`; these
+// helpers only decide which picture goes where, so the room stays data and the live figures still sort in depth on top.
+//
+// Measured on the sheet (crop origin = top-left of each saved file):
+//   floor: a 2 x 2 flagstone block; top vertex at (102, 0); its diamond is 204 wide, so it covers 2 x 2 cells at 160/204.
+//   wallL (the back-left wall, its top edge rising to the right): face bottom from (24, 274) at its front end to (168, 202)
+//     at its back end, i.e. 144 px of run per segment; wallR mirrors it: (24, 201) at its back end to (168, 274) in front.
+//   Both faces are 203 px tall at scale 1, so a wall of height h uses scale h / 203 and covers 144 * s / 40 cells per piece.
+import type { ReactNode } from 'react';
+import type { Pt } from './isoKit';
+
+type At = (cx: number, cy: number, z?: number) => Pt;
+const SRC = '/tribunal/';
+const FLOOR_W = 206, FLOOR_H = 116, FLOOR_TOP: Pt = [102, 0], FLOOR_SPAN = 204;
+const WALL_W = 196, WALL_H = 276, WALL_FACE = 203, WALL_RUN = 144;
+const L_BACK: Pt = [168, 202], R_BACK: Pt = [24, 201];
+const pick = (a: number, b: number, n: number) => ((a * 7 + b * 13 + a * b * 3) % n + n) % n;
+
+/** A floor of w x h cells drawn from the 2 x 2 painted blocks, clipped to the room so an odd size does not spill. */
+export function PaintedFloor({ id, at, w, h }: { id: string; at: At; w: number; h: number }) {
+  const s = 160 / FLOOR_SPAN;
+  const clip = [at(0, 0), at(w, 0), at(w, h), at(0, h)].map(p => p.join(',')).join(' ');
+  const tiles: ReactNode[] = [];
+  for (let cy = 0; cy < h; cy += 2) for (let cx = 0; cx < w; cx += 2) {
+    const [x, y] = at(cx, cy);
+    tiles.push(<image key={`${cx}-${cy}`} href={`${SRC}floor${pick(cx, cy, 4)}.webp`} x={x - FLOOR_TOP[0] * s} y={y - FLOOR_TOP[1] * s}
+      width={FLOOR_W * s} height={FLOOR_H * s} preserveAspectRatio="none" />);
+  }
+  return (
+    <>
+      <clipPath id={`pf-${id}`}><polygon points={clip} /></clipPath>
+      <g clipPath={`url(#pf-${id})`}>{tiles}</g>
+    </>
+  );
+}
+
+/** A back wall of `len` cells and height `height`, made of painted pieces. side 'left' runs along cy at cx = 0 (back corner
+ *  at cy = 0); 'right' runs along cx at cy = 0. `arches` lists cell offsets whose piece is the arched one. The far pieces
+ *  are drawn first, so a nearer piece's edge covers the seam. */
+export function PaintedWall({ side, at, len, height, arches = [] }: { side: 'left' | 'right'; at: At; len: number; height: number; arches?: number[] }) {
+  const s = height / WALL_FACE;
+  const run = (WALL_RUN * s) / 40;                         // cells one piece covers
+  const starts: number[] = [];
+  for (let a = 0; a < len - 0.01; a += run) starts.push(Math.min(a, Math.max(0, len - run)));
+  const pieces = starts.map((a, i) => {
+    const arch = arches.some(c => c >= a && c < a + run);
+    const v = arch ? 2 : pick(i, side === 'left' ? 1 : 2, 2);
+    const [bx, by] = side === 'left' ? at(0, a) : at(a, 0);   // the piece's back end on the floor line
+    const anchor = side === 'left' ? L_BACK : R_BACK;
+    return (
+      <image key={`${side}-${i}`} href={`${SRC}wall${side === 'left' ? 'L' : 'R'}${v}.webp`} x={bx - anchor[0] * s} y={by - anchor[1] * s}
+        width={WALL_W * s} height={WALL_H * s} preserveAspectRatio="none" />
+    );
+  });
+  return <>{pieces}</>;
+}
+
+// Props cut from the props sheet (same art, 2026-12-17), saved at half size. [width, height] of each file.
+export const PROP_SIZE = {
+  table: [296, 246], chest: [180, 178], chestOpen: [188, 212], throne: [192, 292], brazier: [162, 188], barrel: [120, 160],
+  banner: [144, 222], stool: [124, 132], board: [198, 244], doorSealed: [202, 302], doorOpen: [244, 302],
+} as const;
+export type PropName = keyof typeof PROP_SIZE;
+
+/** One prop standing on the floor point (x, y): its bottom centre sits there; w is the width drawn. */
+export function Prop({ name, x, y, w, opacity }: { name: PropName; x: number; y: number; w: number; opacity?: number }) {
+  const [pw, ph] = PROP_SIZE[name];
+  const s = w / pw;
+  return <image href={`${SRC}${name}.webp`} x={x - w / 2} y={y - (ph - 6) * s} width={w} height={ph * s} opacity={opacity} preserveAspectRatio="none" />;
+}
+
+// Figures cut from the character and monster sheets (same art, 2026-12-17), each saved 160 px tall (monsters 300). The
+// many-eyed floating monster on the sheet was left out on purpose: it is too close to another game's own creature.
+export const CLASSES = ['warrior', 'cleric', 'wizard', 'rogue', 'ranger', 'bard', 'enchanter', 'necromancer', 'monk', 'shaman', 'paladin', 'shadowknight'] as const;
+const FIG_W: Record<string, number> = {
+  // standing, front and back (`R`), a matched set (2026-12-17); the front replaced the first character sheets
+  warrior: 132, cleric: 116, wizard: 103, rogue: 117, ranger: 115, bard: 96, enchanter: 120, necromancer: 134, monk: 77, shaman: 115,
+  paladin: 148, shadowknight: 147,
+  warriorF: 128, clericF: 112, wizardF: 98, rogueF: 111, rangerF: 108, bardF: 93, enchanterF: 116, necromancerF: 101, monkF: 64,
+  shamanF: 111, paladinF: 152, shadowknightF: 150,
+  warriorR: 144, clericR: 116, wizardR: 104, rogueR: 135, rangerR: 124, bardR: 88, enchanterR: 115, necromancerR: 133, monkR: 80,
+  shamanR: 113, paladinR: 136, shadowknightR: 134,
+  warriorFR: 140, clericFR: 110, wizardFR: 95, rogueFR: 128, rangerFR: 121, bardFR: 85, enchanterFR: 118, necromancerFR: 104,
+  monkFR: 67, shamanFR: 110, paladinFR: 131, shadowknightFR: 135,
+  gm: 125, judge0: 98, judge1: 95, judge2: 98, judge3: 96, judge4: 95, judge5: 98,
+  // the Raid Mimic chest, painted from the logo (2026-12-17): smiling while the lair door is sealed, mouth open in a fight
+  mimicSmile: 136, mimicOpen: 130,
+  // back views, facing up-right (2026-12-17): `<class>B` and `<class>FB`
+  warriorB: 133, clericB: 119, wizardB: 113, rogueB: 126, rangerB: 129, bardB: 87, enchanterB: 129, necromancerB: 137, monkB: 92,
+  shamanB: 119, paladinB: 140, shadowknightB: 138,
+  warriorFB: 136, clericFB: 122, wizardFB: 100, rogueFB: 124, rangerFB: 119, bardFB: 83, enchanterFB: 118, necromancerFB: 103,
+  monkFB: 79, shamanFB: 105, paladinFB: 125, shadowknightFB: 131,
+  // side profiles, walking left (2026-12-17): `<class>S` and `<class>FS`
+  warriorS: 122, clericS: 118, wizardS: 117, rogueS: 128, rangerS: 137, bardS: 108, enchanterS: 129, necromancerS: 142, monkS: 87,
+  shamanS: 120, paladinS: 154, shadowknightS: 157,
+  warriorFS: 114, clericFS: 113, wizardFS: 103, rogueFS: 127, rangerFS: 128, bardFS: 99, enchanterFS: 123, necromancerFS: 104,
+  monkFS: 79, shamanFS: 108, paladinFS: 152, shadowknightFS: 148,
+};
+
+// Attack frames, one sheet per character (2026-12-17): `<figure>A1..3` facing down-left and `<figure>K1..3` facing up-right
+// (wind-up, strike, follow-through). Cut at one scale per sheet so a figure keeps its size mid-swing: [width, height, feet x]
+// at the scale where a standing figure is 160 tall; the feet sit at the bottom edge.
+const ATK: Record<string, [number, number, number]> = {
+  warriorA1: [109, 196, 73], warriorA2: [185, 160, 128], warriorA3: [174, 160, 97], warriorK1: [125, 190, 68],
+  warriorK2: [190, 166, 62], warriorK3: [180, 166, 62], warriorFA1: [127, 184, 72], warriorFA2: [169, 160, 119],
+  warriorFA3: [165, 160, 107], warriorFK1: [130, 181, 65], warriorFK2: [180, 164, 55], warriorFK3: [168, 158, 52],
+  paladinA1: [165, 160, 110], paladinA2: [257, 150, 169], paladinA3: [201, 160, 121], paladinK1: [173, 162, 73],
+  paladinK2: [252, 157, 79], paladinK3: [182, 163, 71], paladinFA1: [161, 160, 106], paladinFA2: [225, 152, 148],
+  paladinFA3: [182, 160, 117], paladinFK1: [161, 161, 65], paladinFK2: [222, 159, 70], paladinFK3: [175, 161, 65],
+  shadowknightA1: [131, 172, 67], shadowknightA2: [217, 159, 142], shadowknightA3: [205, 160, 138],
+  shadowknightK1: [138, 170, 79], shadowknightK2: [224, 161, 89], shadowknightK3: [203, 162, 81],
+  shadowknightFA1: [122, 168, 65], shadowknightFA2: [208, 151, 129], shadowknightFA3: [169, 160, 96],
+  shadowknightFK1: [140, 165, 80], shadowknightFK2: [219, 155, 89], shadowknightFK3: [167, 161, 72],
+  rogueA1: [161, 160, 84], rogueA2: [203, 153, 139], rogueA3: [175, 160, 108], rogueK1: [158, 163, 90],
+  rogueK2: [202, 168, 52], rogueK3: [203, 163, 95], rogueFA1: [138, 159, 65], rogueFA2: [207, 147, 125],
+  rogueFA3: [210, 160, 118], rogueFK1: [144, 163, 94], rogueFK2: [202, 157, 59], rogueFK3: [178, 164, 79],
+};
+/** The attack frame `frame` (1-3) for figure `name` facing `back` or front, or null when it has no attack sheet yet. */
+export function attackFrame(name: string, back: boolean, frame: number): string | null {
+  const k = `${name}${back ? 'K' : 'A'}${frame}`;
+  return k in ATK ? k : null;
+}
+/** An attack frame with the feet at (0, 0), scaled like a standing figure `h` tall. */
+export function AttackFigure({ frame, h, flip = false }: { frame: string; h: number; flip?: boolean }) {
+  const [w, fh, ax] = ATK[frame], s = h / 160;
+  return <image href={`${SRC}${frame}.webp`} x={-ax * s} y={-fh * s} width={w * s} height={fh * s} preserveAspectRatio="none" transform={flip ? 'scale(-1 1)' : undefined} />;
+}
+
+/** Which view a figure shows. Standing: `front` (facing down-left) and `back` (up-right). Walking: `walkBack` (up-right, mid
+ *  step) and `side` (profile, walking left); a walker coming down uses the standing front. `flip` mirrors any of them. */
+export type Facing = { view: 'front' | 'back' | 'walkBack' | 'side'; flip: boolean };
+export const FRONT: Facing = { view: 'front', flip: false };
+/** The facing for moving by (dx, dy) on screen: the side profile along the floor (an iso axis is 2:1, so a shallow move),
+ *  the back going up a steeper line (a flight up, into a room), the front coming down; mirrored to the side it heads.
+ *  `still` gives a standing pose looking that way instead (no profile: the side sheet is mid-stride). */
+export const facingTo = (dx: number, dy: number, still = false): Facing =>
+  !still && Math.abs(dy) <= 0.6 * Math.abs(dx) ? { view: 'side', flip: dx > 0 }
+  : dy < 0 ? { view: still ? 'back' : 'walkBack', flip: dx < 0 } : { view: 'front', flip: dx > 0 };
+/** One of four standing facings, picked by `n`, for figures standing about (workers, victors, the queue). */
+export const facingOf = (n: number): Facing => ({ view: Math.floor(n / 2) % 2 ? 'back' : 'front', flip: n % 2 === 1 });
+const SUFFIX = { front: '', back: 'R', walkBack: 'B', side: 'S' } as const;
+// Every class has a female figure. The first female sheet was used only where it read as female (the guild lead,
+// 2026-12-17: the monk, shadow knight and rogue "don't have femininity ... most just added a braid"); those four were redrawn
+// the same day. A class missing from FIG_W's `<class>F` entries falls back to the male figure.
+/** A class figure, female for two in three `n`. Not `n % 2`: the callers pick the class with an odd multiplier mod 12, so
+ *  parity followed the class and half the classes could never be drawn female. */
+export const classFigure = (cls: string, n: number) => (n % 3 !== 0 && `${cls}F` in FIG_W ? `${cls}F` : cls);
+const MON_W: Record<string, number> = { golem: 253, automaton: 248, drake: 318, lich: 214, fireling: 225, beetle: 384, ogre: 335 };
+
+/** A character standing with its feet at (0, 0), `h` px tall. */
+export function Figure({ name, h, flip = false, view = 'front' }: { name: string; h: number; flip?: boolean; view?: Facing['view'] }) {
+  const file = `${name}${SUFFIX[view]}` in FIG_W ? `${name}${SUFFIX[view]}` : name;
+  const w = (FIG_W[file] ?? 120) * (h / 160);
+  return <image href={`${SRC}${file}.webp`} x={-w / 2} y={-h} width={w} height={h} preserveAspectRatio="none" transform={flip ? 'scale(-1 1)' : undefined} />;
+}
+
+/** The monster a release is fought as: a big change fighting alone meets the ogre; otherwise the bot is a clockwork
+ *  automaton, the website a stone golem, Mimic a drake, the log reader (agent) the stone beetle, a relay a fire elemental,
+ *  anything else a lich. */
+export function monsterFor(release: string, big = false): string {
+  if (big) return 'ogre';
+  if (/^bot/i.test(release)) return 'automaton';
+  if (/^web/i.test(release)) return 'golem';
+  if (/^agent/i.test(release)) return 'beetle';
+  if (/^mimic/i.test(release)) return 'drake';
+  if (/relay/i.test(release)) return 'fireling';
+  return 'lich';
+}
+export function Monster({ name, h }: { name: string; h: number }) {
+  const w = (MON_W[name] ?? 240) * (h / 300);
+  return <image href={`${SRC}${name}.webp`} x={-w / 2} y={-h} width={w} height={h} preserveAspectRatio="none" />;
+}
+
+/** The painted wall torch, its bracket at (0, 0). */
+export function PaintedTorch({ x, y, s = 0.42 }: { x: number; y: number; s?: number }) {
+  return <image href={`${SRC}torch.webp`} x={x - 37 * s} y={y - 110 * s} width={74 * s} height={152 * s} preserveAspectRatio="none" />;
+}
