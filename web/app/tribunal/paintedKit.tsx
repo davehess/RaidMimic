@@ -78,6 +78,8 @@ const FIG_W: Record<string, number> = {
   warrior: 136, cleric: 122, wizard: 112, rogue: 139, ranger: 130, bard: 117, enchanter: 129, necromancer: 145, monk: 99,
   shaman: 127, paladin: 170, shadowknight: 165, gm: 125, judge0: 98, judge1: 95, judge2: 98, judge3: 96, judge4: 95, judge5: 98,
   warriorF: 136, clericF: 125, wizardF: 105, rangerF: 132, bardF: 117, enchanterF: 128, shamanF: 127, paladinF: 171, monkF: 116,
+  // the Raid Mimic chest, painted from the logo (2026-12-17): smiling while the lair door is sealed, mouth open in a fight
+  mimicSmile: 136, mimicOpen: 130,
 };
 // Female figures exist only where the guild lead found them convincing (2026-12-17: the monk, shadow knight and rogue "don't
 // have femininity ... most just added a braid"; the necromancer was masked either way). The monk was redrawn the same day
