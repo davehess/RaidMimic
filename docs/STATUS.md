@@ -526,9 +526,11 @@ next touch one rather than assuming a missing row means a missing doc.
   rows (they only count when they moved). Graduates with the next Mimic cut.
 - **🧪 Plane of Time attempt clock on the Command Center (2026-12-17, agent 4.1.36, beta)**: the guild lead: *"if there are
   pertinent timers to have for time we need to have those in command center"*. Phase + "closes in H:MM:SS" from the zone's
-  hourglass emotes (`potimeb/223077.lua` at quests b4b932f); encounter clocks now ignore chat. Open: each phase's wave cadence
-  (`potimeb/encounters/*.lua`, the session could not list that folder), the Phase 5 guard-return timer, a live capture to confirm
-  the emotes print as plain lines, and the clocks in the relay `cc` so /live watchers see them. `docs/HOW-ITS-BUILT.md`.
+  hourglass emotes (`potimeb/223077.lua` at quests b4b932f); encounter clocks now ignore chat. Phases 1-5 have no wave clock
+  (kill- and health-driven; the encounter scripts were read). Open: the timed parts that remain (phase-change dialogue
+  countdown, Quarm's AoE and the post-Quarm 41 s eject; candidates listed in `docs/HOW-ITS-BUILT.md`), the Phase 5
+  guard-return timer, a live capture to confirm the emotes print as plain lines, and the clocks in the relay `cc` so /live
+  watchers see them.
 - **✅ Mimic 3.3.2 stable (2026-12-17, agent 4.1.35)**: the guild lead: *"push the rest of beta up into a new point release and
   repark"*. File-level graduation of beta's `apps/mimic` and `packages/wolfpack-logsync` (beta at deb980b5) with eleven tests, through
   the six trials. Carries: the Ring of Fire encounter clock (§726), Coirnav at 25 min, Your cooldowns chips and skill-press

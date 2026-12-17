@@ -1481,8 +1481,15 @@ Tests: `test/feedback-log-slice.test.js` (agent + card), `test/feedback-ingest.t
   (`DIALOG_START_STOPS`) and the saved-progress line (1270, the 2026-12-15 checkpoint) name the next phase; a late-phase renewal
   (776-779) clears the time until the next warning; the two-minute shutdown (1020) sets 2:00; the fail emote (`[1]`) ends it.
   Not drawn: the start (no line; the first warning lands ~2 s after Phase 1 begins), the 6 d 18 h guild cycle, the Phase 5
-  "room guards may return in…" timer, Quarm's death dropping the instance to 1 h, and each phase's wave cadence
-  (`potimeb/encounters/*.lua`, not read yet). No live capture of these lines exists; they are matched as plain zone emotes.
+  "room guards may return in…" timer and Quarm's death dropping the instance to 1 h. No live capture of these lines exists;
+  they are matched as plain zone emotes.
+  **There is no per-phase wave clock to draw** (`potimeb/encounters/*.lua` read 2026-12-17): Phases 1-5 advance on kills and
+  health percentages, never on a timer (Phase1Earth/Fire/Undead/Water and Phase2 set no timer at all; Air and Phase 3 only a
+  buff and an anti-kite pulse). The timed parts are elsewhere and are candidates, not built: the phase-change dialogue (one
+  emote every 3 s, `223077.lua:1275`; the next phase opens 42/33/15/21/18 s after the first line, P1→P2 … P5→P6); Quarm's AoE
+  (first 10 s after engage, then 25-33 s, reset to 30 s at each head explosion, `Phase6.lua:46,158,238`; the three head emotes
+  135/143/150 anchor the reset, engage has no line); Quarm's vortices every 25 s from engage (no line); and the eject 41 s after
+  "Suddenly in a bright flash a feminine figure appears before you." (`Phase6.lua:299-340`, printed within 125 units only).
 - **Chat never moves a clock (agent 4.1.36)**: `_ENC_PLAYER_CHAT_RX` drops say/tell/shout/auction/channel lines (one-word
   speaker or "You", a verb, a comma and a quote) before any entry sees them; the scripted gods speak with two-word names. From the
   3.3.2 Lashing trial.
