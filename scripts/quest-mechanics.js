@@ -6,6 +6,7 @@
 // script that does something similar in a shape these regexes do not recognise is skipped, not guessed at.
 //   hate_drop   `math.random() < p` inside a repeating timer, then `SetHate(target, ... hate * m ...)`
 //               -> { type, pct: m*100, every_s: 1/p x the timer's period, script }
+//               or, with no chance test, a timer that re-arms at `math.random(a, b)` ms (2026-12-15): every_s = mean of a..b
 //   hate_wipe   `WipeHateList()` directly under ONE coordinate test (`if ( e.self:GetX() < -137 )`)
 //               -> { type, axis, op, value, script }
 //   reset_heal  event_combat's leave branch: `GMMove` home + `SetHP(GetHP() + floor(GetMaxHP() * m))`
@@ -56,6 +57,15 @@ function detectMechanics(src, rel, range, consts) {
   // The repeating timers the script starts, name -> period ms.
   const periods = new Map();
   for (const m of text.matchAll(/eq\.set_timer\(\s*"([^"]+)"\s*,\s*(\d+)\s*\)/g)) periods.set(m[1], Number(m[2]));
+  // A timer that re-arms itself at a random period (`eq.set_timer("t", math.random(45000, 60000))`, the 2026-12-15 shape
+  // of the Earth A / Earth B / Air hate drops): the branch has no chance test, it fires every time, so the period is
+  // the mean of the range and the chance is 1. A fixed period above wins if the script also has one.
+  const randomTimers = new Map();
+  for (const m of text.matchAll(/eq\.set_timer\(\s*"([^"]+)"\s*,\s*math\.random\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*\)/g)) {
+    if (periods.has(m[1])) continue;
+    periods.set(m[1], (Number(m[2]) + Number(m[3])) / 2);
+    randomTimers.set(m[1], true);
+  }
 
   lines.forEach((ln, i) => {
     if (range && (i < range.from || i > range.to)) return;
@@ -71,6 +81,7 @@ function detectMechanics(src, rel, range, consts) {
         const t = lines[j].match(/e\.timer\s*==\s*"([^"]+)"/);
         if (t) { timer = t[1]; break; }
       }
+      if (chance === null && timer && randomTimers.has(timer)) chance = 1;
       if (chance !== null && timer && periods.has(timer)) {
         const m = { type: 'hate_drop', removes: true, every_s: Math.round(periods.get(timer) / 1000 / chance) };
         for (let j = i - 1; j >= lo && i - j <= 12; j--) {
@@ -99,6 +110,7 @@ function detectMechanics(src, rel, range, consts) {
         const t = lines[j].match(/e\.timer\s*==\s*"([^"]+)"/);
         if (t) { timer = t[1]; break; }
       }
+      if (chance === null && timer && randomTimers.has(timer)) chance = 1;
       if (chance !== null && timer && periods.has(timer)) {
         out.push({ type: 'hate_drop', pct: roundPct(Number(sh[1])), every_s: Math.round(periods.get(timer) / 1000 / chance), script: at(i) });
       }
