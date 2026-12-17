@@ -138,6 +138,18 @@ next touch one rather than assuming a missing row means a missing doc.
   textures. Open: the Tower, fork and main desks have no data feed yet; wider versions (Brain on hesstastic.com, a Raid
   Mimic hangout for preserved characters) were split off as separate sessions.
 
+- **✅ 2026-12-17 — Same-name bosses can keep one encounter per spawn (bot 4.1.51 on main; agent 4.1.33 on beta; inert
+  until switched on).** After the Rathe Council win (*"we're missing a bunch of fights from tonight"*): the twelve
+  councilmen share one name, so a night of them merged into a few encounters. The agent sends the spawn id each raider
+  fought; for a boss an officer lists in tuning `spawn_split_bosses` (comma-separated names, empty by default) the bot
+  passes it to `find_or_create_encounter`, which (migration `20261217070000_encounter_spawn_id.sql`) prefers the row of the
+  same spawn, never stamps an unknown row, ranks only rows its splitters accept, and ignores ids outside 1..65535. Passed
+  all six trials after four rounds (Lashing three times, Flame, Torture, Hanging, Execution once each); the SQL was also run
+  in PGlite against the reviewers' sequences. Before listing "A Rathe Councilman": apply the migration, label same-name
+  cards on /parses, key the Discord night card by spawn, and have most raiders on agent 4.1.33+ (count players). A listed
+  boss trusts uploaders' spawn ids; unlist it if phantom encounters appear (splits already made stay split). The setting
+  has no field on /admin/overlays yet.
+
 - **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
   lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
   exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just
