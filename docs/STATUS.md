@@ -164,6 +164,11 @@ next touch one rather than assuming a missing row means a missing doc.
   (`RingOfFire.lua@b8ce996`): wave, next wave window, next boss wave (10, 20, 30), possessed killed; a boss kill or combat
   line pulls the wave estimate forward, raid chat naming a boss does not. Next: Target Info line, Coirnav and Relv moved onto
   the table. The old guild-trigger boss callouts (13:00, 26:20, 39:40) fire before the script's windows. DECISIONS §725-726.
+- **🧪 2026-12-17 — Pack office: isometric variant and worker detail (web 2.2.84, beta).** `?v=b` draws the office in a 2:1
+  isometric room (`OfficeSceneIso.tsx`, depth-sorted, desk names in a top layer); no `?v=` stays the flat scene. Both share
+  `WorkerDetail.tsx`: filed date and app version, first seen by an officer, days open, and the bot's dated On beta / Live
+  lines from `notes` (reduced server-side by `historyOf`, so officer text and the report's words never reach the page), with
+  a link to the report for its author and officers. Waiting on the guild lead's pick between flat and isometric.
 - **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
   lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
   exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just

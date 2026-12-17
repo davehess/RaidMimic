@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OfficeParcel, OfficeWorker } from '@/lib/officeData';
 import { ART, DESKS, SHIRTS, STATUS_LABEL } from './officeArt';
+import WorkerDetail from './WorkerDetail';
 
 const BOB_CSS = `@media (prefers-reduced-motion: no-preference){.office-bob{animation:office-bob 1.6s ease-in-out infinite}}
 @keyframes office-bob{50%{transform:translateY(-3px)}}`;
@@ -180,11 +181,7 @@ export default function OfficeScene({ workers, parcels, board }: { workers: Offi
         </section>
         <section className="bg-panel border border-border rounded-lg p-4" aria-live="polite">
           {w ? (
-            <>
-              <h2 className="text-lg text-gold tabular-nums">{w.title}</h2>
-              <p className="mt-2 text-sm">{STATUS_LABEL[w.st]} · at <b>{DESKS.find(d => d.id === w.desk)!.label}</b></p>
-              <p className="mt-2 text-sm text-dim">{w.detail}</p>
-            </>
+            <WorkerDetail w={w} />
           ) : (
             <>
               <h2 className="text-lg text-gold">Click a worker</h2>
