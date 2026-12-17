@@ -220,7 +220,12 @@ next touch one rather than assuming a missing row means a missing doc.
   (`facingTo` / `facingOf` in `paintedKit.tsx`), profile across a floor, back up a flight, front coming down; the champion
   turns to face the judges. On a phone (≤ 640 px) the scene zooms 2.4× and follows the story (the walker, the judges, the
   fight, the victors' hall, or the worker just tapped), with a Whole map / Follow button; desktop is unchanged. Art on beta
-  is about 1.7 MB of webp.
+  is about 1.7 MB of webp. **One scale (beta, DECISIONS §729, Desk pick B):** the painted tower is gone. Every room uses the
+  hall's projection and wall height; a hallway off the hall leads to a stairwell, one flight climbs to an upper gallery behind
+  the hall, and there the Tribunal (7 x 6) opens straight into the boss room (release queue, sealed door, the fight) and that
+  into the victors' hall. The flight is plain stone until its painted pieces come, and its near railing is drawn over the
+  walker. Judges nod on a pass and shake on guilty until their drawn poses come. Open: the stair, judge-pose and imp art
+  (the imp takes notes in the Tribunal and puffs into the hall to tell the dungeon master).
 - **🧪 2026-12-17 — raidmimic.com menus know your guilds (web, beta).** The guild lead: *"the menus should be dynamic - i'm
   already a raid leader i should be able to build in on here."* `myGuildRoles()` (one cached read per request: hub
   owner/officer roles, plus the built-in guild for its site officers) feeds `sectionsFor()` in `raidmimicNav.ts`; a leader's
