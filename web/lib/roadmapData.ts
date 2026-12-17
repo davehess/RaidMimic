@@ -37,6 +37,19 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'web-2-2-87-2026-12-17',
+    title: 'Web 2.2.87',
+    version: 'Web 2.2.87',
+    date: '2026-12-17',
+    headline: 'My raids on Raid Mimic: pick the night\'s targets from every expansion, not just the Planes of Power flags.',
+    features: [
+      { name: 'Every expansion', blurb: 'Planes of Power, Luclin, Velious, Kunark and Classic, grouped by expansion, newest first.' },
+      { name: 'Several picks a night', blurb: 'Tick a whole zone or single bosses, up to twelve picks, and save once.' },
+      { name: 'Flag targets still count', blurb: 'Pick a Planes of Power flag target and each of your characters still shows ready or what it needs.' },
+    ],
+    fixes: [],
+  },
+  {
     key: 'web-2-2-86-2026-12-17',
     title: 'Web 2.2.86',
     version: 'Web 2.2.86',
