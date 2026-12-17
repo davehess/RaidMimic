@@ -157,4 +157,27 @@ describe('tribunal data', () => {
     expect(partyOf(TRIBUNAL_CASES, q[0]).map(x => x.title)).toEqual(q.map(x => x.title));
     expect(q.every(x => x.release === 'Mimic 3.3.2' && !x.big)).toBe(true);
   });
+  it('a finding sits on a trial that ran, and a named round is a verdict that trial has', () => {
+    let seen = 0;
+    for (const c of TRIBUNAL_CASES) {
+      for (const [ji, list] of Object.entries(c.findings ?? {})) {
+        const vs = c.verdicts[Number(ji)];
+        expect(vs, `${c.title} trial ${ji}`).toBeDefined();
+        expect(vs.every(v => v === 'n' || v === '?'), `${c.title}: a finding on a trial that did not run`).toBe(false);
+        for (const f of list) {
+          seen++;
+          expect(f.text.length).toBeGreaterThan(10);
+          if (f.round !== undefined) expect(f.round, `${c.title} ${TRIALS[ji]}`).toBeLessThan(vs.length);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(5);
+  });
+  it('every shipped case that convicted says what each conviction trial found, or that it was not written down', () => {
+    for (const c of TRIBUNAL_CASES.filter(x => x.end === 'ship')) {
+      c.verdicts.forEach((vs, ji) => {
+        if (vs.includes('g')) expect(c.findings?.[ji]?.length, `${c.title} ${TRIALS[ji]}`).toBeGreaterThan(0);
+      });
+    }
+  });
 });

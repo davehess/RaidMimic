@@ -78,17 +78,17 @@ const FIG_W: Record<string, number> = {
   warrior: 136, cleric: 122, wizard: 112, rogue: 139, ranger: 130, bard: 117, enchanter: 129, necromancer: 145, monk: 99,
   shaman: 127, paladin: 170, shadowknight: 165, gm: 125, judge0: 98, judge1: 95, judge2: 98, judge3: 96, judge4: 95, judge5: 98,
   warriorF: 136, clericF: 125, wizardF: 105, rangerF: 132, bardF: 117, enchanterF: 128, shamanF: 127, paladinF: 171, monkF: 116,
+  rogueF: 122, shadowknightF: 98, necromancerF: 100,
   // the Raid Mimic chest, painted from the logo (2026-12-17): smiling while the lair door is sealed, mouth open in a fight
   mimicSmile: 136, mimicOpen: 130,
 };
-// Female figures exist only where the guild lead found them convincing (2026-12-17: the monk, shadow knight and rogue "don't
-// have femininity ... most just added a braid"; the necromancer was masked either way). The monk was redrawn the same day
-// ("got a better monk in there"); the shadow knight, rogue and necromancer are still to come.
-const FEMALE = new Set(['warrior', 'cleric', 'wizard', 'ranger', 'bard', 'enchanter', 'shaman', 'paladin', 'monk']);
-/** A class figure, female for two in three `n` where a female figure exists. Not `n % 2`: the callers pick the class with
- *  an odd multiplier mod 12, so parity followed the class and half the classes could never be drawn female. */
-export const classFigure = (cls: string, n: number) => (n % 3 !== 0 && FEMALE.has(cls) ? `${cls}F` : cls);
-const MON_W: Record<string, number> = { golem: 253, automaton: 248, drake: 318, lich: 214, fireling: 225 };
+// Every class has a female figure. The first female sheet was used only where it read as female (the guild lead,
+// 2026-12-17: the monk, shadow knight and rogue "don't have femininity ... most just added a braid"); those four were redrawn
+// the same day. A class missing from FIG_W's `<class>F` entries falls back to the male figure.
+/** A class figure, female for two in three `n`. Not `n % 2`: the callers pick the class with an odd multiplier mod 12, so
+ *  parity followed the class and half the classes could never be drawn female. */
+export const classFigure = (cls: string, n: number) => (n % 3 !== 0 && `${cls}F` in FIG_W ? `${cls}F` : cls);
+const MON_W: Record<string, number> = { golem: 253, automaton: 248, drake: 318, lich: 214, fireling: 225, beetle: 384, ogre: 335 };
 
 /** A character standing with its feet at (0, 0), `h` px tall. */
 export function Figure({ name, h, flip = false }: { name: string; h: number; flip?: boolean }) {
@@ -96,12 +96,15 @@ export function Figure({ name, h, flip = false }: { name: string; h: number; fli
   return <image href={`${SRC}${name}.webp`} x={-w / 2} y={-h} width={w} height={h} preserveAspectRatio="none" transform={flip ? 'scale(-1 1)' : undefined} />;
 }
 
-/** The monster a release is fought as: the bot is a clockwork automaton, the website a stone golem, Mimic and the log reader
- *  a drake, a relay or a fix round a fire elemental; anything else a lich. */
-export function monsterFor(release: string): string {
+/** The monster a release is fought as: a big change fighting alone meets the ogre; otherwise the bot is a clockwork
+ *  automaton, the website a stone golem, Mimic a drake, the log reader (agent) the stone beetle, a relay a fire elemental,
+ *  anything else a lich. */
+export function monsterFor(release: string, big = false): string {
+  if (big) return 'ogre';
   if (/^bot/i.test(release)) return 'automaton';
   if (/^web/i.test(release)) return 'golem';
-  if (/^(mimic|agent)/i.test(release)) return 'drake';
+  if (/^agent/i.test(release)) return 'beetle';
+  if (/^mimic/i.test(release)) return 'drake';
   if (/relay/i.test(release)) return 'fireling';
   return 'lich';
 }

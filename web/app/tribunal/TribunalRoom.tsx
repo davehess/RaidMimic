@@ -31,8 +31,15 @@ const short = (t: string) => t.replace(/\s*\(.*\)\s*$/, '');
 // ---- the Tribunal room: a 5 x 5 tile floor on a stone slab above the hall's right wall, its own little iso grid -----------
 const B: Pt = [780, -70], K = 5, THICK = 26, WH = 110;
 const at = (cx: number, cy: number, z = 0): Pt => [B[0] + (cx - cy) * 40, B[1] + (cx + cy) * 20 - z];
-// A judge's feet on the floor next to a wall, in trial order: three on the left wall, three on the right.
-const SEATS: Pt[] = [[0.5, 3.7], [0.5, 2.6], [0.5, 1.5], [1.5, 0.5], [2.6, 0.5], [3.7, 0.5]].map(([cx, cy]) => at(cx, cy));
+// A judge's feet on the floor, in trial order from the left wall round to the right.
+// They sit in a horseshoe round the middle of the room, facing the champion who stands in it (the guild lead, 2026-12-17:
+// "the tribunal should all be sitting facing the middle"), the open side towards the viewer. The last seat stops short of
+// the way in (the arch, drawn at about cx 3.2 to 4.5 on the right wall).
+const MIDDLE: [number, number] = [2.4, 2.4];
+const SEATS: Pt[] = [160, 186, 212, 238, 264, 290].map(deg => {
+  const a = (deg * Math.PI) / 180;
+  return at(MIDDLE[0] + 1.9 * Math.cos(a), MIDDLE[1] + 1.9 * Math.sin(a));
+});
 const SEAT_ORDER = [0, 1, 2, 3, 4, 5].sort((a, b) => SEATS[a][1] - SEATS[b][1] || SEATS[a][0] - SEATS[b][0]);
 
 // ---- the lair: a 6 x 6 floor below the hall's right-front edge: the release queue along its left wall, the sealed release
@@ -49,7 +56,28 @@ const va = (cx: number, cy: number, z = 0): Pt => [VB[0] + (cx - cy) * 40, VB[1]
 // Where each shipped release's party stands (the newest four), and which way its name chip hangs.
 const VSPOTS: Pt[] = [[260, 712], [150, 760], [370, 760], [260, 812]];
 
-const HOME: Pt = [880, 405], DOOR: Pt = [955, 424], TOP: Pt = [950, 30], STAND: Pt = [780, 98], LAIRTOP: Pt = [955, 730];
+// STAND: the champion stands at the open end of the judges' horseshoe, forward enough that a big one clears their names.
+const HOME: Pt = [880, 405], DOOR: Pt = [955, 424], STAND: Pt = at(3.8, 3.8);
+// The way through the painted tower, measured on the image at TOWER_S (the guild lead, 2026-12-17: "The champions move directly
+// down the stairwell in a straight line, no going up and down"). Each flight is two points, foot and head, so a walker climbs
+// and turns on the landings. Hall door (middle landing) up to the Tribunal: flight B up to the right landing, flight A up to
+// the top landing, then through the arch in the Tribunal's back-right wall (ARCH_CX).
+const ARCH_CX = 4.4;
+const MID: Pt = [1090, 420], B_FOOT: Pt = [1120, 382], RIGHT_HI: Pt = [1298, 192], A_FOOT: Pt = [1240, 160], A_HEAD: Pt = [1112, 58],
+  TOP_L: Pt = [1020, 50];
+// The arch is the third wall piece (cells 3.9 on), but the arch in that painted piece sits left of its middle: measured on the
+// render, the opening runs about cx 3.2 to 4.5, so the walker goes through at 3.8.
+const ARCH_WALK = 3.8;
+const IN_ARCH: Pt = at(ARCH_WALK, -0.45), THRESH: Pt = at(ARCH_WALK, 0.35);
+const UP_STAIRS: Pt[] = [DOOR, MID, B_FOOT, RIGHT_HI, A_FOOT, A_HEAD, TOP_L, IN_ARCH, THRESH, STAND];
+// Down from the Tribunal to the lair, never back through the hall: the same two flights down, then flights C and D below the
+// middle landing to the bottom landing, which opens onto the lair's right corner.
+const C_HEAD: Pt = [1100, 460], C_FOOT: Pt = [1250, 606], RIGHT_LO: Pt = [1298, 618], D_FOOT: Pt = [1112, 800], BOTTOM: Pt = [1040, 792],
+  LAIRTOP: Pt = [972, 744];
+const DOWN_STAIRS: Pt[] = [THRESH, IN_ARCH, TOP_L, A_HEAD, A_FOOT, RIGHT_HI, B_FOOT, MID, C_HEAD, C_FOOT, RIGHT_LO, D_FOOT, BOTTOM, LAIRTOP];
+/** A walk along points at an even pace: each leg's time from its length. */
+const legs = (pts: Pt[], msPerPx = 3.2): [Pt, number][] =>
+  pts.slice(1).map((p, i) => [p, Math.max(160, Math.round(Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]) * msPerPx))]);
 // The fight takes the lair's front half, clear of the queue at the back: the boss steps out of its door to the right, the
 // party faces it from the left, by the way out to the victors' hall.
 const BOSS_AT: Pt = la(4.4, 3.2);
@@ -82,13 +110,13 @@ function Room() {
       <polygon points={slabR} fill={ART.brick2} stroke={edge} /><polygon points={slabR} fill="rgba(0,0,0,.35)" />
       <PaintedFloor id="trib" at={at} w={K} h={K} />
       <PaintedWall side="left" at={at} len={K} height={WH} />
-      <PaintedWall side="right" at={at} len={K} height={WH} />
+      {/* the way in (the guild lead, 2026-12-17: "there's no entrance for the tribunal room"): an arch in the back-right wall
+          beside the tower, opening onto its top landing */}
+      <PaintedWall side="right" at={at} len={K} height={WH} arches={[ARCH_CX]} />
       <polygon points={wallL} fill="rgba(0,0,0,.14)" pointerEvents="none" />
       <Torch x={B[0]} y={Bt[1] + 40} />
       <rect x={B[0] - 76} y={Bt[1] - 36} width="152" height="26" rx="8" fill={ART.pill} />
       <text x={B[0]} y={Bt[1] - 18} textAnchor="middle" fill={ART.paper} fontSize="16">The Tribunal</text>
-      {/* the doorway at the room's right corner, where the tower's stair comes up */}
-      <path d={`M${R[0] - 40} ${R[1] + 4} V${R[1] - 22} Q${R[0] - 22} ${R[1] - 46} ${R[0] - 4} ${R[1] - 22} V${R[1] + 4}Z`} fill={ART.ink} stroke={ART.iron} strokeWidth="2" />
     </>
   );
 }
@@ -125,7 +153,7 @@ function Victors({ groups }: { groups: { release: string; members: TribunalCase[
         return (
           <g key={g.release}>
             {g.members.map((m, k) => (
-              <g key={m.title} transform={`translate(${x + (k - (n - 1) / 2) * 26} ${y})`}><Hero big={m.big} cls={partyClass(k + gi)} /></g>
+              <g key={m.title} transform={`translate(${x + (k - (n - 1) / 2) * 26} ${y})`}><Hero big={m.big} cls={partyClass(k + gi)} flip={k % 2 === 0} /></g>
             ))}
             <Chip x={x} y={y - (g.members.some(m => m.big) ? 92 : 66)} text={g.release} />
           </g>
@@ -202,32 +230,55 @@ function Lair({ open, release, parcels }: { open: boolean; release: string; parc
 // A judge: the painted stone throne with one of the six seated, hooded judges on it (one robe trim each). Local y = 40 is the floor.
 function Judge({ i }: { i: number }) {
   return (
-    <>
+    // The six sit facing the middle of the room (the guild lead, 2026-12-17: "the tribunal should all be sitting facing the
+    // middle"): the painted judges face down-left, which is already inward for the three on the right wall; the three on the
+    // left wall are mirrored, throne and all.
+    <g transform={i < 3 ? 'scale(-1 1)' : undefined}>
       <Prop name="throne" x={0} y={40} w={64} />
       <g transform="translate(0 44)"><Figure name={`judge${i % 6}`} h={74} /></g>
-    </>
+    </g>
   );
 }
 
 // ---- the change (a hero) and the release boss (a painted monster, paintedKit.tsx) ----------------------------------------
 // Origin is the feet of both, so a position is a spot on the floor. A normal change is a warrior (or the class `cls` names,
-// so a party is mixed); a big change, which solos its release, is the paladin, drawn larger.
-function Hero({ big, cls }: { big: boolean; cls?: string }) {
+// so a party is mixed); a big change, which solos its release, is the paladin, drawn larger. The painted figures face down-left;
+// `flip` turns one to face down-right (the guild lead, 2026-12-17: "We need to get each one in different angles").
+function Hero({ big, cls, flip = false }: { big: boolean; cls?: string; flip?: boolean }) {
   return (
     <>
       <ellipse cy="2" rx={big ? 22 : 14} ry={big ? 7 : 5} fill="rgba(0,0,0,.3)" />
-      <Figure name={big ? 'paladin' : (cls ?? 'warrior')} h={big ? 84 : 52} />
+      <Figure name={big ? 'paladin' : (cls ?? 'warrior')} h={big ? 84 : 52} flip={flip} />
     </>
   );
 }
 const partyClass = (k: number) => classFigure(CLASSES[(k * 5 + 1) % CLASSES.length], k);
 
+/** What the ruling says about verdict `k` of trial `ji`, one bubble per line: its own line when the ruling names the round;
+ *  on the trial's last verdict, every line the ruling lists without a round (the fixes, told once); and a plain line for a
+ *  guilty with nothing written for it. */
+function findingsFor(c: TribunalCase, ji: number, k: number, v: Verdict): string[] {
+  const list = c.findings?.[ji] ?? [];
+  const own = list.filter(f => f.round === k).map(f => f.text);
+  const loose = k === c.verdicts[ji].length - 1 ? list.filter(f => f.round === undefined).map(f => f.text) : [];
+  const out = [...own, ...loose];
+  return out.length ? out : v === 'g' ? ['fixed and tried again.'] : [];
+}
+
+/** A speech bubble, wrapped to lines of about 70 characters (at most four). */
 function Bubble({ say }: { say: NonNullable<Say> }) {
-  const w = Math.min(520, say.text.length * 7.4 + 24);
+  const lines: string[] = [];
+  for (const word of say.text.split(' ')) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && (last + ' ' + word).length <= 70) lines[lines.length - 1] = last + ' ' + word; else lines.push(word);
+  }
+  const shown = lines.slice(0, 4);
+  if (lines.length > 4) shown[3] = shown[3].replace(/\s*\S*$/, ' …');
+  const w = Math.min(540, Math.max(...shown.map(l => l.length)) * 7.4 + 24), h = shown.length * 18 + 14;
   return (
-    <g transform={`translate(${Math.max(6, Math.min(994 - w, say.x - w / 2))} ${say.y})`}>
-      <rect width={w} height="30" rx="10" fill={ART.bubble} stroke={ART.ink} strokeWidth="1.5" />
-      <text x="12" y="20" fill={ART.ink} fontSize="13" fontWeight="700">{say.text}</text>
+    <g transform={`translate(${Math.max(46, Math.min(1434 - w, say.x - w / 2))} ${say.y})`}>
+      <rect width={w} height={h} rx="10" fill={ART.bubble} stroke={ART.ink} strokeWidth="1.5" />
+      {shown.map((l, i) => <text key={i} x="12" y={22 + i * 18} fill={ART.ink} fontSize="13" fontWeight="700">{l}</text>)}
     </g>
   );
 }
@@ -238,6 +289,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
   const [cur, setCur] = useState(0);
   const [signs, setSigns] = useState<Sign[]>(() => TRIALS.map(() => null));
   const [hero, setHero] = useState<Pt>(HOME);
+  const [face, setFace] = useState(false);
   const [walkMs, setWalkMs] = useState(0);
   const [heroOn, setHeroOn] = useState(true);
   const [say, setSay] = useState<Say>(null);
@@ -263,34 +315,45 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
     };
     setSigns(TRIALS.map(() => null)); setSay(null); setFight('off'); setWon(false); setHp(120); setBanner(''); setLunge(false);
     setWalkMs(0); setHero(HOME); setHeroOn(true);
+    // The next case starts when this one's story ends, not on a fixed clock: a case with many findings takes a minute to read.
+    // Never with reduced motion (every delay is 0 there, so it would spin) or once the viewer has used Previous / Next.
+    const next = (ms: number) => { if (!reduce && cases.length > 1) later(ms, () => { if (auto.current) setCur(k => (k + 1) % cases.length); }); };
     if (f.end === 'queued') {
       // Nothing has been judged: the signs say so at once, and the party waits in the queue. No walk, no fight.
       setSigns(TRIALS.map((_, ji) => ({ v: f.verdicts[ji][f.verdicts[ji].length - 1] })));
       setHeroOn(false);
+      next(9000);
       return;
     }
     const mine = Math.max(0, partyOf(allCases, f).findIndex(m => m.title === f.title));
+    // The walker faces where it is going: the sprites face down-left, so a leg to the right mirrors them.
+    let at0: Pt = HOME;
     const walk = (path: [Pt, number][], done: () => void) => {
-      const [[x, y], ms] = path[0];
-      later(30, () => { setWalkMs(reduce ? 0 : ms); setHero([x, y]); });
+      const [[x, y], ms] = path[0], fromX = at0[0];
+      at0 = [x, y];
+      later(30, () => { setWalkMs(reduce ? 0 : ms); setFace(x > fromX + 2); setHero([x, y]); });
       later(ms + 60, () => (path.length > 1 ? walk(path.slice(1), done) : done()));
     };
-    walk([[DOOR, 500], [TOP, 1500], [STAND, 900]], () => {
+    walk(legs(UP_STAIRS), () => {
+      // Each verdict in turn: the judge's sign, and what the ruling found when it says (the guild lead, 2026-12-17: "we don't
+      // see why they're failing or passing in the tribunal and what gets corrected"). A verdict with words stays up long
+      // enough to read.
       let t = 0;
-      f.verdicts.forEach((list, ji) => list.forEach(v => {
+      f.verdicts.forEach((list, ji) => list.forEach((v, k) => {
         t += 550;
-        later(t, () => {
-          setSigns(s => s.map((o, k) => (k === ji ? { v } : o)));
-          if (v === 'g') setSay({ x: B[0], y: 112, text: `${TRIALS[ji]}: guilty, fixed and tried again` });
-        });
+        later(t, () => { setSay(null); setSigns(s => s.map((o, i) => (i === ji ? { v } : o))); });
+        for (const said of findingsFor(f, ji, k, v)) {
+          later(t, () => setSay({ x: B[0], y: 112, text: `${TRIALS[ji]}, ${WORD[v]}: ${said}` }));
+          t += 3000;
+        }
       }));
       later(t + 900, () => {
-        if (f.end === 'held') { setSay({ x: B[0], y: 112, text: 'Trials not yet run. Waiting in the room.' }); setBanner(f.why); return; }
+        if (f.end === 'held') { setSay({ x: B[0], y: 112, text: 'Trials not yet run. Waiting in the room.' }); setBanner(f.why); next(6000); return; }
         setSay({ x: B[0], y: 112, text: 'Not guilty on every trial it faced.' });
         later(1100, () => {
           setSay(null);
-          // Straight down the tower into the lair's release queue: never back through the hall.
-          walk([[TOP, 900], [LAIRTOP, 2000], [queueAt(0), 900]], () => {
+          // Down every flight of the tower into the lair's release queue: never back through the hall.
+          walk([...legs(DOWN_STAIRS), [queueAt(0), 900]], () => {
             setSay({ x: queueAt(0)[0], y: queueAt(0)[1] - 96, text: `In the release queue for ${f.release}` });
             later(1500, () => {
               setSay(null);
@@ -307,7 +370,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
                   // Out through the far door to the victors' hall, where the party joins its release.
                   later(1300, () => {
                     setSay(null); setFight('left'); setHeroOn(true); setWalkMs(0); setHero(fightAt(mine));
-                    walk([[LAIR_EXIT, 900], [VDOOR, 700]], () => { setHeroOn(false); setWon(true); });
+                    walk([[LAIR_EXIT, 900], [VDOOR, 700]], () => { setHeroOn(false); setWon(true); next(5000); });
                   });
                 });
               });
@@ -323,12 +386,6 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
     run(cur);
     return () => { timers.current.forEach(clearTimeout); };
   }, [cur, run, cases.length]);
-
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || n < 2) return;
-    const id = setInterval(() => { if (auto.current) setCur(k => (k + 1) % n); }, 30000);
-    return () => clearInterval(id);
-  }, [n]);
 
   const go = (d: number) => { auto.current = false; setCur(k => (k + d + n) % n); };
   if (!c) return { layer: null, controls: null };
@@ -374,11 +431,11 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
       })}
       {queued && party.map((m, k) => {
         const [x, y] = queueAt(k);
-        return <g key={m.title}><g transform={`translate(${x} ${y})`}><Hero big={false} cls={partyClass(k)} /></g><Chip x={x} y={y - 30} side={1} text={short(m.title)} /></g>;
+        return <g key={m.title}><g transform={`translate(${x} ${y})`}><Hero big={false} cls={partyClass(k)} flip={k % 2 === 1} /></g><Chip x={x} y={y - 30} side={1} text={short(m.title)} /></g>;
       })}
       {heroOn && (
         <g style={{ transform: `translate(${hero[0]}px, ${hero[1]}px)`, transition: walkMs ? `transform ${walkMs}ms linear` : 'none' }}>
-          <Hero big={c.big} />
+          <Hero big={c.big} flip={face} />
         </g>
       )}
       {fight !== 'off' && (
@@ -387,14 +444,14 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
             const [x, y] = fightAt(k);
             return (
               <g key={m.title}>
-                <g style={{ transform: `translate(${x + (lunge ? 18 : 0)}px, ${y}px)`, transition: 'transform 120ms' }}><Hero big={m.big} cls={partyClass(k)} /></g>
+                <g style={{ transform: `translate(${x + (lunge ? 18 : 0)}px, ${y}px)`, transition: 'transform 120ms' }}><Hero big={m.big} cls={partyClass(k)} flip /></g>
                 <Chip x={x} y={y + 6 + (k % 2) * 20} text={short(m.title)} />
               </g>
             );
           })}
           {fight !== 'left' && <g transform={`translate(${BOSS_AT[0]} ${BOSS_AT[1]})`} opacity={fight === 'live' ? 1 : 0.25}>
             <ellipse cy="2" rx={56 * bs} ry={12 * bs} fill="rgba(0,0,0,.4)" />
-            <Monster name={monsterFor(c.release)} h={128 * bs} />
+            <Monster name={monsterFor(c.release, c.big)} h={128 * bs} />
             <g transform={`translate(0 ${-128 * bs - 48})`}>
               <rect x="-96" y="-4" width="192" height="24" rx="8" fill={ART.pill} />
               <text y="13" textAnchor="middle" fill={ART.bossName} fontSize="15">{c.release}</text>
@@ -419,9 +476,25 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
         </span>
         <button type="button" onClick={() => go(1)} className="min-h-[44px] rounded-md border border-border bg-panel px-4 text-text hover:border-accent focus-visible:outline focus-visible:outline-2">Next</button>
       </div>
-      <p className="mt-2 text-xs text-dim">
-        {TRIALS.map((t, i) => `${t}: ${c.verdicts[i].map(v => WORD[v]).join(', then ')}`).join(' · ')}
-      </p>
+      {/* each trial: its verdicts, then what it found and what was fixed, as the ruling wrote it */}
+      <ul className="mt-2 space-y-1 text-sm">
+        {TRIALS.map((t, i) => {
+          const vs = c.verdicts[i], found = c.findings?.[i] ?? [];
+          if (vs.every(v => v === 'n')) return null;
+          return (
+            <li key={t}>
+              <span className="font-bold text-text">{t}</span>{' '}
+              <span className="tabular-nums text-dim">{vs.map(v => WORD[v]).join(', then ')}</span>
+              {found.length > 0 && <ul className="ml-4 list-disc text-text">{found.map(f => <li key={f.text}>{f.text}</li>)}</ul>}
+            </li>
+          );
+        })}
+        {c.verdicts.some(vs => vs.every(v => v === 'n')) && (
+          <li className="text-dim">
+            Not needed: {TRIALS.filter((_, i) => c.verdicts[i].every(v => v === 'n')).join(', ')}.{c.skipped ? ` ${c.skipped}` : ''}
+          </li>
+        )}
+      </ul>
       {queued
         ? <ul className="mt-1 space-y-1 text-sm text-text">{party.map(m => <li key={m.title}><b>{m.title}</b>: {m.why}</li>)}</ul>
         : banner && <p className="mt-1 text-sm text-text">{banner}</p>}
