@@ -2,20 +2,15 @@
 // quest board, war tables with scrying crystals, and the release chest (drawn in the lair, TribunalRoom.tsx). It is an IsoTheme
 // (isoKit.tsx) so the scene (OfficeSceneIso.tsx), which owns sorting, selection and panels, never changes with the art.
 // All original drawing (generic fantasy motifs). Colours come from officeArt.ts, never as hex here.
-import type { ReactNode } from 'react';
 import { ART } from './officeArt';
-import {
-  Box, N, WALL, LEFT_T, RIGHT_T, leftWall, rightWall, pts, toIso, shadeDark, shadeMid, edge,
-  type IsoTheme, type Pt,
-} from './isoKit';
+import { N, WALL, LEFT_T, RIGHT_T, leftWall, rightWall, pts, toIso, edge, type IsoTheme } from './isoKit';
+import { CLASSES, Figure, PaintedFloor, PaintedTorch, PaintedWall, Prop, classFigure } from './paintedKit';
 
 export const FLAME_CSS = `@media (prefers-reduced-motion: no-preference){.fx-flame{transform-box:fill-box;transform-origin:50% 100%;animation:fx-flick 1.3s ease-in-out infinite alternate}
 .fx-flame.b{animation-duration:1.8s;animation-delay:-.7s}.fx-glow{animation:fx-glow 2.1s ease-in-out infinite alternate}}
 @keyframes fx-flick{0%{transform:scale(1,1)}40%{transform:scale(.9,1.12)}100%{transform:scale(1.06,.94)}}
 @keyframes fx-glow{from{opacity:.55}to{opacity:1}}`;
 
-const tile = (gx: number, gy: number) => pts([toIso(gx, gy), toIso(gx + 1, gy), toIso(gx + 1, gy + 1), toIso(gx, gy + 1)]);
-const hash = (a: number, b: number) => (a * 7 + b * 13 + a * b * 3) % 11;
 
 /** A flame drawn with its base at (0,0), about 36 px tall. */
 function Flame({ s = 1, b = false }: { s?: number; b?: boolean }) {
@@ -27,83 +22,34 @@ function Flame({ s = 1, b = false }: { s?: number; b?: boolean }) {
   );
 }
 
-function Barrel({ s = 1 }: { s?: number }) {
-  return (
-    <g transform={`scale(${s})`}>
-      <path d="M-11 0 Q-14 -14 -11 -28 L11 -28 Q14 -14 11 0Z" fill={ART.desk} stroke={edge} />
-      <path d="M-13 -8 Q0 -4 13 -8 M-13 -20 Q0 -16 13 -20" fill="none" stroke={ART.iron} strokeWidth="2.5" />
-      <ellipse cy="-28" rx="11" ry="5" fill={ART.door} stroke={edge} />
-    </g>
-  );
-}
-
 const Soft = ({ cx, cy, rx, ry }: { cx: number; cy: number; rx: number; ry: number }) => <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill={ART.glow} />;
 
+// Painted torch (paintedKit.tsx) with the old soft glow behind it; (x, y) is where the bracket meets the wall.
 export function Torch({ x, y }: { x: number; y: number }) {
   return (
     <g transform={`translate(${x} ${y})`}>
-      <circle cy="-24" r="20" className="fx-glow" fill={ART.torch} opacity=".1" />
-      <rect x="-3" y="0" width="6" height="16" fill={ART.iron} />
-      <path d="M-9 0 L9 0 L6 -9 L-6 -9Z" fill={ART.iron} />
-      <g transform="translate(0 -8)"><Flame /></g>
+      <circle cy="-24" r="22" className="fx-glow" fill={ART.torch} opacity=".12" />
+      <PaintedTorch x={0} y={14} />
     </g>
   );
 }
 
 function Banner({ x, len = 104 }: { x: number; len?: number }) {
-  return (
-    <g transform={`translate(${x} 0)`}>
-      <rect x="-3" y="0" width="42" height="5" fill={ART.gmSash} />
-      <path d={`M0 5 H36 V${len} L18 ${len - 16} L0 ${len}Z`} fill={ART.banner} />
-      <path d={`M0 5 H36 V${len} L18 ${len - 16} L0 ${len}Z`} fill={shadeMid} />
-      <path d="M18 28 L26 40 L18 52 L10 40Z" fill={ART.gmSash} />
-    </g>
-  );
+  const h = len * 0.95, w = h * (144 / 222);
+  return <image href="/tribunal/banner.webp" x={x - 6} y={-4} width={w} height={h} preserveAspectRatio="none" />;
 }
 
-const brickPath = (x0: number, x1: number) => {
-  let d = '';
-  for (let r = 1; r < 5; r++) d += `M${x0} ${r * 34}H${x1}`;
-  for (let r = 0; r < 5; r++) for (let x = x0 + (r % 2 ? 40 : 0); x < x1; x += 80) d += `M${x} ${r * 34}V${r * 34 + 34}`;
-  return d;
-};
-
 function DungeonShell({ board }: { board: [string, string]; parcelsEmpty: boolean }) {
-  const wallL = pts([toIso(0, 0), toIso(0, N), toIso(0, N, WALL), toIso(0, 0, WALL)]);
-  const wallR = pts([toIso(0, 0), toIso(N, 0), toIso(N, 0, WALL), toIso(0, 0, WALL)]);
-  const baseL = pts([toIso(0, 0), toIso(0, N), toIso(0, N, 10), toIso(0, 0, 10)]);
-  const baseR = pts([toIso(0, 0), toIso(N, 0), toIso(N, 0, 10), toIso(0, 0, 10)]);
-  const [ox, oy] = toIso(0, 0);
-  const tiles: ReactNode[] = [];
-  for (let gx = 0; gx < N; gx++) for (let gy = 0; gy < N; gy++) {
-    const p = tile(gx, gy), h = hash(gx, gy);
-    const [cx, cy] = toIso(gx + 0.5, gy + 0.5);
-    tiles.push(
-      <g key={`${gx}-${gy}`}>
-        <polygon points={p} fill={ART.flag} stroke="rgba(0,0,0,.35)" strokeWidth="1.5" />
-        {h % 3 === 0 && <polygon points={p} fill="rgba(255,255,255,.05)" />}
-        {h % 3 === 1 && <polygon points={p} fill="rgba(0,0,0,.12)" />}
-        {h === 4 && <path d={`M${cx - 16} ${cy - 4} l9 5 l-3 7 l10 4`} fill="none" stroke="rgba(0,0,0,.4)" strokeWidth="1.5" />}
-        {h === 7 && <path d={`M${cx + 12} ${cy - 6} l-8 4 l4 6`} fill="none" stroke="rgba(0,0,0,.4)" strokeWidth="1.5" />}
-      </g>,
-    );
-  }
   // glow pools on the floor under each wall torch
   const pools = [leftWall(290, WALL), rightWall(40, WALL), rightWall(205, WALL)].map((p, i) => <Soft key={i} cx={p[0] + (i ? -30 : 30)} cy={p[1] + 16} rx={120} ry={56} />);
+  // Painted floor and back walls (paintedKit.tsx, option C); the board, banners and torches below are drawn over the walls.
+  const at = (cx: number, cy: number, z = 0) => toIso(cx, cy, z);
   return (
     <>
-      <polygon points={wallL} fill={ART.brick} />
-      <polygon points={wallR} fill={ART.brick} />
-      <clipPath id="dg-wl"><polygon points={wallL} /></clipPath>
-      <clipPath id="dg-wr"><polygon points={wallR} /></clipPath>
-      <g clipPath="url(#dg-wl)"><g transform={LEFT_T()}><path d={brickPath(-100, 360)} stroke={ART.brick2} strokeWidth="3" fill="none" />
-        <rect x="-20" y="68" width="76" height="34" fill="rgba(255,255,255,.06)" /><rect x="250" y="102" width="76" height="34" fill="rgba(0,0,0,.16)" /></g></g>
-      <g clipPath="url(#dg-wr)"><g transform={RIGHT_T()}><path d={brickPath(-40, 440)} stroke={ART.brick2} strokeWidth="3" fill="none" />
-        <rect x="80" y="34" width="76" height="34" fill="rgba(255,255,255,.06)" /><rect x="200" y="102" width="76" height="34" fill="rgba(0,0,0,.16)" /></g></g>
-      <polygon points={wallL} fill={shadeDark} /><polygon points={wallR} fill={shadeMid} />
-      <polygon points={baseL} fill={shadeDark} /><polygon points={baseR} fill={shadeDark} />
-      <line x1={ox} y1={oy - WALL} x2={ox} y2={oy} stroke={edge} strokeWidth="2" />
-      {tiles}
+      <PaintedFloor id="hall" at={at} w={N} h={N} />
+      <PaintedWall side="left" at={at} len={N} height={WALL} />
+      <PaintedWall side="right" at={at} len={N} height={WALL} />
+      <polygon points={pts([toIso(0, 0), toIso(0, N), toIso(0, N, WALL), toIso(0, 0, WALL)])} fill="rgba(0,0,0,.12)" pointerEvents="none" />
       <ellipse cx={toIso(5, 5)[0]} cy={toIso(5, 5)[1]} rx="190" ry="95" fill="none" stroke={ART.torch} strokeWidth="2" strokeDasharray="10 8" opacity=".16" />
       {pools}
       {/* left wall: the quest board, fed by the live counts */}
@@ -132,17 +78,13 @@ function DungeonShell({ board }: { board: [string, string]; parcelsEmpty: boolea
   );
 }
 
+// A desk is the painted war table (paintedKit.tsx) with its scrying crystal above it, dimmed when nobody works there.
 function DungeonDesk({ gx, gy, empty }: { gx: number; gy: number; empty: boolean }) {
-  const mp = [toIso(gx - 0.62, gy - 0.12, 26), toIso(gx + 0.0, gy - 0.12, 26), toIso(gx + 0.0, gy + 0.32, 26), toIso(gx - 0.62, gy + 0.32, 26)];
+  const [fx, fy] = toIso(gx, gy + 0.45);
   const [cx, cy] = toIso(gx + 0.5, gy - 0.2, 36);
   return (
     <>
-      <Box gx0={gx - 0.8} gy0={gy - 0.45} gx1={gx + 0.8} gy1={gy + 0.45} z1={26} fill={ART.desk} />
-      <polygon points={pts(mp as Pt[])} fill={ART.parchment} stroke={edge} />
-      <path d={`M${mp[0][0] + 14} ${mp[0][1] + 8} l14 4 l8 -6 l12 8`} fill="none" stroke={ART.ink} strokeWidth="1.5" opacity=".6" />
-      <Box gx0={gx - 0.42} gy0={gy + 0.12} gx1={gx - 0.3} gy1={gy + 0.24} z0={26} z1={34} fill={ART.banner} />
-      <Box gx0={gx - 0.2} gy0={gy + 0.02} gx1={gx - 0.08} gy1={gy + 0.14} z0={26} z1={32} fill={ART.crystal} />
-      <Box gx0={gx + 0.35} gy0={gy - 0.3} gx1={gx + 0.65} gy1={gy - 0.1} z0={26} z1={36} fill={ART.brick2} />
+      <Prop name="table" x={fx} y={fy} w={150} />
       <g transform={`translate(${cx} ${cy})`} opacity={empty ? 0.35 : 1}>
         <circle cy="-26" r="19" fill={ART.crystal} opacity=".14" className="fx-glow" />
         <polygon points="0,-46 12,-27 0,-7 -12,-27" fill={ART.crystal} stroke={edge} />
@@ -152,70 +94,40 @@ function DungeonDesk({ gx, gy, empty }: { gx: number; gy: number; empty: boolean
   );
 }
 
+// A release in the queue is a painted chest: closed while it is a beta waiting for its cut, open (gold inside) once stable.
 function DungeonParcel({ gx, gy, kind }: { gx: number; gy: number; kind: 'beta' | 'stable' }) {
-  const band = kind === 'beta' ? ART.wait : ART.stable;
-  const gy1 = gy + 0.28;
-  return (
-    <>
-      <Box gx0={gx - 0.35} gy0={gy - 0.28} gx1={gx + 0.35} gy1={gy1} z1={12} fill={ART.desk} />
-      <Box gx0={gx - 0.37} gy0={gy - 0.3} gx1={gx + 0.37} gy1={gy1 + 0.02} z0={12} z1={19} fill={ART.door} />
-      <polygon points={pts([toIso(gx - 0.07, gy - 0.3, 19), toIso(gx + 0.07, gy - 0.3, 19), toIso(gx + 0.07, gy1 + 0.02, 19), toIso(gx - 0.07, gy1 + 0.02, 19)])} fill={band} />
-      <polygon points={pts([toIso(gx - 0.07, gy1 + 0.02, 12), toIso(gx + 0.07, gy1 + 0.02, 12), toIso(gx + 0.07, gy1 + 0.02, 19), toIso(gx - 0.07, gy1 + 0.02, 19)])} fill={band} />
-      <polygon points={pts([toIso(gx - 0.07, gy1, 0), toIso(gx + 0.07, gy1, 0), toIso(gx + 0.07, gy1, 12), toIso(gx - 0.07, gy1, 12)])} fill={band} />
-      <rect x={toIso(gx, gy1, 9)[0] - 3} y={toIso(gx, gy1, 9)[1] - 3} width="6" height="6" fill={ART.gmSash} stroke={edge} />
-    </>
-  );
+  const [x, y] = toIso(gx, gy + 0.3);
+  return <Prop name={kind === 'beta' ? 'chest' : 'chestOpen'} x={x} y={y} w={kind === 'beta' ? 50 : 52} />;
 }
 
-function DungeonWorker({ shirt }: { shirt: string }) {
-  return (
-    <g shapeRendering="crispEdges">
-      <path d="M-11 -34 L11 -34 L13 -6 L-13 -6Z" fill={shirt} /><path d="M-11 -34 L11 -34 L13 -6 L-13 -6Z" fill={shadeDark} />
-      <rect x="-6" y="-14" width="5" height="14" fill={ART.iron} /><rect x="1" y="-14" width="5" height="14" fill={ART.iron} />
-      <rect x="-9" y="-32" width="18" height="18" fill={shirt} />
-      <rect x="-9" y="-23" width="18" height="3" fill={ART.hair} /><rect x="-2" y="-24" width="4" height="5" fill={ART.gmSash} />
-      <rect x="-7" y="-46" width="14" height="14" fill={ART.skin} />
-      <rect x="-8" y="-49" width="16" height="8" fill={ART.helm} /><rect x="-1" y="-56" width="3" height="8" fill={ART.banner} />
-      <rect x="-3" y="-40" width="6" height="2" fill={ART.hair} />
-      <rect x="12" y="-34" width="3" height="20" fill={ART.blade} /><rect x="10" y="-15" width="7" height="2" fill={ART.gmSash} />
-      <circle cx="-14" cy="-22" r="7" fill={ART.desk} stroke={ART.gmSash} strokeWidth="2" />
-    </g>
-  );
+// A worker is one of the painted class figures, picked by its place on the floor so the same report keeps its class.
+function DungeonWorker({ idx = 0 }: { shirt: string; idx?: number }) {
+  return <Figure name={classFigure(CLASSES[(idx * 7) % CLASSES.length], idx)} h={56} />;
 }
 
 function DungeonGm() {
   return (
     <>
       <ellipse cy="2" rx="17" ry="6" fill={ART.shadow} />
-      <path d="M-16 0 L-11 -34 Q0 -40 11 -34 L16 0Z" fill={ART.gmRobe} /><rect x="-16" y="-5" width="32" height="3" fill={ART.gmSash} />
-      <path d="M-14 -40 Q0 -72 14 -40 L9 -28 L-9 -28Z" fill={ART.gmRobe} /><path d="M-14 -40 Q0 -72 14 -40 L9 -28 L-9 -28Z" fill={shadeMid} />
-      <ellipse cy="-38" rx="6.5" ry="8" fill={ART.ink} />
-      <circle cx="-2.5" cy="-40" r="1.4" fill={ART.torch} /><circle cx="2.5" cy="-40" r="1.4" fill={ART.torch} />
-      <path d="M-6 -34 L0 -14 L6 -34Z" fill={ART.parchment} />
-      <line x1="23" y1="-64" x2="23" y2="0" stroke={ART.gmStaff} strokeWidth="3" />
-      <polygon points="23,-76 29,-68 23,-60 17,-68" fill={ART.crystal} stroke={edge} />
-      <line x1="-10" y1="-24" x2="-22" y2="-20" stroke={ART.gmRobe} strokeWidth="4" />
-      <circle cx="-26" cy="-14" r="22" fill={ART.torch} opacity=".16" />
-      <rect x="-30" y="-20" width="8" height="11" fill={ART.torch} stroke={ART.iron} strokeWidth="1.5" /><rect x="-31" y="-22" width="10" height="2" fill={ART.iron} />
+      <circle cx="-14" cy="-26" r="22" fill={ART.torch} opacity=".14" />
+      <Figure name="gm" h={64} />
     </>
   );
 }
+
 
 const dungeonExtras = () => {
   const [bx, by] = toIso(5.2, 5.2);
   const b1 = toIso(0.55, 0.75), b2 = toIso(1.1, 0.5);
   return [
     { key: 'brazier', d: 10.4, node: (
-      <g transform={`translate(${bx} ${by})`}>
-        <Soft cx={0} cy={4} rx={110} ry={54} />
-        <ellipse cy="3" rx="16" ry="6" fill={ART.shadow} />
-        <path d="M-12 -12 L-16 0 M12 -12 L16 0 M0 -12 L0 0" stroke={ART.iron} strokeWidth="3" />
-        <path d="M-17 -30 L17 -30 L11 -14 L-11 -14Z" fill={ART.iron} stroke={edge} />
-        <ellipse cy="-30" rx="17" ry="5" fill={ART.brick2} />
-        <g transform="translate(0 -30)"><Flame s={1.1} /></g>
+      <g>
+        <Soft cx={bx} cy={by + 4} rx={110} ry={54} />
+        <ellipse cx={bx} cy={by + 3} rx="18" ry="6" fill={ART.shadow} />
+        <Prop name="brazier" x={bx} y={by + 2} w={46} />
       </g>) },
-    { key: 'barrel1', d: 1.3, node: <g transform={`translate(${b1[0]} ${b1[1]})`}><ellipse cy="2" rx="14" ry="5" fill={ART.shadow} /><Barrel /></g> },
-    { key: 'barrel2', d: 1.6, node: <g transform={`translate(${b2[0]} ${b2[1]})`}><ellipse cy="2" rx="14" ry="5" fill={ART.shadow} /><Barrel s={0.85} /></g> },
+    { key: 'barrel1', d: 1.3, node: <Prop name="barrel" x={b1[0]} y={b1[1] + 2} w={26} /> },
+    { key: 'barrel2', d: 1.6, node: <Prop name="barrel" x={b2[0]} y={b2[1] + 2} w={22} /> },
   ];
 };
 

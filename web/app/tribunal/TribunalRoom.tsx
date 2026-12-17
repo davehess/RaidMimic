@@ -17,6 +17,7 @@ import type { OfficeParcel } from '@/lib/officeData';
 import { ART } from './officeArt';
 import { DUNGEON, Torch } from './officeThemes';
 import { edge, pts, type Pt } from './isoKit';
+import { CLASSES, Figure, Monster, PaintedFloor, PaintedWall, Prop, classFigure, monsterFor } from './paintedKit';
 
 const COL: Record<Verdict, string> = { p: ART.vp, g: ART.vg, n: ART.vn, '?': ART.vq };
 const SYM: Record<Verdict, string> = { p: '✓', g: '✗', n: '–', '?': '?' };
@@ -59,15 +60,6 @@ const chestAt = (i: number): [number, number] => [0.5, 0.9 + i * 1.1];
 const queueAt = (k: number): Pt => la(1.4, 1.3 + Math.min(k, 3) * 0.95);
 const LAIR_EXIT: Pt = la(0.4, 5.4), VDOOR: Pt = va(4.6, 0.4);
 
-const brickLines = (len: number) => {
-  let d = '';
-  for (let r = 0; r < 4; r++) {
-    d += `M0 ${-r * 34}H${len}`;
-    for (let x = r % 2 ? 40 : 0; x < len; x += 80) d += `M${x} ${-r * 34}V${-r * 34 - 34}`;
-  }
-  return d;
-};
-
 // A name chip: centred at x, or hanging to one side of x (side 1 = to the right, -1 = to the left).
 function Chip({ x, y, text, side = 0 }: { x: number; y: number; text: string; side?: 0 | 1 | -1 }) {
   const w = text.length * 6.6 + 12;
@@ -82,25 +74,16 @@ function Chip({ x, y, text, side = 0 }: { x: number; y: number; text: string; si
 
 function Room() {
   const L = at(0, K), R = at(K, 0), F = at(K, K), Bt = at(0, 0, WH), Lt = at(0, K, WH), Rt = at(K, 0, WH);
-  const wallL = pts([B, L, Lt, Bt]), wallR = pts([B, R, Rt, Bt]);
+  const wallL = pts([B, L, Lt, Bt]);
   const slabL = pts([L, F, at(K, K, THICK), at(0, K, THICK)]), slabR = pts([F, R, at(K, 0, THICK), at(K, K, THICK)]);
-  const tiles: ReactNode[] = [];
-  for (let cx = 0; cx < K; cx++) for (let cy = 0; cy < K; cy++) {
-    const p = pts([at(cx, cy), at(cx + 1, cy), at(cx + 1, cy + 1), at(cx, cy + 1)]);
-    tiles.push(<polygon key={`${cx}${cy}`} points={p} fill={ART.flag} stroke="rgba(0,0,0,.35)" strokeWidth="1.5" opacity={(cx + cy) % 2 ? 0.92 : 1} />);
-  }
   return (
     <>
       <polygon points={slabL} fill={ART.brick2} stroke={edge} /><polygon points={slabL} fill="rgba(0,0,0,.2)" />
       <polygon points={slabR} fill={ART.brick2} stroke={edge} /><polygon points={slabR} fill="rgba(0,0,0,.35)" />
-      {tiles}
-      <clipPath id="tr-wl"><polygon points={wallL} /></clipPath>
-      <clipPath id="tr-wr"><polygon points={wallR} /></clipPath>
-      <polygon points={wallL} fill={ART.brick} /><polygon points={wallR} fill={ART.brick} />
-      <g clipPath="url(#tr-wl)"><path transform={`matrix(-1 .5 0 1 ${B[0]} ${B[1]})`} d={brickLines(K * 40)} stroke={ART.brick2} strokeWidth="3" fill="none" /></g>
-      <g clipPath="url(#tr-wr)"><path transform={`matrix(1 .5 0 1 ${B[0]} ${B[1]})`} d={brickLines(K * 40)} stroke={ART.brick2} strokeWidth="3" fill="none" /></g>
-      <polygon points={wallL} fill="rgba(0,0,0,.28)" /><polygon points={wallR} fill="rgba(0,0,0,.12)" />
-      <line x1={B[0]} y1={B[1]} x2={Bt[0]} y2={Bt[1]} stroke={edge} strokeWidth="2" />
+      <PaintedFloor id="trib" at={at} w={K} h={K} />
+      <PaintedWall side="left" at={at} len={K} height={WH} />
+      <PaintedWall side="right" at={at} len={K} height={WH} />
+      <polygon points={wallL} fill="rgba(0,0,0,.14)" pointerEvents="none" />
       <Torch x={B[0]} y={Bt[1] + 40} />
       <rect x={B[0] - 76} y={Bt[1] - 36} width="152" height="26" rx="8" fill={ART.pill} />
       <text x={B[0]} y={Bt[1] - 18} textAnchor="middle" fill={ART.paper} fontSize="16">The Tribunal</text>
@@ -110,48 +93,29 @@ function Room() {
   );
 }
 
-// The stair tower: from the hall's right corner up to the Tribunal and down to the lair, switchback flights between.
+// The stair tower: a painted cutaway (web/public/tribunal/tower.webp, 750 x 2000, original art made for this page with the
+// guild lead's prompt, 2026-12-17) with three landings, each with a door on its left. It is scaled so the landings sit on the
+// Tribunal floor (top), the hall floor (middle) and the lair floor (bottom); TOWER_* below are measured on the image.
+const TOWER_S = 0.78, TOWER_X = 848, TOWER_Y = -549;
 function Tower() {
-  let d = '';
-  for (let i = 0; i < 18; i++) d += `${i ? 'L' : 'M'}${i % 2 ? 936 : 974} ${742 - i * 40} `;
-  return (
-    <>
-      <polygon points="896,412 918,402 918,440 896,428" fill={ART.flag} stroke={edge} strokeWidth="1.5" />
-      <rect x="916" y="30" width="76" height="722" fill={ART.brick} stroke={edge} strokeWidth="2" />
-      <rect x="916" y="30" width="76" height="722" fill="rgba(0,0,0,.22)" />
-      <path d={d} fill="none" stroke={ART.brick2} strokeWidth="17" strokeLinejoin="round" />
-      <path d={d} fill="none" stroke={ART.flag} strokeWidth="12" strokeLinejoin="round" />
-      <path d={d} fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="12" strokeDasharray="2 7" strokeLinejoin="round" />
-      <path d="M938 436 V410 Q955 386 972 410 V436Z" fill={ART.ink} stroke={ART.iron} strokeWidth="3" />
-      <path d="M938 752 V726 Q955 702 972 726 V752Z" fill={ART.ink} stroke={ART.iron} strokeWidth="3" />
-    </>
-  );
+  return <image href="/tribunal/tower.webp" x={TOWER_X} y={TOWER_Y} width={750 * TOWER_S} height={2000 * TOWER_S} preserveAspectRatio="none" />;
 }
 
 // The victors' hall: each shipped release's changes standing together under their release's name.
 function Victors({ groups }: { groups: { release: string; members: TribunalCase[] }[] }) {
   const L = va(0, KV), R = va(KV, 0), F = va(KV, KV), Bt = va(0, 0, VWH), Lt = va(0, KV, VWH), Rt = va(KV, 0, VWH);
-  const wallL = pts([VB, L, Lt, Bt]), wallR = pts([VB, R, Rt, Bt]);
+  const wallL = pts([VB, L, Lt, Bt]);
   const slabL = pts([L, F, va(KV, KV, THICK), va(0, KV, THICK)]), slabR = pts([F, R, va(KV, 0, THICK), va(KV, KV, THICK)]);
-  const tiles: ReactNode[] = [];
-  for (let cx = 0; cx < KV; cx++) for (let cy = 0; cy < KV; cy++) {
-    const p = pts([va(cx, cy), va(cx + 1, cy), va(cx + 1, cy + 1), va(cx, cy + 1)]);
-    tiles.push(<polygon key={`${cx}${cy}`} points={p} fill={ART.flag} stroke="rgba(0,0,0,.35)" strokeWidth="1.5" opacity={(cx + cy) % 2 ? 0.92 : 1} />);
-  }
   return (
     <>
       <polygon points={slabL} fill={ART.brick2} stroke={edge} /><polygon points={slabL} fill="rgba(0,0,0,.2)" />
       <polygon points={slabR} fill={ART.brick2} stroke={edge} /><polygon points={slabR} fill="rgba(0,0,0,.35)" />
-      {tiles}
-      <clipPath id="vh-wl"><polygon points={wallL} /></clipPath>
-      <clipPath id="vh-wr"><polygon points={wallR} /></clipPath>
-      <polygon points={wallL} fill={ART.brick} /><polygon points={wallR} fill={ART.brick} />
-      <g clipPath="url(#vh-wl)"><path transform={`matrix(-1 .5 0 1 ${VB[0]} ${VB[1]})`} d={brickLines(KV * 40)} stroke={ART.brick2} strokeWidth="3" fill="none" /></g>
-      <g clipPath="url(#vh-wr)"><path transform={`matrix(1 .5 0 1 ${VB[0]} ${VB[1]})`} d={brickLines(KV * 40)} stroke={ART.brick2} strokeWidth="3" fill="none" /></g>
-      <polygon points={wallL} fill="rgba(0,0,0,.28)" /><polygon points={wallR} fill="rgba(0,0,0,.12)" />
-      <line x1={VB[0]} y1={VB[1]} x2={Bt[0]} y2={Bt[1]} stroke={edge} strokeWidth="2" />
-      {/* the doorway in from the lair, at the far end of the right wall */}
-      <path transform={`matrix(1 .5 0 1 ${VB[0]} ${VB[1]})`} d="M168 0 V-48 Q184 -70 200 -48 V0Z" fill={ART.ink} stroke={ART.iron} strokeWidth="2" />
+      <PaintedFloor id="victors" at={va} w={KV} h={KV} />
+      <PaintedWall side="left" at={va} len={KV} height={VWH} />
+      <PaintedWall side="right" at={va} len={KV} height={VWH} arches={[4.4]} />
+      <polygon points={wallL} fill="rgba(0,0,0,.14)" pointerEvents="none" />
+      {/* banners of the shipped releases on the back walls */}
+      <g transform={`matrix(-1 .5 0 1 ${VB[0]} ${VB[1]})`}><image href="/tribunal/banner.webp" x={-110} y={-86} width={34} height={52} transform="scale(-1 1)" /></g>
       <Torch x={VB[0]} y={Bt[1] + 34} />
       <rect x={VB[0] - 74} y={Bt[1] - 34} width="148" height="26" rx="8" fill={ART.pill} />
       <text x={VB[0]} y={Bt[1] - 16} textAnchor="middle" fill={ART.paper} fontSize="16">Victors&apos; hall</text>
@@ -161,7 +125,7 @@ function Victors({ groups }: { groups: { release: string; members: TribunalCase[
         return (
           <g key={g.release}>
             {g.members.map((m, k) => (
-              <g key={m.title} transform={`translate(${x + (k - (n - 1) / 2) * 26} ${y})`}><Hero big={m.big} /></g>
+              <g key={m.title} transform={`translate(${x + (k - (n - 1) / 2) * 26} ${y})`}><Hero big={m.big} cls={partyClass(k + gi)} /></g>
             ))}
             <Chip x={x} y={y - (g.members.some(m => m.big) ? 92 : 66)} text={g.release} />
           </g>
@@ -173,39 +137,23 @@ function Victors({ groups }: { groups: { release: string; members: TribunalCase[
 
 function Lair({ open, release, parcels }: { open: boolean; release: string; parcels: OfficeParcel[] }) {
   const L = la(0, KL), R = la(KL, 0), F = la(KL, KL), Bt = la(0, 0, WH), Lt = la(0, KL, WH), Rt = la(KL, 0, WH);
-  const wallL = pts([LB, L, Lt, Bt]), wallR = pts([LB, R, Rt, Bt]);
+  const wallL = pts([LB, L, Lt, Bt]);
   const slabL = pts([L, F, la(KL, KL, THICK), la(0, KL, THICK)]), slabR = pts([F, R, la(KL, 0, THICK), la(KL, KL, THICK)]);
-  const tiles: ReactNode[] = [];
-  for (let cx = 0; cx < KL; cx++) for (let cy = 0; cy < KL; cy++) {
-    const p = pts([la(cx, cy), la(cx + 1, cy), la(cx + 1, cy + 1), la(cx, cy + 1)]);
-    tiles.push(<polygon key={`${cx}${cy}`} points={p} fill={ART.caveFloor} stroke="rgba(0,0,0,.4)" strokeWidth="1.5" opacity={(cx + cy) % 2 ? 0.9 : 1} />);
-  }
   const [px, py] = la(3, 0, WH);
   return (
     <>
       <polygon points={slabL} fill={ART.cave} stroke={edge} /><polygon points={slabL} fill="rgba(0,0,0,.25)" />
       <polygon points={slabR} fill={ART.cave} stroke={edge} /><polygon points={slabR} fill="rgba(0,0,0,.4)" />
-      {tiles}
-      <clipPath id="lr-wl"><polygon points={wallL} /></clipPath>
-      <clipPath id="lr-wr"><polygon points={wallR} /></clipPath>
-      <polygon points={wallL} fill={ART.brick} /><polygon points={wallR} fill={ART.brick} />
-      <g clipPath="url(#lr-wl)"><path transform={`matrix(-1 .5 0 1 ${LB[0]} ${LB[1]})`} d={brickLines(KL * 40)} stroke={ART.brick2} strokeWidth="3" fill="none" /></g>
-      <g clipPath="url(#lr-wr)"><path transform={`matrix(1 .5 0 1 ${LB[0]} ${LB[1]})`} d={brickLines(KL * 40)} stroke={ART.brick2} strokeWidth="3" fill="none" /></g>
-      <polygon points={wallL} fill="rgba(0,0,0,.3)" /><polygon points={wallR} fill="rgba(0,0,0,.1)" />
-      <line x1={LB[0]} y1={LB[1]} x2={Bt[0]} y2={Bt[1]} stroke={edge} strokeWidth="2" />
+      <PaintedFloor id="lair" at={la} w={KL} h={KL} />
+      <PaintedWall side="left" at={la} len={KL} height={WH} arches={[5.4]} />
+      <PaintedWall side="right" at={la} len={KL} height={WH} />
+      <polygon points={wallL} fill="rgba(0,0,0,.2)" pointerEvents="none" />
       <Torch x={LB[0]} y={Bt[1] + 42} />
-      {/* the release door: sealed (iron, a glowing seal) until the release ships, then open onto the dark */}
+      {/* the release door (painted): sealed with a glowing rune until the release ships, then standing open */}
       <g transform={`matrix(1 .5 0 1 ${LB[0]} ${LB[1]})`}>
-        <path d="M80 0 V-62 Q120 -108 160 -62 V0Z" fill={open ? ART.ink : ART.iron} stroke={ART.helm} strokeWidth="3" />
-        {open ? (
-          <path d="M92 0 V-58 Q120 -92 148 -58 V0Z" fill={ART.crystal} opacity=".25" className="fx-glow" />
-        ) : (
-          <>
-            <g stroke={ART.helm} strokeWidth="3" opacity=".6"><line x1="120" y1="-100" x2="120" y2="0" /><line x1="80" y1="-22" x2="160" y2="-22" /><line x1="80" y1="-48" x2="160" y2="-48" /></g>
-            <circle cx="120" cy="-36" r="13" fill={ART.torch} stroke={ART.iron} strokeWidth="3" className="fx-glow" />
-            <path d="M120 -44 L127 -36 L120 -28 L113 -36Z" fill={ART.iron} />
-          </>
-        )}
+        {open
+          ? <image href="/tribunal/doorOpen.webp" x={74} y={-104} width={86} height={106} preserveAspectRatio="none" />
+          : <image href="/tribunal/doorSealed.webp" x={80} y={-104} width={72} height={106} preserveAspectRatio="none" />}
       </g>
       {[[0.9, 4.6], [4.8, 5.3]].map(([cx, cy]) => { const [x, y] = la(cx, cy); return (
         <g key={`${cx}`} transform={`translate(${x} ${y})`}>
@@ -218,89 +166,54 @@ function Lair({ open, release, parcels }: { open: boolean; release: string; parc
           <text x={px} y={py - 22} textAnchor="middle" fill={ART.paper} fontSize="16">{release}</text>
         </g>
       )}
-      {/* the doorway out to the victors' hall, at the far end of the left wall */}
-      <path transform={`matrix(-1 .5 0 1 ${LB[0]} ${LB[1]})`} d="M200 0 V-50 Q216 -72 232 -50 V0Z" fill={ART.ink} stroke={ART.iron} strokeWidth="2" />
+      {/* the doorway out to the victors' hall is the painted arch at the far end of the left wall (arches={[5.4]} above) */}
       {/* the release queue: the newest Mimic releases as chests along the left wall, newest at the back */}
-      {(() => { const [qx, qy] = la(0, 2.4, WH - 8); return (
+      {(() => { const [qx, qy] = la(0, 4.3, WH - 8); return (
         <g pointerEvents="none">
           <rect x={qx - 64} y={qy - 4} width="128" height="22" rx="7" fill={ART.pill} />
           <text x={qx} y={qy + 12} textAnchor="middle" fill={ART.paper} fontSize="14">release queue</text>
         </g>); })()}
       {parcels.slice(0, 4).map((q, i) => {
-        const [cx, cy] = chestAt(i), [x, y] = la(cx, cy, 10);
+        const [cx, cy] = chestAt(i);
         return (
           <g key={q.tag}>
             <title>{`${q.kind === 'beta' ? 'Beta' : 'Stable'} ${q.tag}`}</title>
             <DUNGEON.Parcel gx={cx + LAIR_GX} gy={cy + LAIR_GY} kind={q.kind} idx={i} />
-            <Chip x={x - 6} y={y - 12} side={-1} text={q.tag} />
           </g>
         );
+      })}
+      {/* tags after every chest, so a nearer chest never covers a farther chest's tag */}
+      {parcels.slice(0, 4).map((q, i) => {
+        const [cx, cy] = chestAt(i), [x, y] = la(cx, cy, 10);
+        return <Chip key={`tag-${q.tag}`} x={x - 22} y={y - 2} side={-1} text={q.tag} />;
       })}
     </>
   );
 }
 
 // A judge on a stone throne, head at (0,0); the sign above and the name below are drawn by the room.
+// A judge: the painted stone throne with one of the six seated, hooded judges on it (one robe trim each). Local y = 40 is the floor.
 function Judge({ i }: { i: number }) {
   return (
     <>
-      <path d="M-25 40 V-24 Q0 -44 25 -24 V40Z" fill={ART.brick} stroke={edge} strokeWidth="1.5" />
-      <path d="M-18 40 V-20 Q0 -36 18 -20 V40Z" fill={ART.brick2} />
-      <rect x="-30" y="16" width="9" height="24" fill={ART.brick} stroke={edge} /><rect x="21" y="16" width="9" height="24" fill={ART.brick} stroke={edge} />
-      <circle cy="-38" r="4" fill={ART.gmSash} />
-      <path d="M-16 38 L-12 10 Q0 4 12 10 L16 38Z" fill={ART.judgeRobe} /><rect x="-13" y="16" width="26" height="3" fill={ART.gmSash} />
-      <path d="M-15 6 Q-17 -20 0 -22 Q17 -20 15 6 Q0 -4 -15 6Z" fill={ART.judgeRobe} /><path d="M-15 6 Q-17 -20 0 -22 Q17 -20 15 6 Q0 -4 -15 6Z" fill="rgba(0,0,0,.25)" />
-      <circle cy="-3" r="9" fill={ART.judgeSkin} />
-      {i % 2 === 0 && <path d="M-7 2 L0 16 L7 2Z" fill={ART.parchment} />}
+      <Prop name="throne" x={0} y={40} w={64} />
+      <g transform="translate(0 44)"><Figure name={`judge${i % 6}`} h={74} /></g>
     </>
   );
 }
 
-// ---- the change (a hero) and the release boss (an original stone golem) -------------------------------------------------
-// Origin is the feet of both, so a position is a spot on the floor.
-function Hero({ big }: { big: boolean }) {
-  const s = big ? 1.6 : 1;
+// ---- the change (a hero) and the release boss (a painted monster, paintedKit.tsx) ----------------------------------------
+// Origin is the feet of both, so a position is a spot on the floor. A normal change is a warrior (or the class `cls` names,
+// so a party is mixed); a big change, which solos its release, is the paladin, drawn larger.
+function Hero({ big, cls }: { big: boolean; cls?: string }) {
   return (
-    <g transform={`translate(0 ${-32 * s}) scale(${s})`}>
-      <ellipse cy="32" rx="15" ry="5" fill="rgba(0,0,0,.3)" />
-      <rect x="-11" y="2" width="22" height="28" rx="9" fill={ART.ship} />
-      <circle cy="-8" r="11" fill={ART.skin} />
-      {big ? (
-        <>
-          <path d="M-12 -10 Q0 -28 12 -10 L12 -6 L-12 -6Z" fill={ART.helm} />
-          <rect x="-2" y="-30" width="4" height="10" fill={ART.plume} />
-          <path d="M-24 4 Q-26 22 -15 30 Q-6 22 -8 4Z" fill={ART.shield} stroke={ART.shieldRim} strokeWidth="1.5" />
-          <rect x="14" y="-22" width="4" height="34" fill={ART.blade} /><rect x="9" y="10" width="14" height="4" fill={ART.shield} />
-        </>
-      ) : (
-        <>
-          <path d="M-11 -10 Q0 -24 11 -10 Q6 -16 0 -15 Q-6 -16 -11 -10Z" fill={ART.hair} />
-          <rect x="13" y="-4" width="3" height="22" fill={ART.bladeSmall} />
-        </>
-      )}
-    </g>
+    <>
+      <ellipse cy="2" rx={big ? 22 : 14} ry={big ? 7 : 5} fill="rgba(0,0,0,.3)" />
+      <Figure name={big ? 'paladin' : (cls ?? 'warrior')} h={big ? 84 : 52} />
+    </>
   );
 }
-
-function Golem({ s }: { s: number }) {
-  return (
-    <g transform={`scale(${s}) translate(0 -58)`}>
-      <ellipse cy="58" rx="54" ry="11" fill="rgba(0,0,0,.4)" />
-      <rect x="-30" y="26" width="24" height="32" rx="4" fill={ART.brick2} stroke={edge} /><rect x="6" y="26" width="24" height="32" rx="4" fill={ART.brick2} stroke={edge} />
-      <rect x="-64" y="-16" width="22" height="52" rx="7" fill={ART.brick} stroke={edge} /><rect x="42" y="-16" width="22" height="52" rx="7" fill={ART.brick} stroke={edge} />
-      <rect x="-68" y="32" width="30" height="22" rx="5" fill={ART.brick2} stroke={edge} /><rect x="38" y="32" width="30" height="22" rx="5" fill={ART.brick2} stroke={edge} />
-      <path d="M-44 32 L-36 -24 L36 -24 L44 32Z" fill={ART.brick} stroke={edge} strokeWidth="1.5" />
-      <path d="M0 -24 L36 -24 L44 32 L0 32Z" fill="rgba(0,0,0,.25)" />
-      <path d="M-30 -10 l10 12 l-6 8 M22 6 l-8 8 l8 8" fill="none" stroke={ART.brick2} strokeWidth="2.5" />
-      <circle cy="4" r="16" fill={ART.crystal} opacity=".3" className="fx-glow" />
-      <polygon points="0,-10 10,4 0,18 -10,4" fill={ART.crystal} stroke={edge} /><polygon points="0,-10 0,18 -10,4" fill="rgba(255,255,255,.3)" />
-      <rect x="-22" y="-56" width="44" height="32" rx="6" fill={ART.brick} stroke={edge} /><rect x="-22" y="-56" width="44" height="32" rx="6" fill="rgba(0,0,0,.15)" />
-      <rect x="-14" y="-44" width="10" height="5" fill={ART.torch} /><rect x="4" y="-44" width="10" height="5" fill={ART.torch} />
-      <rect x="-12" y="-32" width="24" height="4" fill={ART.ink} />
-      <path d="M-22 -56 L-14 -66 L-6 -56 M6 -56 L14 -66 L22 -56" fill={ART.gmSash} stroke={edge} />
-    </g>
-  );
-}
+const partyClass = (k: number) => classFigure(CLASSES[(k * 5 + 1) % CLASSES.length], k);
 
 function Bubble({ say }: { say: NonNullable<Say> }) {
   const w = Math.min(520, say.text.length * 7.4 + 24);
@@ -425,9 +338,9 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
   }
   const layer = (
     <>
+      <Tower />
       <Victors groups={groups} />
       <Lair open={fight !== 'off'} release={c.release} parcels={parcels} />
-      <Tower />
       <Room />
       {SEAT_ORDER.map(i => {
         const [x, y] = SEATS[i], s = signs[i];
@@ -454,7 +367,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
       })}
       {queued && party.map((m, k) => {
         const [x, y] = queueAt(k);
-        return <g key={m.title}><g transform={`translate(${x} ${y})`}><Hero big={false} /></g><Chip x={x} y={y - 30} side={1} text={short(m.title)} /></g>;
+        return <g key={m.title}><g transform={`translate(${x} ${y})`}><Hero big={false} cls={partyClass(k)} /></g><Chip x={x} y={y - 30} side={1} text={short(m.title)} /></g>;
       })}
       {heroOn && (
         <g style={{ transform: `translate(${hero[0]}px, ${hero[1]}px)`, transition: walkMs ? `transform ${walkMs}ms linear` : 'none' }}>
@@ -467,14 +380,15 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
             const [x, y] = fightAt(k);
             return (
               <g key={m.title}>
-                <g style={{ transform: `translate(${x + (lunge ? 18 : 0)}px, ${y}px)`, transition: 'transform 120ms' }}><Hero big={m.big} /></g>
+                <g style={{ transform: `translate(${x + (lunge ? 18 : 0)}px, ${y}px)`, transition: 'transform 120ms' }}><Hero big={m.big} cls={partyClass(k)} /></g>
                 <Chip x={x} y={y + 6 + (k % 2) * 20} text={short(m.title)} />
               </g>
             );
           })}
           {fight !== 'left' && <g transform={`translate(${BOSS_AT[0]} ${BOSS_AT[1]})`} opacity={fight === 'live' ? 1 : 0.25}>
-            <Golem s={bs} />
-            <g transform={`translate(0 ${-118 * bs - 52})`}>
+            <ellipse cy="2" rx={56 * bs} ry={12 * bs} fill="rgba(0,0,0,.4)" />
+            <Monster name={monsterFor(c.release)} h={128 * bs} />
+            <g transform={`translate(0 ${-128 * bs - 48})`}>
               <rect x="-96" y="-4" width="192" height="24" rx="8" fill={ART.pill} />
               <text y="13" textAnchor="middle" fill={ART.bossName} fontSize="15">{c.release}</text>
               <rect x="-60" y="26" width="120" height="10" rx="5" fill={ART.hpBack} />
