@@ -470,7 +470,10 @@ async function getNpcIdForInternalId(internalId) {
 // Returns the encounter id (uuid) or null on failure.
 // zoneShort is optional — when present it's stored on insert. When absent the
 // RPC falls back to bosses_local.zone_short for the npc.
-async function findOrCreateEncounter({ npcId, startedAtMs, durationSec, windowMin = 30, zoneShort = null, guildId = null, scoped = null }) {
+// spawnId (optional): the spawn id the uploader proved by targeting the mob. Two spawns of one npc (the twelve Rathe
+// Councilmen) are then two encounters. Only a positive integer is sent, so an older agent (no id) calls the function
+// exactly as before.
+async function findOrCreateEncounter({ npcId, startedAtMs, durationSec, windowMin = 30, zoneShort = null, spawnId = null, guildId = null, scoped = null }) {
   if (!isEnabled() || !npcId) return null;
   const params = {
     p_guild_id:   guildId || _guildId(),
@@ -480,8 +483,27 @@ async function findOrCreateEncounter({ npcId, startedAtMs, durationSec, windowMi
     p_window_min: windowMin,
   };
   if (zoneShort) params.p_zone_short = zoneShort;
+  // Zeal spawn ids are 16-bit; anything past that is not a spawn and would only fail the int column.
+  if (Number.isInteger(spawnId) && spawnId > 0 && spawnId <= 65535) params.p_spawn_id = spawnId;
   // Scoped: the function sees the guild claim and refuses a p_guild_id that is not it (migration 20261031200000).
-  const result = await _asGuild(scoped, () => rpc('find_or_create_encounter', params));
+  const withSpawn = params.p_spawn_id != null;
+  const call = (p, errorOut, quiet) => _asGuild(scoped, () => _request('/rpc/find_or_create_encounter', { method: 'POST', body: p, errorOut, quiet }));
+  const err = {};
+  // A call with the spawn id reports its own failure below, so an expected 404 is not an error line per upload.
+  let result = await call(params, err, withSpawn);
+  // The database may be behind this bot (migration 20261217070000 not applied yet, or rolled back): PostgREST answers 404
+  // for an unknown argument name. Call again without the spawn id, as before the change, so no upload is lost on either
+  // deploy order. Logged once per process on stdout; any other failure stays loud.
+  if (result == null && withSpawn && err.status === 404) {
+    if (!findOrCreateEncounter._noSpawnArgLogged) {
+      findOrCreateEncounter._noSpawnArgLogged = true;
+      console.log('[supabase] find_or_create_encounter has no p_spawn_id yet (migration 20261217070000 not applied); calling without it');
+    }
+    const { p_spawn_id, ...rest } = params; void p_spawn_id;
+    result = await call(rest);
+  } else if (result == null && withSpawn) {
+    console.warn(`[supabase] find_or_create_encounter failed: ${err.status || 'no response'} ${JSON.stringify(err.body || '').slice(0, 300)}`);
+  }
   // RPC returns the scalar uuid
   return typeof result === 'string' ? result : null;
 }
@@ -728,6 +750,8 @@ async function recordParse({
   contributorDiscordId, contributorCharacter,
   source = 'eqlogparser_send_to_eq',
   zoneShort = null,
+  // encounter.target_spawn_id from the agent (null from older agents): which spawn of a same-name mob this fight was.
+  spawnId = null,
   agentVersion = null,
   rollupByChar = null,
   // Boss self-heal accumulated by the agent (Lady Vox CH etc.). Persisted
@@ -784,6 +808,7 @@ async function recordParse({
     startedAtMs: timestampMs,
     durationSec: parsed.duration,
     zoneShort:   zoneShort || row.zone_short || null,
+    spawnId,
     guildId:     scoped ? scoped.guildId : null,
     scoped,
   });
