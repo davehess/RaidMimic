@@ -4960,6 +4960,12 @@ Tests: `test/mob-combat.test.js`, `test/mobinfo-attack-suggest.test.js`. DECISIO
 
 ## Web features
 
+- **Pack office, `https://wolfpack.quest/office` (web 2.2.82, `[beta]`, members only).** A life-sim style SVG scene. Workers are
+  feedback reports (`feedback`: `ref, category, status` only, four per desk; new/seen at the Decision Desk, on_beta at the beta
+  desk, addressed at shipped); the release queue is the newest stable and `-beta.N` Mimic releases from the GitHub API (5 min
+  cache); the Tribunal and boss arena read hand-typed verdicts from `web/lib/officeTribunal.ts` (no data store exists). Mapping:
+  `web/lib/officeData.ts`; page `web/app/office/page.tsx`; scene `OfficeScene.tsx`; arena `TribunalArena.tsx`; art colours
+  `officeArt.ts`. All art is original SVG. `test/office-data.test.js`.
 - **Public player directory (web 2.2.53, [beta], DECISIONS §677).** Opt-in per character on
   https://raidmimic.com/characters (`DirectoryBlock.tsx`, `directoryActions.ts`): listed, show class, show race, list all,
   remove all, and "show together" with a confirmed main. Tables `player_directory` + `player_directory_groups`

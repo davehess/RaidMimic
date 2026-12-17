@@ -66,6 +66,7 @@ const STATIC_META: Record<string, PageMeta> = {
   '/loadouts':     { title: 'Tank Loadouts', description: 'Bandolier sets across the raid — who runs what weapons and procs.' },
   '/planner':      { title: 'Loadout Planner', description: 'Theory-craft weapon setups from the item database with hate-per-minute estimates.' },
   '/bards':        { title: 'Bard Melodies', description: 'Live bard song rotations across the raid.' },
+  '/office':       { title: '[beta] Pack office', description: 'A small life-sim scene of the guild’s work in progress: reports at their desks, releases in the queue, and the Tribunal.' },
   '/raid':         { title: 'Live Raid', description: 'The raid right now — who’s in, groups, HP, and buffs, live from Zeal.' },
   '/spectator/replay': { title: '[beta] Spectator replay', description: 'A recorded raid night played back on the zone map — drag the time slider or press play to see where everyone stood.' },
   '/raid/session': { title: '[beta] Raid session review', description: 'One recorded raid session: the replay with who was there, the kills, the loot, the rolls and the parses beside it.' },
