@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RELAY_URL, normalizeCode, errorText, codeFromClose, FATAL_CODES } from '@/lib/raidRelay';
+import { readCc, type Cc } from '@/lib/raidCommand';
 import CommandView from './CommandView';
 
 const BACKOFF_START_MS = 2000;
@@ -17,6 +18,7 @@ type View = {
   players: Player[]; roster: { name: string; hp: number }[];
   fires: { text: string; at: number }[]; timers: Timer[];
   target: string | null; casting: string | null;
+  cc: Cc | null;
 };
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -35,6 +37,7 @@ function readView(j: Record<string, unknown>): View {
     timers: arr(j.timers).map(t => { const r = rec(t); return { spell: str(r.spell, 60), target: str(r.target, 64), caster: str(r.caster, 24), endsAt: num(r.endsAt) }; }),
     target: str(j.target, 120) || null,
     casting: str(j.casting, 120) || null,
+    cc: readCc(j.cc),
   };
 }
 

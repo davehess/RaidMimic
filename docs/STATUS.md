@@ -559,6 +559,11 @@ next touch one rather than assuming a missing row means a missing doc.
   cast, latest callout, threat, raid health (lowest first), timers on the boss, damage. Default (no `?v=`) unchanged.
   Built only from what the relay already carries; the Rathe Council card, engaged boss HP, healers' mana, defensives and
   rez list need a new relay field `cc` (agent 4.1.31 + relay 1.4.0, drafted). Test `test/raid-command.test.js`.
+  **web 2.2.80 (beta)** draws `view.cc` when it arrives: engaged boss (HP, ENRAGED, Death Touch countdown) and main tank,
+  the Rathe Council card (12 rows by HP, dead last: root/slow countdowns, NO MEZ / mez ok, hate-wipe clock, back-in
+  timer; Gintolaken weakening), healers' mana, defensives, needs rez, and "data N s old" when stale. `readCc` in
+  `web/lib/raidCommand.ts` rebuilds the untrusted field piece by piece. Damage bars now scale to the top damage.
+  Nothing shows until the relay (1.4.0) and agent (4.1.31) halves ship; no positions ever leave a PC.
 - **🧪 /live shows the whole Zeal file, plus read/write counters (2026-12-16, web 2.2.78 on `beta`)**: the guild lead: *"Most of
   this is gibberish, it would be nice to display full zeal pipe data on that page, even if its just local to the user (AAs, HP all
   of that stuff) Target info (from zeal, spawn ID, tags, distance, health, link to pqdi)"* and *"gather analytics on writes and
