@@ -982,6 +982,15 @@
     function mmss(sec){ sec = Math.max(0, sec); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
     function win(a, b){ return mmss(Math.round((Number(a) - nowMs) / 1000)) + '-' + mmss(Math.round((Number(b) - nowMs) / 1000)); }
     var label = esc(v.label || 'Event');
+    if (v.kind === 'deadline') {
+      // Plane of Time: the attempt clock. deadline_at is null until the first hourglass message (or after a late-phase renewal).
+      if (v.state === 'over') return '<div class="coirnav encclock done"><span>' + label + ' attempt over</span></div>';
+      var dl = v.deadline_at != null ? Math.round((Number(v.deadline_at) - nowMs) / 1000) : null;
+      var hms = dl == null ? null : Math.floor(Math.max(0, dl) / 3600) + ':' + String(Math.floor(Math.max(0, dl) % 3600 / 60)).padStart(2, '0') + ':' + String(Math.max(0, dl) % 60).padStart(2, '0');
+      var ph = v.phase != null ? ' · phase ' + Number(v.phase) : '';
+      return '<div class="coirnav encclock' + (dl != null && dl <= 1800 ? ' crit' : '') + '"><span>⏳ ' + label + ph + ' · '
+           + (hms ? 'closes in <span class="n">' + hms + '</span>' : 'time left shows at the next hourglass message') + '</span></div>';
+    }
     if (v.state === 'over') return '<div class="coirnav encclock done"><span>' + label + ' over · reached wave ' + (Number(v.wave) || 0) + '</span></div>';
     var parts = ['🔥 ' + label + ' · wave ' + (Number(v.wave) || 0)];
     if (v.next_min_at != null) parts.push('next <span class="n">' + win(v.next_min_at, v.next_max_at) + '</span>');

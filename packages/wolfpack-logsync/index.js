@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.36": ["Command Center: the Plane of Time shows your attempt clock and phase. It reads the hourglass messages the zone prints, so the time left fixes itself at each hourly warning.", "The clock shows no time until the first hourglass message; the zone prints nothing when an attempt starts.", "Encounter clocks ignore chat: someone pasting the Ring of Fire or hourglass message no longer starts or stops your clock."],
   "4.1.35": ["Command Center: the Ring of Fire in Acrylia shows its wave, when the next wave and the next boss wave come, and how many possessed you've killed."],
   "4.1.34": ["Command Center: the Coirnav clock now runs 25 minutes, matching the server's patch (it was 15)."],
   "4.1.33": ["Raid parses: Mimic now notes which Rathe Councilman you fought, so each can get his own parse once officers switch that on. Until then parses work as before."],
@@ -40363,6 +40364,15 @@ const COMMAND_HTML = `<!doctype html>
     function mmss(sec){ sec = Math.max(0, sec); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
     function win(a, b){ return mmss(Math.round((Number(a) - nowMs) / 1000)) + '-' + mmss(Math.round((Number(b) - nowMs) / 1000)); }
     var label = esc(v.label || 'Event');
+    if (v.kind === 'deadline') {
+      // Plane of Time: the attempt clock. deadline_at is null until the first hourglass message (or after a late-phase renewal).
+      if (v.state === 'over') return '<div class="coirnav encclock done"><span>' + label + ' attempt over</span></div>';
+      var dl = v.deadline_at != null ? Math.round((Number(v.deadline_at) - nowMs) / 1000) : null;
+      var hms = dl == null ? null : Math.floor(Math.max(0, dl) / 3600) + ':' + String(Math.floor(Math.max(0, dl) % 3600 / 60)).padStart(2, '0') + ':' + String(Math.max(0, dl) % 60).padStart(2, '0');
+      var ph = v.phase != null ? ' · phase ' + Number(v.phase) : '';
+      return '<div class="coirnav encclock' + (dl != null && dl <= 1800 ? ' crit' : '') + '"><span>⏳ ' + label + ph + ' · '
+           + (hms ? 'closes in <span class="n">' + hms + '</span>' : 'time left shows at the next hourglass message') + '</span></div>';
+    }
     if (v.state === 'over') return '<div class="coirnav encclock done"><span>' + label + ' over · reached wave ' + (Number(v.wave) || 0) + '</span></div>';
     var parts = ['🔥 ' + label + ' · wave ' + (Number(v.wave) || 0)];
     if (v.next_min_at != null) parts.push('next <span class="n">' + win(v.next_min_at, v.next_max_at) + '</span>');
@@ -68012,7 +68022,34 @@ const ENCOUNTER_CLOCKS = [
     special: { every: 10, from: 10, label: 'boss', names: ['A Possessed Warmonger', 'A Possessed Warlord', 'A Possessed Warmaster', 'A Possessed Underking'] },
     countNames: ['a possessed corpse', 'a possessed priest', 'A Possessed Battlelord', 'A Possessed Battlemaster'],
     maxMs: 3 * 60 * 60 * 1000 },
+  // Plane of Time (zone potimeb), the attempt clock only. potimeb/223077.lua at SecretsOTheP/quests b4b932f. The script prints no
+  // line at the start and none when the guild cycle (6 days 18 hours, lua_modules/potime_cycle.lua:2) ends, so neither is drawn.
+  // What a client sees: the hourly warning emote (223077.lua:12 [3], fired at every whole hour left and at thirty minutes,
+  // SetFailWarningTimer 633-672), the extension emote at each phase start (:15 [4], hours from GetAdditionalHours 1173-1193:
+  // P2 +1, P3 +1.25, P4/P5 +1 per boss still up, P6 +2), the phase-clear speeches that open each dialog (DIALOG_START_STOPS :79),
+  // the saved-progress line when a guild re-enters past Phases 1-2 or 1-3 (PhaseDialog :1270, the 2026-12-15 checkpoint), the late
+  // phase renewals (RenewLatePhase :776-779, the new length depends on bosses we cannot see), and the fail emote (:13 [1], :1132).
+  // A warning line IS the deadline (now + the hours it says), so an agent that starts mid-run still gets it right at the next one.
+  { id: 'potimeb', label: 'Plane of Time', cite: '223077.lua@b4b932f', maxMs: 12 * 60 * 60 * 1000,
+    deadline: {
+      warn: /an hourglass appears, the grains of sand falling methodically into place\.\s+As quickly as the image was formed, it dissipates\.\s+You have (thirty minutes|one hour|two hours|three hours|four hours|five hours|six hours|seven hours|eight hours|nine hours|ten hours|eleven hours) left\./i,
+      add: /the faded image of an hourglass appears\. You have (one additional hour|an additional one hour and fifteen minutes|two additional hours|three additional hours|four additional hours)\./i,
+      renew: [/The armies of the gods return to guard their surviving masters\./i, /The hourglass turns\. Your progress against the gods remains\./i],
+      cleared: [
+        { rx: /This is absurd, why are we wasting our time and energy on this!\?/i, phase: 2 },
+        { rx: /A bright aura streaks through the sky\./i, phase: 3 },
+        { rx: /I am certain my warriors will have no problem holding back any intruders/i, phase: 4 },
+        { rx: /Something is wrong\.\s+I feel Tallon and Vallon's spirits have weakened\./i, phase: 5 },
+        { rx: /How could the races of Norrath have traveled this deep into the Planes\?!/i, phase: 6 },
+      ],
+      saved: /Your guild has already cleared Phases 1 through \d this cycle\. Your saved progress opens the way to Phase (\d)\./i,
+      fail: /An hourglass appears in the distance, the few remaining sands trickling down\./i,
+      // An officer closing the instance (223077.lua:1018-1021, op 2): the fail timer is set to 120 s with this line.
+      shutdown: /WARNING: Instance is shutting down in two minutes\./i,
+    } },
 ];
+const ENC_HOUR_WORDS = { 'thirty minutes': 0.5, 'one hour': 1, 'two hours': 2, 'three hours': 3, 'four hours': 4, 'five hours': 5, 'six hours': 6, 'seven hours': 7, 'eight hours': 8, 'nine hours': 9, 'ten hours': 10, 'eleven hours': 11,
+  'one additional hour': 1, 'an additional one hour and fifteen minutes': 1.25, 'two additional hours': 2, 'three additional hours': 3, 'four additional hours': 4 };
 const ENC_OVER_KEEP_MS = 2 * 60 * 1000;   // an ended row stays this long
 const _encState = new Map();               // `character|id` (lower) → { state, startedAt, endedAt, kills, specialsDown, endWave, specialAt }
 // Wave n's time window [minMs, maxMs] from the start (n >= 1), or null when the entry has no wave n.
@@ -68055,13 +68092,47 @@ function _encResync(entry, st, now) {
   if (m > est && w) { st.startedAt = now - w[1]; st.specialAt = m; }
   else if (m === est) st.specialAt = m;
 }
+// A deadline entry (Plane of Time): the warning emotes set the deadline, the extension emote adds to it, a renewal clears it
+// (the new length is not on the screen), the phase-clear speech names the next phase and the extension emote commits it.
+function _encNoteDeadline(entry, key, st, line, now) {
+  const d = entry.deadline;
+  const running = !!st && st.state === 'running';
+  const hit = (rx) => rx.exec(line);
+  const warn = hit(d.warn), add = hit(d.add);
+  if (!running) {
+    if (!warn && !add) return;
+    const fresh = { state: 'running', startedAt: now, endedAt: 0, kills: 0, specialsDown: 0, endWave: 0, specialAt: null, deadlineAt: null, phase: null, pendingPhase: null };
+    _encState.set(key, fresh);
+    st = fresh;
+  } else if (d.fail.test(line)) { st.state = 'over'; st.endedAt = now; return; }
+  else if (d.shutdown.test(line)) { st.deadlineAt = now + 120e3; return; }
+  if (warn) { st.deadlineAt = now + ENC_HOUR_WORDS[warn[1].toLowerCase()] * 3600e3; return; }
+  if (add) {
+    if (st.deadlineAt != null) st.deadlineAt += ENC_HOUR_WORDS[add[1].toLowerCase()] * 3600e3;
+    if (st.pendingPhase != null) { st.phase = st.pendingPhase; st.pendingPhase = null; }
+    return;
+  }
+  if (d.renew.some((rx) => rx.test(line))) { st.deadlineAt = null; return; }
+  const saved = hit(d.saved);
+  if (saved) { st.pendingPhase = Number(saved[1]); return; }
+  const c = d.cleared.find((e) => e.rx.test(line));
+  if (c) st.pendingPhase = c.phase;
+}
+// A player's own words never move a clock: "<Name> tells the raid, '...'", "You say, '...'" and every other say, tell, shout,
+// auction or channel line is a one-word speaker, a verb, then a comma and a quote. Pasting an emote into chat used to start or end
+// a clock on every listener (the 3.3.2 Lashing trial). The scripted speakers these clocks read have two-word names (Solusek Ro
+// says, '...'), and the zone emotes carry no speaker at all, so this passes them. A clock that reads a ONE-word NPC's speech
+// would need its own exception here.
+const _ENC_PLAYER_CHAT_RX = /^(?:\[[^\]]*\]\s+)?(?:You|[A-Z][a-z]+)\s+(?:say|says|tell|tells|shout|shouts|auction|auctions)\b[^']*,\s+'/;
 function _encNoteLine(line, character, now) {
   if (!line || !character) return;
+  if (_ENC_PLAYER_CHAT_RX.test(line)) return;
   const cl = String(character).toLowerCase();
   for (const entry of ENCOUNTER_CLOCKS) {
     const key = cl + '|' + entry.id;
     const st = _encLive(key, entry, now);
     const running = !!st && st.state === 'running';
+    if (entry.deadline) { _encNoteDeadline(entry, key, st, line, now); continue; }
     if (!running) {
       if (entry.start && entry.start.test(line)) _encState.set(key, { state: 'running', startedAt: now, endedAt: 0, kills: 0, specialsDown: 0, endWave: 0, specialAt: null });
       continue;
@@ -68094,6 +68165,10 @@ function _encounterClocksSnapshot(character, now) {
     const st = _encLive(cl + '|' + entry.id, entry, now);
     if (!st) continue;
     const over = st.state === 'over';
+    if (entry.deadline) {
+      out.push({ id: entry.id, label: entry.label, kind: 'deadline', state: over ? 'over' : 'running', started_at: st.startedAt, phase: st.phase, deadline_at: over ? null : st.deadlineAt });
+      continue;
+    }
     const wave = over ? st.endWave : _encWavesPassed(entry, now - st.startedAt);
     const nw = over ? null : _encWaveWindow(entry, wave + 1);
     const sp = entry.special;
