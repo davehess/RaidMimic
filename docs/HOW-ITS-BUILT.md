@@ -83,6 +83,10 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   target, your damage and fights, damage taken, casts, kills, deaths, raid callouts); nothing leaves the browser. "Watch a raid"
   (`RaidWatch.tsx`, `web/lib/raidRelay.ts`) joins a party relay code as a read-only viewer (relay 1.3.0 viewer mode,
   `docs/DESIGN-raidmimic-relay.md`); `?party=CODE` links open it directly. `test/eq-log-live.test.js`, `test/live-from-pc.test.js`.
+  **Command Center for watchers (web 2.2.89, `main`, 2026-12-17)**: a Raid / Command Center switch under "Watch a raid"
+  (`?v=cc` in the link) draws the relay's `cc` summary (agent 4.1.32+: engaged boss, main tank, Rathe Council rows, healers'
+  mana, defensives, rez) with `CommandView.tsx` + `web/lib/raidCommand.ts` (`readCc` validates every field;
+  `test/raid-command.test.js`). Encounter clocks are not in `cc` yet.
   **Zeal file (web 2.2.75, beta)**: when the Logs folder also holds `zeal_live_<Character>.json` (Zeal's opt-in `/pipefile`), the log tab polls it
   every 500 ms while visible and shows health, mana, target and group bars from it (`web/lib/zealSnapshot.ts`, `test/zeal-snapshot.test.js`); "Zeal stopped" after 5 s without a rewrite.
   **Live on `main` and raidmimic.com (web 2.2.77, 2026-12-16)**: the guild lead: *"push the live fix to production"*, *"we need this available
@@ -1462,7 +1466,7 @@ Tests: `test/feedback-log-slice.test.js` (agent + card), `test/feedback-ingest.t
   the JSON. Test: `test/named-bosses.test.js`. Bot 4.0.37 (2026-10-30, §477) added Falto, Jeplak, Ston`Ruak and Drornok to the
   Plane of Storms list so a comma-named boss registers as curated.
 
-### Scripted encounter clocks: Ring of Fire first (agent 4.1.35 beta, 2026-12-17)
+### Scripted encounter clocks: Ring of Fire first (agent 4.1.35, stable in Mimic 3.3.2, 2026-12-17)
 - **What:** a Command Center row per running scripted event, drawn from data: "🔥 Ring of Fire · wave 7 · next 0:42-0:52 ·
   boss (wave 10) 4:10-4:40 · 18 down", flashing when the next wave is the boss wave, then "over · reached wave N" for 2 min.
 - **Where:** agent `ENCOUNTER_CLOCKS` + `_encNoteLine` (called beside `_coirnavNoteLine` in the live tail) +
@@ -2822,7 +2826,7 @@ wipes upload as two fights; the bot's `find_or_create_encounter` declines a matc
 (migration `20261023130000_find_or_create_gap_split.sql`). Same-name bosses (the twelve Rathe Councilmen are one NPC): the
 builder counts damage per Zeal spawn id (`_noteSpawnDamage`, live target only), sends the most-hit id as
 `encounter.target_spawn_id`, and ends the fight when Zeal's death list reports that spawn dead (`noteZealSpawnDead`; agent
-4.1.33, beta). The bot keys on it once `encounters.spawn_id` lands (branch `claude/spawn-split-main`). Pets ride the DPS meter only when provably
+4.1.33, stable in Mimic 3.3.2). The bot keys on it once `encounters.spawn_id` lands and officers switch it on. Pets ride the DPS meter only when provably
 OURS (`petLeaders`/`_activeCharms`/charm tracker) and carry `pet_owner`.
 `petLeaders` also adopts owners from the bot's pool of every raider's "My leader
 is" lines (poll stream `pet_owners` → `_guildPetOwners`, live fights only); a

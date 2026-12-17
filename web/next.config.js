@@ -112,6 +112,8 @@ module.exports = {
         destination: 'https://wolfpack.quest/mimic',
         permanent: false,
       },
+      // The Pack office was renamed the Tribunal (the guild lead, 2026-12-17); old links keep working.
+      { source: '/office', destination: '/tribunal', permanent: false },
     ];
   },
   // Public share links (the guild lead, 2026-10-17): a leaked link must not be indexed or archived, on ANY response

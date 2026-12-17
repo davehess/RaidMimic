@@ -76,7 +76,7 @@ describe('the frame', () => {
 
   it('the shell is the header, the side nav and the footer, and nothing reads a cookie or a ?v= to pick it', () => {
     const src = code('web/components/RaidmimicShell.tsx');
-    for (const part of ['<RaidmimicHeader', '<RaidmimicSideShell>', '<RaidmimicShellFooter />']) expect(src).toContain(part);
+    for (const part of ['<RaidmimicHeader', '<RaidmimicSideShell', '<RaidmimicShellFooter />']) expect(src).toContain(part);
     expect(src).not.toMatch(/cookies\(|headers\(|rm_shell|variant/);
     expect(code('web/components/RaidmimicHeader.tsx')).not.toMatch(/variant|TabRow/);
     expect(fs.existsSync(path.join(ROOT, 'web/lib/raidmimicShellVariant.ts'))).toBe(false);

@@ -37,6 +37,73 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'mimic-3-3-2-2026-12-17',
+    title: 'Mimic 3.3.2',
+    version: 'Mimic 3.3.2 · Agent 4.1.35 · Web 2.2.89',
+    date: '2026-12-17',
+    headline: 'The Ring of Fire on the Command Center, every cooldown at a glance, and your Zeal setup on any PC.',
+    features: [
+      { name: 'Ring of Fire clock', blurb: 'The Command Center shows the Ring of Fire\'s wave, when the next wave and the next boss wave are due, and how many possessed you have killed.' },
+      { name: 'Coirnav at 25 minutes', blurb: 'The Coirnav clock runs 25 minutes, matching the server\'s 2026-12-15 patch.' },
+      { name: 'Your cooldowns', blurb: 'A Your cooldowns line on the Command Center shows every cooldown the HUD tracks beside your discipline, green when ready. New timers once you use them: Hide, Sneak, Instill Doubt, Forage, Fishing, traps, Beg and Pick Pocket.' },
+      { name: 'Zeal setup follows you', blurb: 'Your Zeal watch list and the Zeal source you picked follow your Discord account to any PC with Mimic. Nothing installs on its own.' },
+      { name: 'Live page', blurb: 'The Live page on wolfpack.quest and raidmimic.com can read your character from Mimic on this PC, after you press Allow.' },
+      { name: 'Watch a raid: Command Center', blurb: 'Watching a raid on the Live page, a Command Center button shows the Rathe Council, the engaged boss, the main tank, healers\' mana, defensives and who needs a rez.' },
+      { name: 'Target Info', blurb: 'Debuffs other raiders landed count down every second instead of pausing and jumping.' },
+      { name: 'Rathe Council parses', blurb: 'Mimic notes which councilman you fought, ready for one parse per councilman when officers switch it on.' },
+    ],
+    fixes: [
+      'Map: a mob pulled away and held no longer gets its ring drawn back at its spawn point after a minute.',
+      'Unlocked overlays: the move handle no longer jiggles.',
+      'Rathe Council card: a reset that cannot reach Mimic says "↺ failed".',
+    ],
+  },
+  {
+    key: 'web-2-2-88-2026-12-17',
+    title: 'Web 2.2.88',
+    version: 'Web 2.2.88',
+    date: '2026-12-17',
+    headline: 'The Pack office is now the Tribunal: painted, and a change\'s story runs one way, from its trial to the boss.',
+    features: [
+      { name: 'Painted dungeon', blurb: 'Every room, character and monster is painted art now, with a woman or a man for each class and a stair tower you can watch them climb.' },
+      { name: 'One way through', blurb: 'A change climbs the tower to the Tribunal, goes down into the lair to wait in the release queue, fights its release and walks out to the victors\' hall.' },
+      { name: 'Why it passed', blurb: 'As each judge rules, the room says what the trial found and what was fixed, and the list under the scene keeps it.' },
+      { name: 'They fight back', blurb: 'Warriors, paladins, shadow knights and rogues swing at the boss; the other classes are on the way.' },
+      { name: 'Who runs what', blurb: 'The beta, live, Tower and fork tables show the versions running there now.' },
+      { name: 'On your phone', blurb: 'The camera zooms in and follows the story; "Whole map" zooms back out.' },
+    ],
+    fixes: [
+      'Old /office links still open the page.',
+    ],
+  },
+  {
+    key: 'web-2-2-87-2026-12-17',
+    title: 'Web 2.2.87',
+    version: 'Web 2.2.87',
+    date: '2026-12-17',
+    headline: 'My raids on Raid Mimic: pick the night\'s targets from every expansion, not just the Planes of Power flags.',
+    features: [
+      { name: 'Every expansion', blurb: 'Planes of Power, Luclin, Velious, Kunark and Classic, grouped by expansion, newest first.' },
+      { name: 'Several picks a night', blurb: 'Tick a whole zone or single bosses, up to twelve picks, and save once.' },
+      { name: 'Flag targets still count', blurb: 'Pick a Planes of Power flag target and each of your characters still shows ready or what it needs.' },
+    ],
+    fixes: [],
+  },
+  {
+    key: 'web-2-2-86-2026-12-17',
+    title: 'Web 2.2.86',
+    version: 'Web 2.2.86',
+    date: '2026-12-17',
+    headline: 'The Pack office is now a dungeon hall, with the Tribunal in its own room and each release as the boss.',
+    features: [
+      { name: 'Dungeon hall', blurb: 'Feedback reports work at war tables in a torch-lit hall, releases wait as chests by the portcullis, and a dungeon master walks the floor.' },
+      { name: 'The Tribunal room', blurb: 'Six judges sit in a chamber up the stairs and give each change its verdict.' },
+      { name: 'Release bosses', blurb: 'A change that passes waits by the door and fights its release with the other changes in it, as a party. A big change takes on its release alone.' },
+      { name: 'More on each report', blurb: 'Click a worker to see when the report was filed and from which app, when an officer first saw it, and each step to the beta and to live.' },
+    ],
+    fixes: [],
+  },
+  {
     key: 'web-2-2-83-2026-12-17',
     title: 'Web 2.2.83',
     version: 'Web 2.2.83 · Bot 4.1.52',

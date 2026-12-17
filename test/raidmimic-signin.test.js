@@ -522,7 +522,8 @@ describe('the sign-in callback, run (web/app/auth/callback/route.ts)', () => {
       const res = await GET(req('raidmimic.com', find()));
       const everything = JSON.stringify(st.db.writes) + where(res);
       expect(everything).not.toContain(TOKEN);
-      expect(everything).not.toMatch(/777|888/);
+      // Timestamps out first: a last_seen_at of …59.888Z matched the ids by chance (a failing run, 2026-12-17).
+      expect(everything.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>')).not.toMatch(/777|888/);
       expect(JSON.stringify(st.db.tables)).not.toContain(TOKEN);
     });
     it('a player already in a guild keeps their row (insert-if-missing, never an overwrite)', async () => {

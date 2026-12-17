@@ -29,6 +29,11 @@ export const ART = {
   boss: art('boss'), bossLight: art('steel'), bossHead: art('steel'), bossEye: art('torch'), bossHorn: art('stone'),
   bossSide: art('boss'), bossSideHead: art('boss'),
   hpBack: art('stone'), hp: wp('red'), bossName: art('paper'), dmg: wp('gold'),
+  // fantasy themes (officeThemes.tsx, tribunalThemes.tsx)
+  brick: art('brick'), brick2: art('brick2'), flag: art('flag'), iron: art('iron'), banner: art('banner'), crystal: art('crystal'),
+  cave: art('cave'), caveFloor: art('cavefloor'), dusk1: art('dusk1'), dusk2: art('dusk2'), dusk3: art('dusk3'),
+  grass: art('grass'), grass2: art('grass2'), dirt: art('dirt'), leaf: art('leaf'), menhir: art('menhir'), canvas: art('canvas'),
+  pill: 'rgba(0,0,0,.5)', glow: 'rgba(255,177,59,.10)',
   // verdict signs
   vp: wp('green'), vg: wp('red'), vn: wp('dim'), vq: wp('gold'), signText: wp('bone'),
 } as const;
