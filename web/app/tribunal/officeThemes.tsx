@@ -1,11 +1,11 @@
-// /office isometric scene, drawn as a torch-lit dungeon hall (the guild lead's pick, 2026-12-17): flagstones, banners, a
-// quest board, war tables with scrying crystals and a portcullis with the beta releases waiting as chests. It is an IsoTheme
+// /tribunal isometric scene, drawn as a torch-lit dungeon hall (the guild lead's pick, 2026-12-17): flagstones, banners, a
+// quest board, war tables with scrying crystals, and the release chest (drawn in the lair, TribunalRoom.tsx). It is an IsoTheme
 // (isoKit.tsx) so the scene (OfficeSceneIso.tsx), which owns sorting, selection and panels, never changes with the art.
 // All original drawing (generic fantasy motifs). Colours come from officeArt.ts, never as hex here.
 import type { ReactNode } from 'react';
 import { ART } from './officeArt';
 import {
-  Box, N, PX, WALL, LEFT_T, RIGHT_T, leftWall, rightWall, pts, toIso, shadeDark, shadeMid, edge,
+  Box, N, WALL, LEFT_T, RIGHT_T, leftWall, rightWall, pts, toIso, shadeDark, shadeMid, edge,
   type IsoTheme, type Pt,
 } from './isoKit';
 
@@ -74,7 +74,6 @@ function DungeonShell({ board }: { board: [string, string]; parcelsEmpty: boolea
   const baseL = pts([toIso(0, 0), toIso(0, N), toIso(0, N, 10), toIso(0, 0, 10)]);
   const baseR = pts([toIso(0, 0), toIso(N, 0), toIso(N, 0, 10), toIso(0, 0, 10)]);
   const [ox, oy] = toIso(0, 0);
-  const mat = pts([toIso(PX - 0.7, 0.6), toIso(PX + 0.7, 0.6), toIso(PX + 0.7, 6.6), toIso(PX - 0.7, 6.6)]);
   const tiles: ReactNode[] = [];
   for (let gx = 0; gx < N; gx++) for (let gy = 0; gy < N; gy++) {
     const p = tile(gx, gy), h = hash(gx, gy);
@@ -107,7 +106,6 @@ function DungeonShell({ board }: { board: [string, string]; parcelsEmpty: boolea
       {tiles}
       <ellipse cx={toIso(5, 5)[0]} cy={toIso(5, 5)[1]} rx="190" ry="95" fill="none" stroke={ART.torch} strokeWidth="2" strokeDasharray="10 8" opacity=".16" />
       {pools}
-      <polygon points={mat} fill={ART.banner} opacity=".5" /><polygon points={mat} fill="none" stroke={ART.gmSash} strokeWidth="2" opacity=".5" />
       {/* left wall: the quest board, fed by the live counts */}
       <g transform={LEFT_T()}>
         <Banner x={-52} len={96} />
@@ -115,23 +113,20 @@ function DungeonShell({ board }: { board: [string, string]; parcelsEmpty: boolea
         <rect y="30" width="250" height="104" rx="5" fill={ART.frame} stroke={ART.iron} strokeWidth="3" />
         <rect x="8" y="38" width="234" height="88" fill={ART.door} />
         <rect x="18" y="46" width="214" height="72" rx="2" fill={ART.parchment} />
-        <text x="125" y="78" textAnchor="middle" fill={ART.ink} fontSize="18" fontWeight="700">{board[0]}</text>
-        <text x="125" y="102" textAnchor="middle" fill={ART.ink} fontSize="13">{board[1]}</text>
+        {/* Squeezed to the parchment's width when long: the board text is live and its length varies. */}
+        <text x="125" y="78" textAnchor="middle" fill={ART.ink} fontSize="16" fontWeight="700"
+          {...(board[0].length * 9.8 > 196 ? { textLength: 196, lengthAdjust: 'spacingAndGlyphs' } : {})}>{board[0]}</text>
+        <text x="125" y="102" textAnchor="middle" fill={ART.ink} fontSize="12"
+          {...(board[1].length * 7.4 > 196 ? { textLength: 196, lengthAdjust: 'spacingAndGlyphs' } : {})}>{board[1]}</text>
         {[[22, 50], [228, 50], [22, 114], [228, 114]].map(([nx, ny]) => <circle key={`${nx}${ny}`} cx={nx} cy={ny} r="3" fill={ART.iron} />)}
         <Torch x={300} y={62} />
       </g>
-      {/* right wall: torches, a banner, and the portcullis the release queue waits at */}
+      {/* right wall: torches and banners. The release queue is no longer here: it waits in the lair, after the Tribunal. */}
       <g transform={RIGHT_T()}>
         <Torch x={40} y={64} />
         <Banner x={96} />
         <Torch x={205} y={64} />
-        <path d="M268 170 V84 Q322 18 376 84 V170Z" fill={ART.brick2} stroke={ART.iron} strokeWidth="3" />
-        <path d="M278 170 V88 Q322 34 366 88 V170Z" fill={ART.iron} />
-        <g stroke={ART.helm} strokeWidth="3" opacity=".55">
-          {[290, 306, 322, 338, 354].map(x => <line key={x} x1={x} y1="52" x2={x} y2="170" />)}
-          {[84, 112, 140].map(y => <line key={y} x1="278" y1={y} x2="366" y2={y} />)}
-        </g>
-        <text x="322" y="16" textAnchor="middle" fill={ART.paper} fontSize="14">release queue</text>
+        <Banner x={290} />
       </g>
     </>
   );
@@ -225,7 +220,7 @@ const dungeonExtras = () => {
 };
 
 export const DUNGEON: IsoTheme = {
-  id: 'dungeon', aria: 'Isometric torch-lit dungeon hall with a quest board, war tables with scrying crystals, treasure chests behind a portcullis, a walking dungeon master and, up in the top right, the Tribunal room with six judges on stone thrones',
+  id: 'dungeon', aria: 'Isometric torch-lit dungeon hall with a quest board, war tables with scrying crystals and a walking dungeon master; up in the top right the Tribunal room with six judges on stone thrones; down at the bottom right the lair, where the release queue waits as chests and each release is fought as a boss; and at the bottom left the victors\' hall, where each shipped release\'s changes stand together',
   bg: ART.stone, css: FLAME_CSS, Shell: DungeonShell, Desk: DungeonDesk, labelZ: 94, Parcel: DungeonParcel, Worker: DungeonWorker, Gm: DungeonGm, gmName: 'DM',
   extras: dungeonExtras(),
 };

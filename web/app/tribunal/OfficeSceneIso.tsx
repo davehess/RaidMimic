@@ -1,6 +1,6 @@
 'use client';
-// /office: the scene in a 2:1 isometric projection, drawn as a dungeon hall (the guild lead's pick). Click a worker, the GM
-// tour + bubble, reduced-motion parking, plumbob colours by status, release queue, board text. The drawing (officeThemes.tsx)
+// /tribunal: the scene in a 2:1 isometric projection, drawn as a dungeon hall (the guild lead's pick). Click a worker, the GM
+// tour + bubble, reduced-motion parking, plumbob colours by status, board text. The drawing (officeThemes.tsx)
 // is the hall, the prop for a desk, the prop for a release, the worker figure, the GM and a few free-standing props.
 // The Tribunal is a stone room at the top right of the same map (TribunalRoom.tsx): its layer is drawn last, and its
 // stepper goes under the scene.
@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OfficeParcel, OfficeWorker } from '@/lib/officeData';
 import type { TribunalCase } from '@/lib/officeTribunal';
 import { ART, DESKS, SHIRTS, STATUS_LABEL } from './officeArt';
-import { PX, VB_H, VB_W, VB_Y, deskGrid, toIso } from './isoKit';
+import { VB_H, VB_W, VB_Y, deskGrid, toIso } from './isoKit';
 import { DUNGEON as theme } from './officeThemes';
 import { useTribunal } from './TribunalRoom';
 import WorkerDetail from './WorkerDetail';
@@ -31,8 +31,8 @@ type Placed = OfficeWorker & { gx: number; gy: number; shirt: string };
 type Item = { key: string; d: number; node: React.ReactNode };
 
 export default function OfficeSceneIso({ workers, parcels, board, cases }: { workers: OfficeWorker[]; parcels: OfficeParcel[]; board: [string, string]; cases: TribunalCase[] }) {
-  const { Shell, Desk, Parcel, Worker, Gm } = theme;
-  const tri = useTribunal(cases);
+  const { Shell, Desk, Worker, Gm } = theme;
+  const tri = useTribunal(cases, parcels);
   const placed = useMemo<Placed[]>(() => {
     const byDesk: Record<string, number[]> = {};
     workers.forEach((w, i) => (byDesk[w.desk] ||= []).push(i));
@@ -153,23 +153,7 @@ export default function OfficeSceneIso({ workers, parcels, board, cases }: { wor
       ),
     });
   });
-  // release queue: a column of parcels along the gate side of the floor, tags to their right
-  parcels.forEach((q, i) => {
-    const gy = 1.4 + i * 1.5;
-    const [tx, ty] = toIso(PX + 0.35, gy, 8);
-    const tw = q.tag.length * 7.6 + 14;
-    items.push({
-      key: `parcel-${q.tag}`, d: PX + gy,
-      node: (
-        <g key={`parcel-${q.tag}`} data-d={PX + gy}>
-          <title>{`${q.kind === 'beta' ? 'Beta' : 'Stable'} ${q.tag}`}</title>
-          <Parcel gx={PX} gy={gy} kind={q.kind} idx={i} />
-          <rect x={tx + 8} y={ty - 14} width={tw} height="20" rx="5" fill="rgba(0,0,0,.5)" />
-          <text x={tx + 15} y={ty} fill={ART.paper} fontSize="13" fontWeight="700">{q.tag}</text>
-        </g>
-      ),
-    });
-  });
+  // The release queue is not in the hall: it waits in the lair, after the Tribunal (TribunalRoom.tsx).
   theme.extras.forEach(e => items.push({ key: e.key, d: e.d, node: <g key={e.key} data-d={e.d} pointerEvents="none">{e.node}</g> }));
   items.sort((a, b) => a.d - b.d);
 
@@ -180,7 +164,6 @@ export default function OfficeSceneIso({ workers, parcels, board, cases }: { wor
         <svg viewBox={`0 ${VB_Y} ${VB_W} ${VB_H}`} role="img" aria-label={theme.aria} className="block w-full h-auto" fontFamily="inherit">
           <rect y={VB_Y} width={VB_W} height={VB_H} fill={theme.bg} />
           <Shell board={board} parcelsEmpty={parcels.length === 0} />
-          {parcels.length === 0 && (() => { const [x, y] = toIso(PX, 3.2); return <text x={x} y={y} textAnchor="middle" fill={ART.paper} fontSize="13">no releases to show</text>; })()}
           {/* desks, workers, parcels, props and the GM, nearest last */}
           <g ref={layerRef}>
             {items.map(it => it.node)}
@@ -229,7 +212,7 @@ export default function OfficeSceneIso({ workers, parcels, board, cases }: { wor
           ) : (
             <>
               <h2 className="text-lg text-gold">Click a worker</h2>
-              <p className="mt-2 text-sm text-dim">Each worker is one feedback report. Its diamond shows where it stands.</p>
+              <p className="mt-2 text-sm text-dim">Each worker is a feedback report, or the version running at that desk. Its diamond shows where it stands.</p>
             </>
           )}
         </section>

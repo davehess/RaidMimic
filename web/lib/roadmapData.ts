@@ -37,6 +37,23 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'web-2-2-87-2026-12-17',
+    title: 'Web 2.2.87',
+    version: 'Web 2.2.87',
+    channel: 'beta',
+    date: '2026-12-17',
+    headline: 'The Pack office is now the Tribunal, and a change\'s story runs one way: trial, release queue, boss, victors\' hall.',
+    features: [
+      { name: 'One way through', blurb: 'A change climbs to the Tribunal, then goes straight down to the release queue in the lair. No more walking back through the hall.' },
+      { name: 'Victors\' hall', blurb: 'Past the boss, each shipped release\'s changes stand together under its name.' },
+      { name: 'Every desk is busy', blurb: 'The beta, live, Tower and fork desks show what is running there right now, with its version.' },
+      { name: 'Report details for officers', blurb: 'Officers see each report\'s own words when they click it. Members see the words of reports they filed.' },
+    ],
+    fixes: [
+      'The quest board\'s count no longer runs off the edge of the parchment.',
+    ],
+  },
+  {
     key: 'web-2-2-86-2026-12-17',
     title: 'Web 2.2.86',
     version: 'Web 2.2.86',
