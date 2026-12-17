@@ -172,16 +172,10 @@
     line-height:1;cursor:move;user-select:none;
     box-shadow:0 1px 3px rgba(0,0,0,0.4)}
   .drag-btn:hover{background:rgba(58,139,255,1)}
-  #move-handle{animation:nudge 1.6s ease-in-out infinite}
+  /* The ✥ no longer wiggles: an endless 1px nudge read as the window shaking (the guild lead, 2026-12-17: "the window
+     still shakes on my main screen when the overlays are exposed"). Removed from triggers.html the same day. */
   #lock-btn{cursor:pointer;font-size:11px}
   #lock-btn:hover{background:rgba(58,139,255,1)}
-  /* A gentle 4-direction nudge so the move affordance reads at a glance. */
-  @keyframes nudge{
-    0%,100%{transform:translate(0,0)}
-    25%{transform:translate(0,-1px)}
-    50%{transform:translate(1px,0)}
-    75%{transform:translate(0,1px)}
-  }
   /* When unlocked, show resize grips at the corners as a hint. */
   body.unlocked::after{content:'⤡';position:fixed;right:2px;bottom:0;
     color:rgba(31,111,235,0.9);font-size:14px;pointer-events:none}
