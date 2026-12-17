@@ -1135,3 +1135,110 @@ e2e('end to end', () => {
     expect(src).not.toMatch(/service_role|SERVICE_ROLE/i);
   });
 });
+
+describe('command center summary cc (1.4.0)', () => {
+  const goodCc = (o = {}) => ({
+    at: T0, engaged: { name: 'Gintolaken', hp: 150, enrage: false, dt_at: null }, mt: { name: 'Aldenmar', hp: 80 },
+    council: { seen: 3, down: 1, weaken_until: T0 + 60000, warn: 'hold dps: 3 at 18%', rows: [{ id: 41, hp: 18, root_end: null, slow_end: T0 + 5000, mez: 'ok', mez_end: null, dead_at: null, back_at: null }] },
+    defensives: [{ name: 'Brackwyn', what: 'Divine Aura', until: T0 + 3000 }], healers: [{ name: 'Corvale', mana: 55 }], rez: [{ name: 'Zarrin', at: T0 - 1000 }], ...o,
+  });
+  const run = (cc, now = T0) => lib.validatePub({ type: 'pub', perPlayer: { Aldenmar: { dmg: 10, heal: 0, took: 0, threat: 0 } }, roster: [{ name: 'Aldenmar', hp: 90 }], cc }, now);
+
+  it('keeps a good cc, clamps hp and rebuilds it field by field', () => {
+    const v = run(goodCc());
+    expect(v.pub.cc.engaged).toEqual({ name: 'Gintolaken', hp: 100, enrage: false, dt_at: null });
+    expect(v.pub.cc.council.rows[0]).toEqual({ id: 41, hp: 18, root_end: null, slow_end: T0 + 5000, mez: 'ok', mez_end: null, wipe_at: null, dead_at: null, back_at: null });
+    expect(v.pub.cc.healers).toEqual([{ name: 'Corvale', mana: 55 }]);
+  });
+  it('a bad cc drops only the cc: damage and roster survive', () => {
+    for (const bad of [goodCc({ mt: { name: 'Aldenmar', hp: 5, x: 1 } }), goodCc({ pos: { x: 1, y: 2, z: 3 } }), goodCc({ at: T0 + 60000 }), goodCc({ healers: [{ name: 'Bad Name!', mana: 5 }] }), goodCc({ engaged: { name: 'a\nb', hp: 1, enrage: false, dt_at: null } }), 'x']) {
+      const v = run(bad);
+      expect(v.ok).toBe(true);
+      expect(v.pub.cc).toBeNull();
+      expect(v.pub.perPlayer.get('Aldenmar').dmg).toBe(10);
+      expect(v.pub.roster).toEqual([{ name: 'Aldenmar', hp: 90 }]);
+    }
+  });
+  it('caps lists and strings', () => {
+    expect(run(goodCc({ rez: Array.from({ length: 21 }, () => ({ name: 'Zarrin', at: T0 })) })).pub.cc).toBeNull();
+    expect(run(goodCc({ rez: Array.from({ length: 20 }, () => ({ name: 'Zarrin', at: T0 })) })).pub.cc).not.toBeNull();
+    expect(run(goodCc({ council: { seen: 1, down: 0, weaken_until: null, warn: 'w'.repeat(121), rows: [] } })).pub.cc).toBeNull();
+  });
+  const corvale = () => run(goodCc({ mt: { name: 'Corvale', hp: 1 } })).pub;
+  it('the party keeps the sender it shows while fresh, a frame without cc keeps it, and the view marks it stale', () => {
+    const p = new lib.Party('ABC234', T0);
+    p.add(member('a', 'pro', { trusted: true })); p.add(member('b', 'pro', { trusted: true }));
+    p.ingest('a', run(goodCc()).pub, T0);
+    expect(p.view(T0 + 500).cc.mt.name).toBe('Aldenmar');
+    p.ingest('b', corvale(), T0 + 1000);                       // newer, but the shown sender is still fresh: no flapping
+    p.ingest('b', pub({}), T0 + 2000);                         // no cc: keeps b's
+    expect(p.view(T0 + 3000).cc.mt.name).toBe('Aldenmar');
+    expect(p.view(T0 + 3000).cc.stale).toBeUndefined();
+    expect(p.view(T0 + 15500, true).cc.mt.name).toBe('Corvale');   // a went stale, b is fresh: b takes over
+    expect(p.view(T0 + 16500).cc).toMatchObject({ stale: true, at: T0 + 1000 });
+    p.remove('b', T0 + 17000);
+    expect(p.view(T0 + 100000).cc).toBeDefined();               // outlives its sender
+    expect(p.view(T0 + 122000).cc).toBeUndefined();             // until CC_KEEP_MS
+  });
+
+  // Lashing trial, 2026-12-16: a member sending `at` = now + 5 s on every frame was always "freshest" and locked every
+  // other sender out. `at` is now the relay's receive time, and a guild member's cc outranks a guest's or a player's.
+  it('a sender cannot buy freshness with its own clock, and an untrusted sender never outranks a guild member', () => {
+    const p = new lib.Party('ABC234', T0);
+    p.add(member('g', 'pro', { trusted: true })); p.add(member('x', 'pro', { trusted: false }));
+    p.ingest('x', run(goodCc({ at: T0 + 4000, mt: { name: 'Zarrin', hp: 1 } }), T0).pub, T0);
+    expect(p.view(T0 + 100).cc).toMatchObject({ at: T0, mt: { name: 'Zarrin' } });   // shown, stamped with the receive time
+    p.ingest('g', run(goodCc()).pub, T0 + 1000);
+    for (let t = T0 + 1500; t < T0 + 10000; t += 600) {
+      p.ingest('x', run(goodCc({ at: t + 4000, mt: { name: 'Zarrin', hp: 1 } }), t).pub, t);
+      expect(p.view(t + 1).cc.mt.name).toBe('Aldenmar');       // the guild member's, every tick
+    }
+    expect(p.view(T0 + 30000).cc).toMatchObject({ stale: true, mt: { name: 'Aldenmar' } });   // even stale it outranks
+  });
+
+  // Lashing trial, 2026-12-17: the 64-record cap evicted the oldest first, so a guest joining and leaving under new names
+  // pushed a quiet guild member's cc out and then showed its own.
+  it('join-and-leave churn by a guest cannot evict a guild member\'s cc', () => {
+    const p = new lib.Party('ABC234', T0);
+    p.add(member('g', 'pro', { trusted: true }));
+    p.ingest('g', run(goodCc()).pub, T0);
+    for (let i = 0; i < 100; i++) {
+      const k = 'guest' + i, t = T0 + 100 * (i + 1);
+      p.add(member(k, 'pro', { trusted: false }));
+      p.ingest(k, run(goodCc({ mt: { name: 'Zarrin', hp: 1 } }), t).pub, t);
+      p.remove(k, t);
+    }
+    expect(p.ccRecords.size).toBe(96);                         // the cap holds: a full party of 72 plus 24 who left
+    expect(p.ccRecords.has('g')).toBe(true);
+    expect(p.view(T0 + 10200).cc.mt.name).toBe('Aldenmar');
+  });
+
+  it('a cc with the fight in it outranks one with only lists, and takes the slot from it', () => {
+    const r = (key, cc) => ({ key, trusted: true, cc: { at: T0 - 1000, ...cc } });
+    const lists = r('h', { healers: [{ name: 'Corvale', mana: 50 }] }), fight = r('c', { council: { seen: 3 } });
+    expect(lib.ccPick([lists, fight], T0, 'h').key).toBe('c');
+    expect(lib.ccPick([lists, { ...fight, cc: { ...fight.cc, at: T0 - 16000 } }], T0, 'h').key).toBe('h');   // a fresh one still beats a stale fight
+  });
+
+  it('ccPick ranks guild first, then fresh, then newest, and keeps the shown sender while fresh', () => {
+    const r = (key, trusted, at) => ({ key, trusted, cc: { at } });
+    expect(lib.ccPick([], T0)).toEqual({ key: null, cc: null });
+    expect(lib.ccPick([r('a', false, T0 - 1000), r('b', false, T0 - 500)], T0).key).toBe('b');
+    expect(lib.ccPick([r('a', false, T0 - 1000), r('b', false, T0 - 500)], T0, 'a').key).toBe('a');
+    expect(lib.ccPick([r('a', false, T0 - 1000), r('g', true, T0 - 20000)], T0, 'a').key).toBe('g');
+    expect(lib.ccPick([r('a', false, T0 - 16000), r('b', false, T0 - 1000)], T0, 'a').key).toBe('b');
+    expect(lib.ccPick([r('a', false, T0 - 121000)], T0).cc).toBeNull();
+  });
+
+  it('auto mode picks per member with the same rule', () => {
+    const idx = new lib.AutoIndex();
+    const add = (name, list, trusted) => { const e = idx.add(member(name, 'pro', { trusted })); idx.ingest(e, pub({}, { members: list }), T0); return e; };
+    const a = add('Aldenmar', ['Brackwyn'], false), b = add('Brackwyn', ['Aldenmar'], true);
+    const withCc = (cc, members) => pub({}, { cc, members });
+    idx.ingest(b, withCc(goodCc(), ['Aldenmar']), T0 + 1000);
+    idx.ingest(a, withCc(goodCc({ mt: { name: 'Zarrin', hp: 1 } }), ['Brackwyn']), T0 + 1500);   // newer, untrusted
+    expect(idx.view(a, T0 + 2000).members).toBe(2);
+    expect(idx.view(a, T0 + 2000).cc.mt.name).toBe('Aldenmar');   // b is the guild member
+    expect(idx.view(b, T0 + 2000).cc.at).toBe(T0 + 1000);
+  });
+});
