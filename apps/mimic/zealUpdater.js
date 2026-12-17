@@ -315,4 +315,29 @@ async function install(eqDir, { release, source, watch, guild } = {}) {
   return { ok: true, tag: rel.tag, name: rel.name, written, backedUp };
 }
 
-module.exports = { pickPre, releaseSummary, sourcesInfo, pickRelease, listReleases, cleanWatch, cleanGuildBuilds, _buildTag, _pinnedTag, WATCH_MODES, checkLatest, localStatus, install, _destFor, ZEAL_SOURCES, _zealSource, _testBuildTag, _wolfpackBuildTag };
+// ── Account sync of the watch list + chosen source (kind 'zeal' on the agent's /api/settings) ──────────────────────────
+// Pure: decides what Mimic does with the server's copy. local = { watch, source, syncAt }, server = { watch, source,
+// updated_at } or null (nothing stored). Returns { action: 'adopt' | 'push' | 'none', next } where next = { watch, source,
+// syncAt } is what the local config becomes (adopt) or what to send with its stamp (push). Newer stamp wins; an unstamped
+// PC with nothing saved takes the server's copy. Bad server data changes nothing. Never installs anything.
+const _ts = (v) => { const t = Date.parse(v); return Number.isFinite(t) ? t : null; };
+function mergeZealSync(local, server, guild) {
+  const watch = cleanWatch(local && local.watch);
+  const source = _zealSource(local && local.source, watch, guild);
+  const lAt = local && local.syncAt ? _ts(local.syncAt) : null;
+  const lHasData = watch.length > 0 || source !== 'official';
+  const keep = { action: 'none', next: { watch, source, syncAt: lAt != null ? local.syncAt : null } };
+  const push = () => ({ action: 'push', next: { watch, source, syncAt: lAt != null ? local.syncAt : new Date().toISOString() } });
+  if (server == null) return lHasData ? push() : keep;
+  if (typeof server !== 'object' || !Array.isArray(server.watch) || typeof server.source !== 'string' || _ts(server.updated_at) == null) return keep;
+  const sAt = _ts(server.updated_at);
+  const sWatch = cleanWatch(server.watch);
+  const sSource = _zealSource(server.source, sWatch, guild);
+  const adopt = () => ({ action: 'adopt', next: { watch: sWatch, source: sSource, syncAt: server.updated_at } });
+  if (lAt == null) return lHasData ? push() : adopt();
+  if (sAt > lAt) return adopt();
+  if (sAt < lAt) return push();
+  return keep;
+}
+
+module.exports = { mergeZealSync, pickPre, releaseSummary, sourcesInfo, pickRelease, listReleases, cleanWatch, cleanGuildBuilds, _buildTag, _pinnedTag, WATCH_MODES, checkLatest, localStatus, install, _destFor, ZEAL_SOURCES, _zealSource, _testBuildTag, _wolfpackBuildTag };

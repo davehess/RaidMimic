@@ -440,6 +440,8 @@ function defaultConfig() {
     zealGuildBuilds: [],
     // The Zeal watch list: saved extra sources, each newest / pinned / pre-releases ('w:<id>' in zealSource).
     zealWatch: [],
+    // When the watch list / source last changed here or was last adopted from the account copy (ISO; null = never).
+    zealSyncAt: null,
     // Custom UI packs (Nillipuss etc.) installed via the uiPacks updater —
     // map of pack id → last-installed release tag. Same idea as zealInstalledTag
     // but per-pack, since a user can install more than one.
@@ -2245,10 +2247,13 @@ function _zealMeleeNote(obj) {
   if (!d || typeof d !== 'object') return;
   const s = (v, n) => (typeof v === 'string' ? v.slice(0, n) : undefined);
   const num = (v) => (typeof v === 'number' && isFinite(v) ? v : undefined);
+  // event 'press' (Zeal 2026-12-15+): a skill the player used, sent whether or not chat shows anything; the agent starts
+  // that skill's cooldown from it. pressed (specials only): false for a server-added extra (Technique of Master Wu).
   _zealPending.melee.push({
     character: obj.character.slice(0, 40), at: Date.now(), t: num(d.t), hand: s(d.hand, 12), result: s(d.result, 16),
     damage: num(d.damage), skill_type: num(d.skill_type), target: s(d.target, 64), target_id: num(d.target_id),
-    anim: num(d.anim),
+    anim: num(d.anim), event: s(d.event, 12), skill: s(d.skill, 24), special: s(d.special, 24),
+    pressed: typeof d.pressed === 'boolean' ? d.pressed : undefined, disc_id: num(d.disc_id),
   });
   if (_zealPending.melee.length > 2000) _zealPending.melee.splice(0, _zealPending.melee.length - 2000);
 }
@@ -5039,6 +5044,7 @@ async function launchAgent() {
   // de-identify the dashboard until the next latest-version poll. Re-pushing
   // unconditionally lets a freshly-cleared session also propagate.
   try { pushMimicSession(); } catch (e) { /* non-fatal */ }
+  try { if (up) _zealSyncStart(); } catch (e) { /* non-fatal */ }   // Zeal watch list + source follow the account
   pushStatus();
   // Blind Mode poll — 1s cadence is plenty for a state change driven by
   // log lines that take ≥1.5s to even fully cast. Single timer, shared
@@ -16875,6 +16881,70 @@ ipcMain.on('weave-subscribe', (e) => {
 ipcMain.on('weave-config', (_e, c) => { try { if (c && typeof c.character === 'string') _weaveHub.setConfig(c.character, c); } catch { /* a bad config must never throw into main */ } });
 setInterval(() => { try { _weaveHub.tick(); } catch { /* never throw from a timer */ } }, 50);
 
+// ── Zeal watch list + source follow the Discord account (kind 'zeal' on the agent's /api/settings; the agent relays to the
+// bot, debounces the PUT and fails open). Rules live in zealUpdater.mergeZealSync. Nothing here installs Zeal, and every
+// failure (no agent, no sign-in, 404, network) is silent: the local config just stays as it is.
+function _zealSyncCall(method, body) {
+  return new Promise((resolve) => {
+    if (!agentPort) return resolve(null);
+    const payload = body ? JSON.stringify(body) : null;
+    const headers = payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {};
+    const req = http.request({ host: '127.0.0.1', port: agentPort, path: '/api/settings' + (method === 'GET' ? '?kind=zeal' : ''), method, headers, timeout: 4000 }, (res) => {
+      let buf = '';
+      res.on('data', (c) => { if (buf.length < 262144) buf += c; });
+      res.on('end', () => { try { resolve(res.statusCode === 200 || res.statusCode === 202 ? JSON.parse(buf || '{}') : null); } catch { resolve(null); } });
+    });
+    req.on('error', () => resolve(null));
+    req.on('timeout', () => req.destroy());
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+function _zealSyncPush(cfg) {
+  const data = { watch: zealUpdater.cleanWatch(cfg.zealWatch), source: cfg.zealSource, updated_at: cfg.zealSyncAt || new Date().toISOString() };
+  return _zealSyncCall('PUT', { kind: 'zeal', data });
+}
+// The player changed the list or the source: stamp it and send it. The caller saves cfg right after (the stamp rides along).
+function _zealSyncTouch(cfg) {
+  cfg.zealSyncAt = new Date().toISOString();
+  _zealSyncPush(cfg).catch(() => {});
+}
+let _zealSyncBusy = false;
+async function _zealSyncPull() {
+  if (_zealSyncBusy) return;
+  _zealSyncBusy = true;
+  try {
+    const cfg = loadConfig();
+    if (!resolveUploadToken(cfg)) return;   // not signed in: there is no account to follow
+    const res = await _zealSyncCall('GET');
+    if (!res) return;
+    const acct = res.account && typeof res.account === 'object' ? res.account : null;
+    const server = acct ? { watch: acct.watch, source: acct.source, updated_at: acct.updated_at || res.updated_at } : null;
+    // Re-read after the wait: a change made while the GET was out (any setting) must not be saved over.
+    const now = loadConfig();
+    if (now.zealSyncAt !== cfg.zealSyncAt) return;   // the player changed the list meanwhile; their push wins
+    Object.assign(cfg, now);
+    const m = zealUpdater.mergeZealSync({ watch: cfg.zealWatch, source: cfg.zealSource, syncAt: cfg.zealSyncAt }, server, cfg.zealGuildBuilds);
+    if (m.action === 'adopt') {
+      cfg.zealWatch = m.next.watch; cfg.zealSource = m.next.source; cfg.zealSyncAt = m.next.syncAt;
+      saveConfig(cfg);
+      _zealNotifiedTag = null;
+      appendAgentLog('[zeal-update] Zeal watch list and source adopted from your account\n');
+    } else if (m.action === 'push') {
+      cfg.zealSyncAt = m.next.syncAt; saveConfig(cfg);
+      await _zealSyncPush(cfg);
+    }
+  } catch { /* fail open */ } finally { _zealSyncBusy = false; }
+}
+let _zealSyncTimer = null;
+function _zealSyncStart() {
+  if (_zealSyncTimer) return;
+  const t = setTimeout(() => { _zealSyncPull(); }, 20000);   // after the agent has its bot address and token
+  if (t.unref) t.unref();
+  _zealSyncTimer = setInterval(() => { _zealSyncPull(); }, 30 * 60 * 1000);
+  if (_zealSyncTimer.unref) _zealSyncTimer.unref();
+}
+
 ipcMain.handle('zeal-status', () => {
   try {
     const cfg = loadConfig();
@@ -16889,6 +16959,7 @@ ipcMain.handle('zeal-watch-save', (_e, list) => {
     const cfg = loadConfig();
     cfg.zealWatch = zealUpdater.cleanWatch(list);
     cfg.zealSource = zealUpdater._zealSource(cfg.zealSource, cfg.zealWatch, cfg.zealGuildBuilds);
+    _zealSyncTouch(cfg);     // stamps and sends to the account copy
     saveConfig(cfg);
     _zealNotifiedTag = null;
     return { ok: true, watch: cfg.zealWatch, source: cfg.zealSource };
@@ -16906,6 +16977,7 @@ ipcMain.handle('zeal-set-source', (_e, source) => {
   try {
     const cfg = loadConfig();
     cfg.zealSource = zealUpdater._zealSource(source, cfg.zealWatch, cfg.zealGuildBuilds);
+    _zealSyncTouch(cfg);     // stamps and sends to the account copy
     saveConfig(cfg);
     _zealNotifiedTag = null;     // the other source's newest build is news again
     appendAgentLog(`[zeal-update] Zeal source set to ${cfg.zealSource}\n`);

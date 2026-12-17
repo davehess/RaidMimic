@@ -83,6 +83,10 @@ Component paths: bot = `/index.js` + `commands/` + `utils/`; agent =
   target, your damage and fights, damage taken, casts, kills, deaths, raid callouts); nothing leaves the browser. "Watch a raid"
   (`RaidWatch.tsx`, `web/lib/raidRelay.ts`) joins a party relay code as a read-only viewer (relay 1.3.0 viewer mode,
   `docs/DESIGN-raidmimic-relay.md`); `?party=CODE` links open it directly. `test/eq-log-live.test.js`, `test/live-from-pc.test.js`.
+  **Command Center for watchers (web 2.2.89, `main`, 2026-12-17)**: a Raid / Command Center switch under "Watch a raid"
+  (`?v=cc` in the link) draws the relay's `cc` summary (agent 4.1.32+: engaged boss, main tank, Rathe Council rows, healers'
+  mana, defensives, rez) with `CommandView.tsx` + `web/lib/raidCommand.ts` (`readCc` validates every field;
+  `test/raid-command.test.js`). Encounter clocks are not in `cc` yet.
   **Zeal file (web 2.2.75, beta)**: when the Logs folder also holds `zeal_live_<Character>.json` (Zeal's opt-in `/pipefile`), the log tab polls it
   every 500 ms while visible and shows health, mana, target and group bars from it (`web/lib/zealSnapshot.ts`, `test/zeal-snapshot.test.js`); "Zeal stopped" after 5 s without a rewrite.
   **Live on `main` and raidmimic.com (web 2.2.77, 2026-12-16)**: the guild lead: *"push the live fix to production"*, *"we need this available
@@ -1450,6 +1454,14 @@ Tests: `test/feedback-log-slice.test.js` (agent + card), `test/feedback-ingest.t
   the JSON. Test: `test/named-bosses.test.js`. Bot 4.0.37 (2026-10-30, §477) added Falto, Jeplak, Ston`Ruak and Drornok to the
   Plane of Storms list so a comma-named boss registers as curated.
 
+### Scripted encounter clocks: Ring of Fire first (agent 4.1.35, stable in Mimic 3.3.2, 2026-12-17)
+- **What:** a Command Center row per running scripted event, drawn from data: "🔥 Ring of Fire · wave 7 · next 0:42-0:52 ·
+  boss (wave 10) 4:10-4:40 · 18 down", flashing when the next wave is the boss wave, then "over · reached wave N" for 2 min.
+- **Where:** agent `ENCOUNTER_CLOCKS` + `_encNoteLine` (called beside `_coirnavNoteLine` in the live tail) +
+  `_encounterClocksSnapshot` → `s.encounters`; `apps/mimic/command.html` `encounterClockHtml`. Tests:
+  `test/encounter-clocks.test.js`. A new event is a table entry (`firstWaveS` + cycled `gapsS`, or a fixed `wavesAtS`).
+- **Limits:** the wave is a clock estimate (the log never says a wave spawned); kills are what this client saw.
+
 ### Coirnav fiend counter and 15-minute clock (agent 4.0.62 beta, 2026-11-04)
 - **What:** a Command Center row during Coirnav's event in Plane of Water: "Coirnav: fiends N/75 · wave 2 in 0:42 · 12:42
   left", flashing "wave 2 soon" in the last 30 s before waves 2 and 3; at 20 or 45 kills before the next wave the sub-line says
@@ -2799,7 +2811,10 @@ the queue is pending / backfill running / fight live (Shift+U bypass).
 slain line (no silence-guessing). A fight also ends when its top target has taken no damage for 5 minutes
 (`_splitIfTopIdle`, agent 4.0.15, 2026-10-23): trash between two pulls no longer keeps one builder open, so two
 wipes upload as two fights; the bot's `find_or_create_encounter` declines a match more than 15 min past its end
-(migration `20261023130000_find_or_create_gap_split.sql`). Pets ride the DPS meter only when provably
+(migration `20261023130000_find_or_create_gap_split.sql`). Same-name bosses (the twelve Rathe Councilmen are one NPC): the
+builder counts damage per Zeal spawn id (`_noteSpawnDamage`, live target only), sends the most-hit id as
+`encounter.target_spawn_id`, and ends the fight when Zeal's death list reports that spawn dead (`noteZealSpawnDead`; agent
+4.1.33, stable in Mimic 3.3.2). The bot keys on it once `encounters.spawn_id` lands and officers switch it on. Pets ride the DPS meter only when provably
 OURS (`petLeaders`/`_activeCharms`/charm tracker) and carry `pet_owner`.
 `petLeaders` also adopts owners from the bot's pool of every raider's "My leader
 is" lines (poll stream `pet_owners` → `_guildPetOwners`, live fights only); a
@@ -6200,7 +6215,8 @@ on the site at **wolfpack.quest/roadmap** (source: `web/lib/roadmapData.ts`).*
   above `_serializeMeState`: `_meTick` (Zeal gauge 24), `_meSwingState`
   (gauge 34 if sent, else learned from `_meNoteSwing` rounds; MH/OH via
   `_meHands`), `_meCooldowns` (shared combat-ability timer + Mend/Taunt/HT
-  from `_ME_SKILL_LINES`), `_meDisc` (`_ME_DISCS` activation text + the
+  from `_ME_SKILL_LINES`; with the Zeal test build, `_meNotePress` starts them from the skill-press message instead, and
+  times Hide, Sneak, Instill Doubt, Forage, Fishing, traps and Beg / Pick Pocket too, agent 4.1.27), `_meDisc` (`_ME_DISCS` activation text + the
   refusal line), `_meTargetExtras` (enrage/unslowable/ENRAGED/slow/target's
   target), all fed by one live-tail hook, `_meNoteRawLine`. `no_mana` for
   WAR/ROG/MNK. Tests: `test/me-hud-timers.test.js`. Swing-timer upstream ask:

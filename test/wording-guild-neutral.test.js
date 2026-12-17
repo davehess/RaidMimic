@@ -32,6 +32,7 @@ const ALLOWED = [
   [/'🐺 Wolf Pack Zeal'/g, 'the guild\'s own Zeal build label, shown only on a crash from that build (genuinely about Wolf Pack)'],
   [/wolfpack-mimic/g, 'the install\'s folder name in a path'],
   [/wolfpackparse\.up\.railway\.app(\/api\/agent\/encounter)?/g, 'the built-in guild\'s bot address: a default config value, not wording'],
+  [/new Set\(\['https:\/\/b\.wolfpack\.quest'\]\)/g, 'the web bridge\'s allowed origin (WEB_BRIDGE_ORIGINS): config, not wording; the page names it from there'],
 ];
 // Whole lines that stay: the setup page's stand-in answers for a browser preview without Mimic (sample data, never shown to a player).
 const LINES = [/^\s*hubList: ok\(/];
@@ -87,8 +88,9 @@ describe('no hard-coded Wolf Pack wording in what the player reads', () => {
     const bad = offenders(agent).map((x) => x.l.trim().slice(0, 140));
     // Kept: the standalone parser's own download name in the restart hint (the file the guild's announcement channel hands out),
     // the Wolf Pack default shown only when a standalone agent is on the built-in bot address (the helper below), the tell regexes
-    // for an officer chat channel's name, and the OpenDKP client name default.
-    expect(bad.filter((l) => !/WolfPackParser\.zip|name: 'Wolf Pack', site: 'https:\/\/wolfpack\.quest'|Wolfpackofficer|client_name|OPENDKP_CLIENT_NAME|x-wolfpack-local|wolfpack-logsync v/.test(l))).toEqual([]);
+    // for an officer chat channel's name, the OpenDKP client name default, and the list of web origins allowed to read the
+    // local bridge (addresses the code checks, never shown to the player).
+    expect(bad.filter((l) => !/WolfPackParser\.zip|name: 'Wolf Pack', site: 'https:\/\/wolfpack\.quest'|Wolfpackofficer|client_name|OPENDKP_CLIENT_NAME|x-wolfpack-local|wolfpack-logsync v|^const WEB_BRIDGE_ORIGINS = new Set\(/.test(l))).toEqual([]);
     expect(read('apps', 'mimic', 'neuralVoice.js')).toContain("'Licence not checked by Raid Mimic — read the model card'");
     expect(JSON.parse(read('apps', 'mimic', 'piper-voices.json')) && read('apps', 'mimic', 'piper-voices.json')).not.toMatch(/not checked by Wolf Pack/);
   });

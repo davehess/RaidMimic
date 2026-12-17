@@ -502,6 +502,18 @@ next touch one rather than assuming a missing row means a missing doc.
   (standing 3 min) ages it out. On the Map and the radar; ⚙ → Show → Remembered mobs, default on. Tests: `test/map-remembered-mobs.test.js`
   (behaviour, mutation-checked). **Not yet seen in a real blind**; positions of OTHER raiders' targets are only as fresh as the bot's shared
   rows (they only count when they moved). Graduates with the next Mimic cut.
+- **✅ Mimic 3.3.2 stable (2026-12-17, agent 4.1.35)**: the guild lead: *"push the rest of beta up into a new point release and
+  repark"*. File-level graduation of beta's `apps/mimic` and `packages/wolfpack-logsync` (beta at deb980b5) with eleven tests, through
+  the six trials. Carries: the Ring of Fire encounter clock (§726), Coirnav at 25 min, Your cooldowns chips and skill-press
+  cooldowns, the Zeal watch list following the account, the /live bridge for wolfpack.quest and raidmimic.com, per-second relayed
+  debuffs in Target Info, the councilman spawn id (inert until the bot half is switched on), Map events on the poll, the Command
+  Center summary on the party relay. Stays on beta: `apps/mimic/pop-quests.js` and `web/local` (the local 3D replay needs the
+  website's replay code, still beta-only). Beta re-parks at 3.3.3.
+  The same push puts the relay's Command Center on `https://wolfpack.quest/live` (web 2.2.89): "Watch a raid" gets a visible
+  Raid / Command Center switch (`?v=cc` keeps the pick in a link); `CommandView.tsx`, `web/lib/raidCommand.ts`,
+  `test/raid-command.test.js`, graduated from beta. The guild lead: *"the command center should show up in the live section on
+  the site"*. It also makes the 4.1.32 release note true (the Torture trial held the cut on it). Encounter clocks (Ring of Fire,
+  Coirnav) are not in the relay summary yet.
 - **✅ /live on production and raidmimic.com (2026-12-16, web 2.2.77 on `main`)**: the guild lead: *"push the live fix to
   production"* and *"we need this available on raidmimic.com too"*. The page went from beta-only to `https://wolfpack.quest/live`
   and `https://raidmimic.com/live` (added to the raidmimic open paths), still marked [beta]. Works for everyone: "My log file"

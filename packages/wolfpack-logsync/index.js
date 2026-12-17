@@ -70,7 +70,18 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
-  "4.1.24": ["Command Center: the Coirnav clock now runs 25 minutes, matching the server's patch (it was 15)."],
+  "4.1.35": ["Command Center: the Ring of Fire in Acrylia shows its wave, when the next wave and the next boss wave come, and how many possessed you've killed."],
+  "4.1.34": ["Command Center: the Coirnav clock now runs 25 minutes, matching the server's patch (it was 15)."],
+  "4.1.33": ["Raid parses: Mimic now notes which Rathe Councilman you fought, so each can get his own parse once officers switch that on. Until then parses work as before."],
+  "4.1.32": ["People watching your raid on the Live page can now see the Command Center: the Rathe Council, the engaged boss, healers' mana, defensives and who needs a rez."],
+  "4.1.31": ["Target Info: debuffs other raiders landed now count down every second, instead of pausing and then jumping a few seconds at a time."],
+  "4.1.30": ["The Live page on the guild website and raidmimic.com can now read your character from Mimic on this PC, not just the beta site. Each site still needs your Allow first."],
+  "4.1.29": ["Map: spawn timers and watches from your guild now arrive with Mimic's regular check-in instead of a separate request every 10 seconds, so the Map is lighter on your connection.", "Map: only a kill Mimic has tied to a spawn point is shared with the guild; a best-guess kill still starts your own timer."],
+  "4.1.28": ["Command Center: a Your cooldowns line shows every cooldown the HUD has (kick, taunt, shield, mend and the rest) beside your discipline, green when ready."],
+  "4.1.27": ["With the newest Zeal test build, your cooldowns start the moment you press the skill, even when nothing shows in chat (a taunt or feign death that fails, a hide).", "New timers once you use them: Hide, Sneak, Instill Doubt, Forage, Fishing, Sense and Disarm Traps, Beg and Pick Pocket."],
+  "4.1.26": ["Your Zeal watch list and chosen Zeal source now follow your account to any PC with Mimic."],
+  "4.1.25": ["The website's Live page can show your character's health, mana, target and spells, read straight from Mimic on this PC. Nothing goes through a server.", "It stays off until you open the Live page and press Allow."],
+  "4.1.24": ["Map: a mob pulled away and held (a Rathe councilman at the camp) no longer gets its aggro ring drawn back at its spawn point after a minute.", "That spawn point stays without a ring for up to 15 minutes, or until someone sees the mob back home."],
   "4.1.23": ["Rathe Council card: ↺ reset now takes two presses, and keeps councilmen that died in the last 7 minutes, since the server still counts them.", "Map: the \"port\" labels are larger and sit at the top of each box."],
   "4.1.22": ["CH chain: when your chain caller's macro gives the beat as \"3.0 seconds\", Mimic now reads it."],
   "4.1.21": ["Rathe Council card: a ↺ reset button clears the councilmen's health and mez clocks after a wipe. Target them again to refill it."],
@@ -11334,6 +11345,8 @@ function _pipeMeleeIngest(list) {
       if (!r || typeof r.character !== 'string' || !r.character) continue;
       const at = Number(r.at);
       if (!isFinite(at) || at <= 0) continue;
+      // A skill press is not a swing: it starts a cooldown and stays out of the swing ring and the hate model.
+      if (r.event === 'press') { _meNotePress(r.character.slice(0, 40).toLowerCase(), r, at); continue; }
       const rec = {
         at,
         t: isFinite(Number(r.t)) && r.t != null ? Number(r.t) : null,
@@ -11984,6 +11997,10 @@ class EncounterBuilder {
     this.lastEvent  = null;
     this.targets    = new Map(); // defender → total damage dealt to it
     this.bossName   = null;
+    // Damage to each SPAWN of a same-name mob, proven by the uploader's own live Zeal target:
+    // defender (lowercase) → Map(spawnId → damage). Twelve Rathe Councilmen are one NPC name, so the name
+    // alone pools them into one fight; the id that took the most becomes encounter.target_spawn_id.
+    this._spawnDmg  = new Map();
     // True only when the boss's "X has been slain by Y!" line was observed
     // for the named target. False when bossName was guessed from the
     // top-damaged target after an idle-timeout flush. The bot uses this to
@@ -13721,6 +13738,7 @@ class EncounterBuilder {
       const attackerIsTarget = rawAtk0 && this.targets.has(rawAtk0);
       if (!isSelfHit && !attackerIsTarget) {
         this.targets.set(event.defender, (this.targets.get(event.defender) || 0) + (event.amount || 0));
+        if (!this.silent && (event.amount || 0) > 0) this._noteSpawnDamage(event.defender, event.amount);
         if ((event.amount || 0) > 0) {
           const _dMs = Date.parse(event.ts);
           if (Number.isFinite(_dMs)) this._lastDmgAt.set(event.defender, { ms: _dMs, ts: event.ts });
@@ -14487,6 +14505,15 @@ class EncounterBuilder {
   // it two back-to-back kills of one name were one 479 s fight on the meter (the guild lead,
   // 2026-10-02: "This fight was backtoback with the same name"). Only the fight's TOP target
   // counts, exactly as for the slain line.
+  // Zeal's death list says spawn `spawnId` died. End this fight only when that exact spawn is the one this raider hit most
+  // under that name: twelve Rathe Councilmen share one name, so a name match alone would cut a fight short when ANOTHER
+  // councilman died, and a death out of slain-line range would never cut it at all (the 2026-12-16 merged cards).
+  noteZealSpawnDead(name, spawnId) {
+    const id = Number(spawnId);
+    if (!this.events.length || !name || !(id > 0)) return false;
+    if (this._topSpawnId(name) !== id) return false;
+    return this.noteZealTargetDead(name);
+  }
   noteZealTargetDead(name) {
     if (!this.events.length || !name) return false;
     let top = null, topDmg = -1;
@@ -14630,6 +14657,24 @@ class EncounterBuilder {
     const ref = Number.isFinite(startMs) ? startMs : (Number.isFinite(lastMs) ? lastMs : Date.now());
     const fresh = list.filter(c => c.at >= ref - PET_CLAIM_FRESH_MS);
     return fresh.length === 1 ? fresh[0].o : null;
+  }
+  // Count damage against the spawn id the uploader is TARGETING, only when that target is the defender
+  // (_provableTargetId's name check) and the id is real (0 means no target, not spawn zero).
+  _noteSpawnDamage(defender, amount) {
+    const id = Number(_provableTargetId(this.character, defender)) || 0;
+    if (!(id > 0)) return;
+    const key = String(defender).toLowerCase();
+    let m = this._spawnDmg.get(key);
+    if (!m) { m = new Map(); this._spawnDmg.set(key, m); }
+    m.set(id, (m.get(id) || 0) + amount);
+  }
+  // The spawn id that took the most damage under the boss name, or undefined (nothing proven, replayed log).
+  _topSpawnId(bossName) {
+    const m = bossName && this._spawnDmg && this._spawnDmg.get(String(bossName).toLowerCase());
+    if (!m) return undefined;
+    let top, best = -1;
+    for (const [id, dmg] of m) if (dmg > best) { top = id; best = dmg; }
+    return top;
   }
   flush() {
     // Settle a held DS candidate so a fight that ends on it still counts the
@@ -14989,6 +15034,9 @@ class EncounterBuilder {
         started_at:    this.startedAt,
         ended_at:      this.lastEvent,
         boss_name:     this.bossName,
+        // The spawn id of the boss mob this uploader proved by targeting it (undefined when none: replayed
+        // logs, no Zeal, never targeted). Lets the bot keep two same-name mobs (the Rathe Council) apart.
+        target_spawn_id: this._topSpawnId(this.bossName),
         // Killing-blow attribution: kill_slayer is the raw name on the "slain
         // by" line; kill_credit resolves a charmed-pet slayer to its owner so a
         // charm-farmed boss kill credits the enchanter, not the top-damage box.
@@ -18556,6 +18604,20 @@ const _ME_SKILL_LINES = [
   // exact press. The rank is not on the pipe: a monk 63+ is taken as 3/3 until a refusal ("You can use the ability Purify
   // Body again in …") after a known press shows the real reuse (_meNoteAaRefusal → _mePurifyRank).
   { key: 'purify', label: 'Purify Body', secs: 4320, est: true, aa: true, monk: true, rx: /^You feel light wash over you, purifying your very soul\.$/ },
+  // Skills that print nothing reliable on one outcome or both (the guild lead, 2026-12-15: "its for the cooldown not the
+  // success"), started only by Zeal's press message (_meNotePress). The server starts each at reuse − 1 on every accepted
+  // press, success or fail: zone/client_packet.cpp Handle_OP_Hide/Sneak/InstillDoubt/Forage/Fishing/SenseTraps/DisarmTraps,
+  // Begging/PickPocket (one shared timer); reuse from common/features.h. `est` where an AA we cannot see shortens it
+  // (hide: AA 209; traps: Advanced Trap Negotiation). Forage and fishing skip the timer when the server refuses the press
+  // (sitting, in combat, no pole), which the press cannot tell, so a refused one shows a full timer.
+  { key: 'hide',    label: 'Hide',          secs: 7,  est: true,  rx: null },
+  { key: 'sneak',   label: 'Sneak',         secs: 6,  est: false, rx: null },
+  { key: 'instill', label: 'Instill Doubt', secs: 8,  est: false, rx: null },
+  { key: 'forage',  label: 'Forage',        secs: 49, est: false, rx: null },
+  { key: 'fishing', label: 'Fishing',       secs: 10, est: false, rx: null },
+  { key: 'senstrap', label: 'Sense Traps',  secs: 8,  est: true,  rx: null },
+  { key: 'distrap', label: 'Disarm Traps',  secs: 8,  est: true,  rx: null },
+  { key: 'beg',     label: 'Beg / Pick Pocket', secs: 8, est: false, rx: null },   // started at a literal 8, not 8 − 1
 ];
 const _ME_SKILL_BY_KEY = new Map(_ME_SKILL_LINES.map(s => [s.key, s]));
 // The cooldowns each class always sees, even before the first use this
@@ -18744,12 +18806,40 @@ function _meNotePipeCooldowns(cl, st) {
     if (!e || !(e.at > seen)) continue;
     newest = Math.max(newest, e.at);
     const w = String(e.text || '').trim().toLowerCase().replace(/^cd\s+/, '');
-    if (_ME_PIPE_WORDS[w]) _meStartSkill(cl, _ME_PIPE_WORDS[w], e.at);
-    else if (_ME_ABILITIES[w]) _meNoteAbility(cl, w, e.at);
+    if (_ME_PIPE_WORDS[w]) { if (!_mePressTimed(cl, _ME_PIPE_WORDS[w], e.at)) _meStartSkill(cl, _ME_PIPE_WORDS[w], e.at); }
+    else if (_ME_ABILITIES[w]) { if (!_mePressTimed(cl, 'ability', e.at)) _meNoteAbility(cl, w, e.at); }
     else if (_ME_AA_PIPE[w]) _meNoteAaPress(cl, _ME_AA_PIPE[w], e.at);
     else if (w.startsWith('aa ') && w.length > 3) _meNoteAaPress(cl, w.slice(3).trim().replace(/\b\w/g, ch => ch.toUpperCase()), e.at);
   }
   _mePipeSeen.set(cl, newest);
+}
+// Zeal's skill press (pipe type 11, event "press", Zeal 2026-12-15+; the guild lead, 2026-12-15: "its for the cooldown not
+// the success"). The press is the moment the server starts the skill's timer, whatever the outcome, so it is exact where the
+// log only prints one outcome (Taunt, Feign Death, Hide) or nothing. Not started from it: /shield (its timer starts only
+// when the shield takes, which the "living shield" line shows) and disciplines (the activation line knows which disc).
+const _ME_PRESS_ABILITY = { kick: 'kick', bash: 'bash', backstab: 'backstab', flying_kick: 'flying kick', round_kick: 'round kick',
+  dragon_punch: 'dragon punch', eagle_strike: 'eagle strike', tiger_claw: 'tiger claw' };
+const _ME_PRESS_SKILL = { taunt: 'taunt', feign_death: 'fd', mend: 'mend', hide: 'hide', sneak: 'sneak', instill_doubt: 'instill',
+  forage: 'forage', fishing: 'fishing', sense_traps: 'senstrap', disarm_traps: 'distrap', begging: 'beg', pick_pockets: 'beg' };
+// The keys a press now times. While a character's presses are arriving, the slower log lines for these keys are not used.
+const _ME_PRESS_KEYS = new Set(Object.values(_ME_PRESS_SKILL).concat(['ability']));
+const _ME_PRESS_FRESH_MS = 30 * 60 * 1000;
+const _mePressSeen = new Map();   // charLower → `at` of the newest press
+function _mePressTimed(cl, key, now) {
+  const at = _mePressSeen.get(cl);
+  return !!at && now - at < _ME_PRESS_FRESH_MS && _ME_PRESS_KEYS.has(key);
+}
+function _meNotePress(cl, r, at) {
+  const skill = typeof r.skill === 'string' ? r.skill : '';
+  _mePressSeen.set(cl, at);
+  if (_ME_PRESS_ABILITY[skill]) { _meNoteAbility(cl, _ME_PRESS_ABILITY[skill], at); return true; }
+  const key = _ME_PRESS_SKILL[skill];
+  if (!key) return false;
+  // A press while the timer still runs was refused by the server, which did not restart it (Expired(..., false)).
+  const cur = (_meSkillCds.get(cl) || new Map()).get(key);
+  if (cur && at < cur.at + cur.secs * 1000 - 1500) return false;
+  _meStartSkill(cl, key, at);
+  return true;
 }
 function _meNoteAbility(cl, verb, atMs) {
   const def = _ME_ABILITIES[verb];
@@ -19501,11 +19591,11 @@ function _meNoteRawLine(line, character) {
     let m = msg.indexOf('non-melee') === -1 ? _ME_SWING_RX.exec(msg) : null;
     if (m) { const d = parseEqTimestamp(line); _meNoteSwing(cl, m[1].toLowerCase(), now, line.slice(1, at), d ? d.getTime() : null); return; }
     m = _ME_ABILITY_RX.exec(msg);
-    if (m) { _meNoteAbility(cl, m[1].toLowerCase(), now); return; }
+    if (m) { if (!_mePressTimed(cl, 'ability', now)) _meNoteAbility(cl, m[1].toLowerCase(), now); return; }
     for (const s of _ME_SKILL_LINES) {
       if (!s.rx || !s.rx.test(msg)) continue;
       if (!_meSkillStartsFor(cl, s)) continue;
-      _meStartSkill(cl, s.key, now);
+      if (!_mePressTimed(cl, s.key, now)) _meStartSkill(cl, s.key, now);
       return;
     }
   }
@@ -20917,6 +21007,7 @@ function _serializeCommandCenterState() {
     rampages:      tank.rampages,
     relv:          _relvSnapshot(activeChar, Date.now()),   // null unless the Relv event is running
     coirnav:       _coirnavSnapshot(activeChar, Date.now()),   // null unless the Coirnav event is running
+    encounters:    _encounterClocksSnapshot(activeChar, Date.now()),   // null unless a scripted encounter clock is running
     solro_cauldrons: _solroSnapshot(activeChar, Date.now()),   // null unless a Tower of Solusek Ro cauldron is up
     enrage:        tank.enrage,
     deathtouch:    tank.deathtouch,
@@ -20925,6 +21016,14 @@ function _serializeCommandCenterState() {
     da_broadcasts: daBroadcastsSnapshot(),
     // SELF ONLY — see trackDisciplineTimerLine. Null when ready or unobserved.
     discipline:    _disciplineTimerSnapshot(activeChar),
+    // Your other cooldowns, as the HUD has them (the guild lead's Desk pick A, 2026-12-15: a line of chips here). The
+    // discipline row is left out: the field above keeps the exact refusal timer for it, the HUD's disc is an estimate.
+    cooldowns:     (() => {
+      try {
+        const cl = String(activeChar || '').toLowerCase();
+        return cl ? _meCooldowns(cl, Date.now(), _meClassQuick(cl)).filter(c => c.seen !== false && c.key !== 'disc') : null;
+      } catch { return null; }
+    })(),
     // ALL healer mana, merged from every source we have (the guild lead, 2026-07-15:
     // "Command center should have all healer mana if its reported in the CH
     // chain or as %n mana or mana %n or if they're in mimic"):
@@ -39351,6 +39450,8 @@ const COMMAND_HTML = `<!doctype html>
   .da-chip.up   {color:#1a1200;background:#f0c419}
   .da-chip.soon {color:#04270c;background:#56d364}
   .da-chip.down {color:#fff;background:#8b2222}
+  .cdchips{display:flex;flex-wrap:wrap;gap:4px}
+  .cdchips .da-chip{font-size:10px;padding:1px 6px}
   /* Engaged boss: tank / ramp line; the debuff countdowns reuse the DA chips (gold while running, red under 0:15 and once OFF). */
   .eng-who{font-size:11px;margin:3px 0 2px}
   .eng-who .cls{margin:0 5px 0 3px}
@@ -39706,6 +39807,13 @@ const COMMAND_HTML = `<!doctype html>
   if (doneBtn) doneBtn.addEventListener('click', function(){ try { document.body.classList.remove('setup'); } catch (e) {} try { if (_setupScope === 'this') window.mimic.setSetupModeThis(false); else window.mimic.setSetupMode(false); } catch (e) {} _setupScope = null; });
 
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+  // The HUD's short names for its cooldowns (me.html CD_SHORT), for the Your cooldowns chips.
+  var CD_SHORT = { 'Flying Kick': 'FK', 'Round Kick': 'RK', 'Dragon Punch': 'DP', 'Eagle Strike': 'ES', 'Tiger Claw': 'TC',
+    'Kick': 'KICK', 'Bash': 'BASH', 'Backstab': 'BS', 'Mend': 'MEND', 'Taunt': 'TNT', 'Harm Touch': 'HT',
+    'Feign Death': 'FD', 'Lay on Hands': 'LOH', 'Boastful Bellow': 'BB', 'Shield': 'SHLD', 'Purify Body': 'PURE',
+    'Hide': 'HIDE', 'Sneak': 'SNK', 'Instill Doubt': 'ID', 'Forage': 'FRG', 'Fishing': 'FISH', 'Sense Traps': 'SENS',
+    'Disarm Traps': 'DTRP', 'Beg / Pick Pocket': 'PP' };
+  function cdShort(c){ return CD_SHORT[c.label] || String(c.label || '').slice(0, 4).toUpperCase(); }
   function fmtSec(s){ if (s == null) return '--'; if (s < 60) return Math.round(s)+'s'; var m = Math.floor(s/60), r = Math.round(s%60); return m+':'+(r<10?'0':'')+r; }
 
   function _requestAutoHeight(){
@@ -40248,6 +40356,22 @@ const COMMAND_HTML = `<!doctype html>
     return '<div class="coirnav' + (soon ? ' crit' : '') + '"><span>🌊 Coirnav: fiends <span class="n">' + kills + '/75</span> · ' + mid + ' · ' + leftTxt + ' left</span>'
          +   note + '</div>';
   }
+  // Scripted encounter clocks (s.encounters, one entry per running clock; Ring of Fire first). The agent sends ms timestamps; the
+  // countdowns are worked out here on each poll. The wave is an estimate from the clock, so times are windows (min-max). The row
+  // flashes when the next wave is the special (boss) wave.
+  function encounterClockHtml(v, nowMs){
+    function mmss(sec){ sec = Math.max(0, sec); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+    function win(a, b){ return mmss(Math.round((Number(a) - nowMs) / 1000)) + '-' + mmss(Math.round((Number(b) - nowMs) / 1000)); }
+    var label = esc(v.label || 'Event');
+    if (v.state === 'over') return '<div class="coirnav encclock done"><span>' + label + ' over · reached wave ' + (Number(v.wave) || 0) + '</span></div>';
+    var parts = ['🔥 ' + label + ' · wave ' + (Number(v.wave) || 0)];
+    if (v.next_min_at != null) parts.push('next <span class="n">' + win(v.next_min_at, v.next_max_at) + '</span>');
+    var soon = v.next_special_wave != null && v.next_special_wave === v.next_wave;
+    if (v.next_special_wave != null && !soon) parts.push(esc(v.special_label || 'special') + ' (wave ' + Number(v.next_special_wave) + ') <span class="n">' + win(v.next_special_min_at, v.next_special_max_at) + '</span>');
+    if (soon) parts.push('<b>' + esc(v.special_label || 'special') + ' next</b>');
+    parts.push((Number(v.kills) || 0) + ' down');
+    return '<div class="coirnav encclock' + (soon ? ' crit' : '') + '"><span>' + parts.join(' · ') + '</span></div>';
+  }
   // Tower of Solusek Ro braziers (the guild lead, 2026-11-02; the game calls it a flaming cauldron, the raid calls it a
   // brazier, and the row says brazier): one row per wing boss killed, counting down to the brazier's depop (30 minutes after it spawned) and saying whether THIS character has clicked it. The agent sends
   // s.solro_cauldrons only while one is up; the countdown is worked out here from expires_at on each poll.
@@ -40685,6 +40809,7 @@ const COMMAND_HTML = `<!doctype html>
     for (var ri = 0; ri < rampRows.length; ri++) html += rampHtml(rampRows[ri], rampRows.length > 1);
     if (s.relv) html += relvHtml(s.relv);
     if (s.coirnav) html += coirnavHtml(s.coirnav, Date.now());
+    if (s.encounters && s.encounters.length) for (var ei = 0; ei < s.encounters.length; ei++) html += encounterClockHtml(s.encounters[ei], Date.now());
     if (s.solro_cauldrons && s.solro_cauldrons.length) html += solroHtml(s.solro_cauldrons, Date.now());
 
     // PoP hail board — straight under the fight cluster (target, enrage, Death Touch, Main Tank, rampage),
@@ -40741,13 +40866,20 @@ const COMMAND_HTML = `<!doctype html>
     // a reuse that differs per discipline. Absent = ready, or never observed:
     // the line only appears when you try a disc too early, so an empty card
     // is not a claim that you are ready, and the copy says so.
-    if (s.discipline && s.discipline.seconds > 0) {
-      html += '<div class="card"><div class="head">Your discipline</div>'
-           +    '<div class="list"><div class="row">'
-           +      '<span class="nm">' + esc(s.discipline.character || 'You') + '</span>'
-           +      '<span class="cls">recharging</span>'
-           +      '<span class="da-chip down">' + fmtSec(s.discipline.seconds) + '</span>'
-           +    '</div></div></div>';
+    // Your other cooldowns ride the same card as chips (the guild lead's Desk pick A, 2026-12-15): the HUD's list,
+    // without its discipline estimate. Green ready, red counting down, a failed Feign Death as an X.
+    var cds = Array.isArray(s.cooldowns) ? s.cooldowns : [];
+    var discOn = !!(s.discipline && s.discipline.seconds > 0);
+    if (cds.length || discOn) {
+      html += '<div class="card"><div class="head">Your cooldowns</div><div class="cdchips">';
+      cds.forEach(function (c) {
+        var left = c.ms_left == null ? null : c.ms_left / 1000;
+        var ready = !c.failed && (left == null || left <= 0);
+        var txt = c.failed ? 'X' : (ready ? 'ready' : fmtSec(left));
+        html += '<span class="da-chip ' + (ready ? 'soon' : 'down') + '">' + esc(cdShort(c)) + ' ' + txt + '</span>';
+      });
+      if (discOn) html += '<span class="da-chip down">DISC ' + fmtSec(s.discipline.seconds) + '</span>';
+      html += '</div></div>';
     }
 
     // Healer mana roster — self-reported "N% mana" call-outs, lowest first
@@ -41254,6 +41386,7 @@ function startWebDashboard(port) {
       if (_localQuestScriptedRoute(req, res)) return;
       if (req.url && req.url.split('?')[0] === '/api/local/pop-flags') return _handleLocalPopFlags(req, res);
       if (req.url && req.url.split('?')[0] === '/api/local/account-list') return _handleLocalAccountList(req, res);
+      if (await _webBridgeRoute(req, res)) return;
       // What changed in each agent version, and which one this PC last acknowledged. Local page only.
       if (req.url === '/api/notes' && req.method === 'GET') {
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -57692,6 +57825,17 @@ function _zealDeathsFromState(character, st, now = Date.now()) {
     const ours = !!killer && _watchedCharacters().some(c => String(c).toLowerCase() === killer.toLowerCase());
     try { _charmPetDiedById(id); } catch (e) { void e; }
     if (d.type == null || Number(d.type) === 1) {
+      // End the fight on this exact spawn's death (noteZealSpawnDead checks it was the raider's most-hit spawn). Same
+      // 1.5 s settle as the target-window path, so the killing blow's lines land in the fight first.
+      if (d.name) {
+        const cl = String(character || '').toLowerCase();
+        const nm = String(d.name).replace(/^#/, '').replace(/_/g, ' ').replace(/\d+$/, '').trim();
+        for (const b of _liveBuilders) {
+          if (String(b.character || '').toLowerCase() !== cl) continue;
+          const t = setTimeout(() => { try { b.noteZealSpawnDead(nm, id); } catch (e) { void e; } }, ZEAL_DEATH_SETTLE_MS);
+          if (t.unref) t.unref();
+        }
+      }
       try { _mapNoteZealDeath(_mapZoneShort(zoneId), character, d, at); } catch (e) { void e; }
       try { _tgtHistNoteZealDeath(d, zoneId, at, ours); } catch (e) { void e; }
       if (d.name) { try { _dropDebuffTimersOnDeath(d.name, id, at, 'zeal'); } catch (e) { void e; } }
@@ -58021,7 +58165,7 @@ const POLL_POP_MS        = 5 * 60_000;   // the PoP Flags mode's status of the m
 const POLL_TUNING_IDLE_MS = 20_000;   // idle: still refresh tuning/control this often
 const POLL_DORMANT_MS     = 15_000;   // dormant: poll the tuning/kill channel this often
 const POLL_THEME_MS      = 10 * 60_000;  // the guild's colour theme for the overlays (_guildTheme below)
-const _pollLast = { tuning: 0, triggers: 0, prefs: 0, backfill: 0, ui_edits: 0, pet_owners: 0, rescan: 0, theme: 0, pop: 0 };
+const _pollLast = { tuning: 0, triggers: 0, prefs: 0, backfill: 0, ui_edits: 0, pet_owners: 0, rescan: 0, theme: 0, map: 0, pop: 0 };
 
 // ── The guild theme (docs/DESIGN-theming.md section 4) ──────────────────────────────────────────────────────────────
 // The bot answers the poll's `theme` stream with the guild's colours; we keep the latest and serve it on /api/state as
@@ -58127,6 +58271,7 @@ async function _pollMultiplexed() {
   // The character-scoped streams (prefs/backfill/ui_edits) are gated on having a
   // watched character, mirroring the individual loops' own early-return.
   const want = [];
+  let mapAsk = null;
   if (dormant) {
     if (now - _pollLast.tuning < POLL_DORMANT_MS) return;   // #74 — only the control channel, throttled
     want.push('tuning');
@@ -58136,6 +58281,8 @@ async function _pollMultiplexed() {
     if (now - _pollLast.triggers >= POLL_TRIG_MS) want.push('triggers');
     if (now - _pollLast.pet_owners >= (active ? POLL_PETS_MS : 5 * POLL_PETS_MS)) want.push('pet_owners');
     if (now - _pollLast.theme >= POLL_THEME_MS) want.push('theme');   // not character-scoped; older bots omit it
+    mapAsk = now - _pollLast.map >= MAP_STREAM_GAP_MS ? _mapStreamAsk(now) : null;   // only while a Map / Target Info consumer is live
+    if (mapAsk) want.push('map');
     if (chars.length) {
       if (now - _pollLast.prefs    >= POLL_PREFS_MS)    want.push('prefs');
       if (now - _pollLast.backfill >= POLL_BACKFILL_MS) want.push('backfill');
@@ -58161,6 +58308,18 @@ async function _pollMultiplexed() {
   }
   if (chars.length && (want.includes('prefs') || want.includes('backfill') || want.includes('ui_edits') || want.includes('rescan'))) {
     qs.set('characters', chars.join(','));
+  }
+  if (want.includes('map')) {
+    const k = _mapStream.asked;
+    qs.set('map_zone', k.zone);
+    qs.set('map_inst', _mapStream.key.slice(k.zone.length + 1));
+    qs.set('map_since_id', String(_mapStream.since));
+    qs.set('map_extras_ver', _mapStream.extras);
+    if (mapAsk.targets) {
+      qs.set('map_targets', '1');
+      if (mapAsk.character) qs.set('map_character', mapAsk.character);
+      if (mapAsk.tsince > 0) qs.set('map_tsince', String(mapAsk.tsince));
+    }
   }
   if (want.includes('pop')) {   // only asked for with a watched character (above): the bot scopes it to the member's own
     qs.set('characters', chars.join(','));
@@ -58198,6 +58357,7 @@ async function _pollMultiplexed() {
     if (want.includes('backfill')) { if (s.backfill) _applyBackfillResponse(s.backfill);      _pollLast.backfill = now; }
     if (want.includes('rescan'))   { if (s.rescan)   _applyRescanResponse(s.rescan);          _pollLast.rescan = now; }
     if (want.includes('pop'))      { _applyPopResponse(s.pop, now);                           _pollLast.pop = now; }
+    if (want.includes('map'))      { _mapStreamApply(s.map, now);                             _pollLast.map = now; }
     if (want.includes('ui_edits')) {
       if (s.ui_edits) {
         const watched = (stats.watchedLogs || []).filter(w => w && w.character && w.logPath);
@@ -60511,7 +60671,7 @@ function _mapSyncVerdict(err, status) {
 }
 // A local event: it stamps the point (newer wins), is remembered so its own echo from the bot is skipped, and is
 // queued for the guild when this machine may talk to the bot.
-function _mapLocalEvent(zone, zd, character, ev, now) {
+function _mapLocalEvent(zone, zd, character, ev, now, noPost) {
   const e = { point_id: ev.point_id, kind: ev.kind, spawn_id: ev.spawn_id > 0 ? ev.spawn_id : null,
     name: ev.name ? String(ev.name).slice(0, 80) : null, at: ev.at };
   const copy = _mapCurrentCopy(zone, now);
@@ -60519,6 +60679,7 @@ function _mapLocalEvent(zone, zd, character, ev, now) {
   const pid = String(e.point_id);
   zd.last[pid] = Math.max(zd.last[pid] || 0, e.at);
   _mapSyncRemember(_mapSyncKey(zone, e));
+  if (noPost) return;   // local bookkeeping only: nothing goes to the bot (a guessed death, see _mapNoteDeath)
   if (!_mapFetchAllowed()) return;
   const ch = character || _mapActiveCharacter(now);
   if (!ch) return;
@@ -60587,18 +60748,22 @@ function _mapSyncFlush(now) {
   return true;
 }
 // Started by a /api/map-state request (see _mapStatePayload). Returns true when a GET went out.
+const _mapTsince = (zone) => Math.max(0, ...Object.values(_mapSync.trails[zone] || {}).map(h => h.tmax || 0));
 function _mapSyncPull(zone, now) {
-  if (!_mapFetchAllowed() || now < _mapSync.backoffUntil || _mapSync.pulling) return false;
+  if (!_mapFetchAllowed() || now < _mapSync.backoffUntil || now < (_mapSync.pullOffUntil || 0) || _mapSync.pulling) return false;
   if (_mapSync.pullZone === zone && now - _mapSync.pullAt < MAP_SYNC_PULL_MS) return false;
   const rec = _mapZones.get(zone);
   if (!rec || !rec.body) return false;
   _mapSync.pulling = true; _mapSync.pullAt = now; _mapSync.pullZone = zone;
   // tsince = the newest escort-trail point already held for this zone, so a pull brings only what is new (omitted until one is held).
-  const tsince = Math.max(0, ...Object.values(_mapSync.trails[zone] || {}).map(h => h.tmax || 0));
+  const tsince = _mapTsince(zone);
   _mapSyncRequest('GET', '?zone=' + encodeURIComponent(zone) + '&since=' + (_mapSync.since[zone] || 0) + (tsince > 0 ? '&tsince=' + tsince : ''), null, (err, status, buf) => {
     _mapSync.pulling = false;
     if (err) return;
     if (status === 404) { _mapSync.backoffUntil = now + MAP_SYNC_BACKOFF_MS; return; }
+    // 403: not a guild member. The GET will never work for this session and it never gets raid targets, so stop asking for both.
+    // Its own back-off (not backoffUntil, which also holds the POSTs): a raidmimic.com player may still post from an instance.
+    if (status === 403) { _mapSync.pullOffUntil = now + MAP_SYNC_BACKOFF_MS; _mapStream.noTargetsUntil = now + MAP_STREAM_OFF_MS; return; }
     if (status !== 200) return;
     try {
       const j = JSON.parse(buf.toString('utf8'));
@@ -60609,6 +60774,57 @@ function _mapSyncPull(zone, now) {
     } catch { /* an unreadable answer is ignored; the next pull asks again */ }
   });
   return true;
+}
+// ── The map stream: the guild's map events ride the multiplexed poll instead of their own 10 s GET ─────────────────────
+// A Map or Target Info consumer records the zone it wants (_mapPullOrStream); while that is under 5 s old, every poll tick
+// (at most one per 3 s) asks for `map` with map_zone / map_inst (my copy of the zone, or empty) / map_since_id (0 = a snapshot).
+// The answer is { zone, inst, since_id, events, extras_ver?, watches?, corpses? } or { zone, since_id, unchanged: true, extras_ver? };
+// watches / corpses come only when they differ from the map_extras_ver we sent back (last one received, empty after a cursor reset).
+// The cursor restarts at 0 whenever the zone or the copy changes. An older bot ignores `map`: two answers in a row without it
+// and the stream is unsupported for 10 minutes, and _mapSyncPull (the old GET) does the work as before. The old GET also keeps
+// running at its own 10 s while the stream has not carried the raid's targets and escort trails (`_mapStream.shared`).
+const MAP_STREAM_GAP_MS = 3000, MAP_STREAM_WANT_MS = 5000, MAP_STREAM_OFF_MS = 10 * 60 * 1000, MAP_STREAM_TARGETS_MS = 10 * 1000;
+const _mapStream = { zone: null, at: 0, key: '', since: 0, asked: null, misses: 0, offUntil: 0, shared: false, extras: '', targetsAt: 0, noTargetsUntil: 0 };
+function _mapStreamActive(now) {
+  // No check of the poll loop here: with no poll running the stream is never answered, `shared` never turns on, and the
+  // old GET keeps doing the work.
+  return _mapStream.zone != null && now - _mapStream.at < MAP_STREAM_WANT_MS && now >= _mapStream.offUntil;
+}
+// The two consumers' entry point (was _mapSyncPull). Returns true when a legacy GET went out.
+function _mapPullOrStream(zone, now) {
+  if (zone !== _mapStream.zone) _mapStream.shared = false;
+  _mapStream.zone = zone; _mapStream.at = now;
+  if (_mapStreamActive(now) && (_mapStream.shared || now < _mapStream.noTargetsUntil)) return false;   // targets come on the stream, or never (a non-member)
+  return _mapSyncPull(zone, now);
+}
+// The query for this poll tick, or null when `map` is not wanted now.
+function _mapStreamAsk(now) {
+  if (!_mapStreamActive(now) || !_mapFetchAllowed()) return null;
+  const zone = _mapStream.zone;
+  const copy = _mapCurrentCopy(zone, now), inst = copy ? copy.token : '';
+  const key = zone + '|' + inst;
+  if (key !== _mapStream.key) { _mapStream.key = key; _mapStream.since = 0; _mapStream.extras = ''; _mapStream.shared = false; }
+  // Raid targets + escort trails ride along at most every 10 s, for a session whose GET has not answered 403.
+  const targets = now - _mapStream.targetsAt >= MAP_STREAM_TARGETS_MS && now >= _mapStream.noTargetsUntil;
+  if (targets) _mapStream.targetsAt = now;
+  _mapStream.asked = { zone, key };
+  return { zone, inst, since: _mapStream.since, targets, character: targets ? _mapActiveCharacter(now) : null, tsince: targets ? _mapTsince(zone) : 0 };
+}
+function _mapStreamApply(m, now) {
+  const asked = _mapStream.asked; _mapStream.asked = null;
+  if (!m || typeof m !== 'object') {
+    if (++_mapStream.misses >= 2) { _mapStream.misses = 0; _mapStream.offUntil = now + MAP_STREAM_OFF_MS; _mapStream.shared = false; }
+    return;
+  }
+  _mapStream.misses = 0;
+  if (!asked || asked.key !== _mapStream.key || (m.zone && m.zone !== asked.zone)) return;   // the zone or copy moved on while it was in flight
+  if (Number.isFinite(Number(m.since_id))) _mapStream.since = Number(m.since_id);
+  if (m.extras_ver != null) _mapStream.extras = String(m.extras_ver).slice(0, 80);   // watches / corpses ride with it only when it changed
+  const zone = asked.zone;
+  _mapWatchApplyBot(zone, m, now);   // first: a spot just watched takes its events from this same answer; absent = keep the last
+  if (!m.unchanged && Array.isArray(m.events)) _mapApplyRemote(zone, m.events, now);
+  if (Array.isArray(m.targets) || (m.trails && typeof m.trails === 'object')) { _mapApplyShared(zone, m, now); _mapStream.shared = Array.isArray(m.targets); }
+  _mapCorpseApplyBot(zone, m, now);
 }
 // ── Saved raid route (the guild lead, 2026-10-21: "make the route that gets displayed on the maps overlay") ─────────────
 // An officer saves a zone's averaged raid route on the website; the bot serves it as GET /api/agent/raid-route?zone=
@@ -61229,7 +61445,8 @@ function _mapNoteDeath(zone, ev, now) {
     const timer = _mapMakeTimer(point, at, ev.marked ? 'marked' : 'seen', _mapPrettyName(ev.name));   // a button press is a mark, not a sighting
     if (timer) zd.timers[String(att.point_id)] = timer;          // an observed death overrides a mark
     delete zd.seen[String(att.point_id)];                         // dead now, no longer "seen alive"
-    if (timer) _mapLocalEvent(zone, zd, ev.character, { point_id: att.point_id, kind: 'died', spawn_id: ev.spawn_id, name: _mapPrettyName(ev.name), at }, now);
+    // Posted to the guild only for a VERIFIED kill: the spawn id was pinned to this point (att.pinned: a _mapTryPin pin, or a forced point_id). A geometric guess still sets the local timer.
+    if (timer) _mapLocalEvent(zone, zd, ev.character, { point_id: att.point_id, kind: 'died', spawn_id: ev.spawn_id, name: _mapPrettyName(ev.name), at }, now, !att.pinned);
     _mapSaveSoon();
     return { kind: 'assigned', point_id: att.point_id, timer, pinned: !!att.pinned };
   }
@@ -61640,6 +61857,10 @@ function _mapHpMemFor(zone) {
 // puts the freshest of that, your target now and the raid's shared targets on each seen row as `pos` { x, y, z, at }; the
 // Map decides whether the mob is away from home and draws the ring there. Older than MAP_POS_KEEP_MS is no position.
 const MAP_POS_KEEP_MS = 60000;
+// How long a last position is kept and sent at all (the guild lead, 2026-12-13, Rathe Council: a councilman held at a camp
+// still showed his ring at the spawn point once nobody had re-targeted him for a minute). The Map draws a moved ring only
+// while the position is fresh (its MOVE_DROP_MS); older, up to this, it only keeps the spawn point's ring off.
+const MAP_POS_HOLD_MS = 15 * 60000;
 const _mapPosMem = { zone: null, m: new Map() };
 function _mapPosNote(zone, id, loc, now) {
   id = Number(id);
@@ -61647,7 +61868,7 @@ function _mapPosNote(zone, id, loc, now) {
   if (_mapPosMem.zone !== zone) { _mapPosMem.zone = zone; _mapPosMem.m.clear(); }
   _mapPosMem.m.delete(id);
   _mapPosMem.m.set(id, { x: loc.x, y: loc.y, z: loc.z, at: now });
-  for (const [k, v] of _mapPosMem.m) if (now - v.at > MAP_POS_KEEP_MS) _mapPosMem.m.delete(k); else break;
+  for (const [k, v] of _mapPosMem.m) if (now - v.at > MAP_POS_HOLD_MS) _mapPosMem.m.delete(k); else break;
   while (_mapPosMem.m.size > MAP_PIN_MAX) _mapPosMem.m.delete(_mapPosMem.m.keys().next().value);
 }
 // A mob you target that your own Zeal gives no position for. If any raider reports a mob's position, everyone has it (the
@@ -61711,7 +61932,7 @@ function _mapSeenPos(seen, own, shared, zone, now) {
       if (r && (!best || at > best.at)) best = { x: r.x, y: r.y, z: r.z, at };
     }
     if (own && Number(own.id) === id && own.x != null && !own.raid && (own.type == null || own.type === 1)) best = { x: own.x, y: own.y, z: own.z, at: now };
-    if (best && now - best.at <= MAP_POS_KEEP_MS) s.pos = { x: best.x, y: best.y, z: best.z, at: best.at };
+    if (best && now - best.at <= MAP_POS_HOLD_MS) s.pos = { x: best.x, y: best.y, z: best.z, at: best.at };
   }
 }
 // "killed?" (the guild lead, 2026-10-20: "i want each of these to get a question mark on 'killed?' if we cant make the
@@ -62420,7 +62641,7 @@ function _mapStatePayload(have, now, haveLocal, haveRoute) {
   // Learned wander legs per route: { <grid>: [[a, b, times seen, a→b, b→a], ...] } with a < b (_mapNoteLeg).
   out.legs = {};
   for (const [gid, ls] of Object.entries(zd.legs)) out.legs[gid] = Object.entries(ls).map(([k, v]) => { const [a, b] = k.split('-').map(Number); return [a, b, v.n, v.f || 0, v.r || 0]; });
-  _mapSyncPull(zone, now);   // the guild's events, while this overlay is polling (no poll, no pull)
+  _mapPullOrStream(zone, now);   // the guild's events, while this overlay is polling (no poll, no ask)
   return out;
 }
 
@@ -62528,7 +62749,8 @@ function _mapNoteZealDeath(zone, character, d, now) {
   const mem = _mapHpMem.zone === zone ? _mapHpMem.m.get(id) : null;
   const name = d.name || (sight && sight.name) || (seenRow && seenRow.name) || (mem && mem.name) || null;
   if (!name) { _mapNoteDeath(zone, { name: '', spawn_id: id, at: now, src: 'zeal', character }, now); return false; }   // forgets its health, nothing more
-  const pos = _mapPosMem.zone === zone ? _mapPosMem.m.get(id) : null;
+  const posMem = _mapPosMem.zone === zone ? _mapPosMem.m.get(id) : null;
+  const pos = posMem && now - posMem.at <= MAP_POS_KEEP_MS ? posMem : null;   // a death spot only from a fresh reading
   if (sight || pos) {
     _mapNoteDeath(zone, { name, spawn_id: id, loc: pos ? { x: pos.x, y: pos.y, z: pos.z } : null, loc_source: 'target', at: now, src: 'zeal', character }, now);
     return true;
@@ -62751,7 +62973,9 @@ const _settingsCache = new Map();   // 'kind|character' -> { at, val }
 const _settingsPuts = new Map();    // 'kind|character' -> { timer, body }
 let _settingsRetryAt = 0;
 const _settingsEmpty = () => ({ account: null, character: null, updated_at: null });
-const _settingsKind = (k) => (k === 'map' ? k : '');
+const _settingsKind = (k) => (k === 'map' || k === 'zeal' ? k : '');
+// 'zeal' (Mimic's Zeal watch list + chosen source) lives at the account level only: never keyed by the active character.
+const _settingsAccountOnly = (k) => k === 'zeal';
 const _settingsChar = (c) => { const s = String(c == null ? '' : c).trim(); return /^[A-Za-z][A-Za-z' `-]{0,31}$/.test(s) ? s : ''; };
 function _settingsGet(kind, character, done) {
   const key = kind + '|' + character.toLowerCase(), now = Date.now(), hit = _settingsCache.get(key);
@@ -62792,7 +63016,7 @@ function _handleSettingsGet(req, res) {
   try { q = new URL(req.url, 'http://127.0.0.1').searchParams; } catch { return send(200, _settingsEmpty()); }
   const kind = _settingsKind(q.get('kind'));
   if (!kind) return send(400, { error: 'kind is required' });
-  const ch = _settingsChar(q.get('character')) || _mapActiveCharacter(Date.now()) || '';
+  const ch = _settingsAccountOnly(kind) ? '' : (_settingsChar(q.get('character')) || _mapActiveCharacter(Date.now()) || '');
   try { _settingsGet(kind, ch, (v) => send(200, v)); } catch { send(200, _settingsEmpty()); }
 }
 async function _handleSettingsPut(req, res) {
@@ -62802,7 +63026,7 @@ async function _handleSettingsPut(req, res) {
   try { b = JSON.parse((await _readBody(req, 64 * 1024)) || '{}'); } catch (e) { return send(/too large/.test(String(e && e.message)) ? 413 : 400, { error: 'bad body' }); }
   const kind = _settingsKind(b && b.kind);
   if (!kind || !b.data || typeof b.data !== 'object' || Array.isArray(b.data)) return send(400, { error: 'kind and data are required' });
-  const wantChar = b.character != null && b.character !== '';
+  const wantChar = !_settingsAccountOnly(kind) && b.character != null && b.character !== '';
   const ch = wantChar ? (_settingsChar(b.character) || _mapActiveCharacter(Date.now()) || '') : '';
   if (wantChar && !ch) return send(202, { ok: false });   // a character-level save with no character known: nothing to key it by
   try { _settingsPut(kind, ch, b.data); } catch { void 0; }
@@ -62979,7 +63203,7 @@ function _reconcileLandingClock(castAtMs, totalSecs, nowMs) {
 // (the bot already scopes by id; this is for a bot that does not yet send it), and each row's landing time goes
 // through _reconcileLandingClock. Rows it cannot place are dropped. An untouched row is returned as the same
 // object; a corrected one is a copy with the new time, the time left recomputed, and clock_shifted: true.
-function _sanitizeRemoteBuffs(buffs, nowMs, wantId) {
+function _sanitizeRemoteBuffs(buffs, nowMs, wantId, fetchedAtMs) {
   if (!Array.isArray(buffs)) return [];
   const out = [];
   for (const b of buffs) {
@@ -62990,7 +63214,15 @@ function _sanitizeRemoteBuffs(buffs, nowMs, wantId) {
     const total = Number(b.total_secs) > 0 ? Number(b.total_secs) : 0;
     const fix = _reconcileLandingClock(at, total, nowMs);
     if (!fix) continue;
-    if (fix.castAtMs === at) { out.push(b); continue; }
+    if (fix.castAtMs === at) {
+      // The relay's time left is what it was when the bot answered (cached up to 6 s), so a row from another
+      // raider froze and then jumped. Count it down from when the answer arrived (both times are this PC's, so a
+      // PC clock a few seconds off the server's moves nothing).
+      const aged = fetchedAtMs > 0 && typeof b.remaining_secs === 'number' && nowMs > fetchedAtMs;
+      const left = aged ? Math.max(0, Math.round(b.remaining_secs - (nowMs - fetchedAtMs) / 1000)) : b.remaining_secs;
+      out.push(left === b.remaining_secs ? b : { ...b, remaining_secs: left });
+      continue;
+    }
     out.push({ ...b, observed_at_ms: fix.castAtMs, clock_shifted: fix.shifted,
       remaining_secs: total > 0 ? Math.max(0, Math.round(total - (nowMs - fix.castAtMs) / 1000)) : b.remaining_secs });
   }
@@ -65415,7 +65647,7 @@ function buildMobInfo() {
     const nowRelay = Date.now();
     // The relay's rows, clock-corrected (an hour-ahead stamp is put back or dropped), then the debuffer's
     // landing outranks a bystander's of the same effect — in this list and in the slow badge below.
-    const remoteOk = _sanitizeRemoteBuffs((ctb && Array.isArray(ctb.buffs)) ? ctb.buffs : [], nowRelay, _curIdForRelay);
+    const remoteOk = _sanitizeRemoteBuffs((ctb && Array.isArray(ctb.buffs)) ? ctb.buffs : [], nowRelay, _curIdForRelay, ctb && ctb.at);
     try { _noteRemoteCasterSlows(st.target_name, remoteOk); } catch { /* the badge falls back to local landings */ }
     const prec = _applyDebufferPrecedence(targetBuffsFor(tnameLower, _curIdForRelay), remoteOk);
     const local  = prec.local;
@@ -65566,7 +65798,7 @@ function _mobInfoPosOrRaid(st) {
   const zone = _mapZoneShort(st.zone);
   if (!zone) return null;
   const now = Date.now();
-  try { _mapSyncPull(zone, now); } catch { /* a nicety */ }
+  try { _mapPullOrStream(zone, now); } catch { /* a nicety */ }
   return _mobInfoRaidPos(st, _mapSync.targets[zone], now);
 }
 
@@ -67761,6 +67993,126 @@ function _coirnavSnapshot(character, now) {
   };
 }
 // ── end Coirnav fiend counter ────────────────────────────────────────────────────────────────────────────────
+// ── Scripted encounter clocks (the guild lead, 2026-12-17: "we should be able to accommodate for all scripted encounters") ──
+// One generic tracker driven by DATA, so a scripted raid event is a table entry instead of a hand-built tracker (Coirnav and
+// Relv above predate this and are left alone). An entry: { id, label, cite, start: RegExp, end: [RegExp], firstWaveS: [min,max],
+// gapsS: [[min,max], ...] cycled, wavesAtS: [secs | [min,max], ...] (a fixed clock; used instead of firstWaveS/gapsS),
+// special: { every, from, label, names }, countNames, maxMs }. No waves at all is a one-shot timer.
+// Ring of Fire (acrylia/encounters/RingOfFire.lua, SecretsOTheP/quests at b8ce996): a player stepping in makes the trigger NPC emote
+// (RingOfFire.lua:54 first wave timer = 70000 + random(10000) ms); after each wave the gap alternates 90-100 s / 70-80 s starting
+// with the long one (waveToggle, RingOfFire.lua:108-119); waves 10, 20, 30... spawn ONE boss and no trash; the event ends the
+// moment the ring is empty (checked every 2 s) with the warder's "cleansed of trespassers" shout, and there is no resume.
+// ⚠ Like the Coirnav counter: what THIS client saw. A death line prints only near the player, so kills are a floor, and the wave
+// is an estimate from the clock (a boss sighting pulls it forward, never back).
+const ENCOUNTER_CLOCKS = [
+  { id: 'ring_of_fire', label: 'Ring of Fire', cite: 'RingOfFire.lua@b8ce996',
+    start: /you step into the grimling's ring of fire/i,
+    end: [/The sacred ring of fire has been cleansed of trespassers\./i],
+    firstWaveS: [70, 80], gapsS: [[90, 100], [70, 80]],   // cycled
+    special: { every: 10, from: 10, label: 'boss', names: ['A Possessed Warmonger', 'A Possessed Warlord', 'A Possessed Warmaster', 'A Possessed Underking'] },
+    countNames: ['a possessed corpse', 'a possessed priest', 'A Possessed Battlelord', 'A Possessed Battlemaster'],
+    maxMs: 3 * 60 * 60 * 1000 },
+];
+const ENC_OVER_KEEP_MS = 2 * 60 * 1000;   // an ended row stays this long
+const _encState = new Map();               // `character|id` (lower) → { state, startedAt, endedAt, kills, specialsDown, endWave, specialAt }
+// Wave n's time window [minMs, maxMs] from the start (n >= 1), or null when the entry has no wave n.
+function _encWaveWindow(entry, n) {
+  if (!entry || !(n >= 1)) return null;
+  if (entry.wavesAtS) {
+    const w = entry.wavesAtS[n - 1];
+    if (w == null) return null;
+    const a = Array.isArray(w) ? w : [w, w];
+    return [a[0] * 1000, a[1] * 1000];
+  }
+  if (!entry.firstWaveS) return null;
+  const gaps = entry.gapsS && entry.gapsS.length ? entry.gapsS : [entry.firstWaveS];
+  let lo = entry.firstWaveS[0], hi = entry.firstWaveS[1];
+  for (let k = 1; k < n; k++) { const g = gaps[(k - 1) % gaps.length]; lo += g[0]; hi += g[1]; }
+  return [lo * 1000, hi * 1000];
+}
+// Waves whose LATEST time has passed (the conservative count).
+function _encWavesPassed(entry, elapsedMs) {
+  let n = 0;
+  while (n < 400) { const w = _encWaveWindow(entry, n + 1); if (!w || w[1] > elapsedMs) break; n++; }
+  return n;
+}
+function _encLive(key, entry, now) {
+  const st = _encState.get(key);
+  if (!st) return null;
+  const over = st.state === 'over' ? now > st.endedAt + ENC_OVER_KEEP_MS : now > st.startedAt + (entry.maxMs || 3 * 3600 * 1000);
+  if (over) { _encState.delete(key); return null; }
+  return st;
+}
+// A special-name mob seen (dying or named in a line): the current wave is the nearest multiple of `every`; forward only.
+function _encResync(entry, st, now) {
+  const sp = entry.special;
+  if (!sp) return;
+  const est = _encWavesPassed(entry, now - st.startedAt);
+  if (st.specialAt != null && est - st.specialAt <= sp.every / 2) return;   // the same boss, still fighting
+  let m = Math.round(est / sp.every) * sp.every;
+  if (m < sp.from) m = sp.from;
+  const w = _encWaveWindow(entry, m);
+  if (m > est && w) { st.startedAt = now - w[1]; st.specialAt = m; }
+  else if (m === est) st.specialAt = m;
+}
+function _encNoteLine(line, character, now) {
+  if (!line || !character) return;
+  const cl = String(character).toLowerCase();
+  for (const entry of ENCOUNTER_CLOCKS) {
+    const key = cl + '|' + entry.id;
+    const st = _encLive(key, entry, now);
+    const running = !!st && st.state === 'running';
+    if (!running) {
+      if (entry.start && entry.start.test(line)) _encState.set(key, { state: 'running', startedAt: now, endedAt: 0, kills: 0, specialsDown: 0, endWave: 0, specialAt: null });
+      continue;
+    }
+    if ((entry.end || []).some((rx) => rx.test(line))) {
+      st.state = 'over'; st.endedAt = now; st.endWave = _encWavesPassed(entry, now - st.startedAt);
+      continue;
+    }
+    const sp = entry.special;
+    const dead = _deadMobNameFromLine(line);
+    const deadL = dead ? dead.toLowerCase() : '';
+    const isSpecialDead = !!(sp && deadL && sp.names.some((n) => n.toLowerCase() === deadL));
+    if (isSpecialDead) st.specialsDown++;
+    if (isSpecialDead || (deadL && (entry.countNames || []).some((n) => n.toLowerCase() === deadL))) st.kills++;
+    if (sp) {
+      const ll = line.toLowerCase();
+      // A chat line ("X tells the raid, 'A Possessed Warmonger up!'") names the boss without it being there; every
+      // say/tell/shout/channel line carries a comma then a quote (raid chat puts two spaces between them), so only
+      // combat and death lines count as a sighting.
+      const chat = /,\s+'/.test(ll);
+      if (isSpecialDead || (!chat && sp.names.some((n) => ll.indexOf(n.toLowerCase()) !== -1))) _encResync(entry, st, now);
+    }
+  }
+}
+// The Command Center rows: null when no clock is running (or just ended) for this character; timestamps in ms.
+function _encounterClocksSnapshot(character, now) {
+  const cl = String(character || '').toLowerCase();
+  const out = [];
+  for (const entry of ENCOUNTER_CLOCKS) {
+    const st = _encLive(cl + '|' + entry.id, entry, now);
+    if (!st) continue;
+    const over = st.state === 'over';
+    const wave = over ? st.endWave : _encWavesPassed(entry, now - st.startedAt);
+    const nw = over ? null : _encWaveWindow(entry, wave + 1);
+    const sp = entry.special;
+    let nsWave = null, nsWin = null;
+    if (sp && !over) {
+      nsWave = wave < sp.from ? sp.from : sp.from + (Math.floor((wave - sp.from) / sp.every) + 1) * sp.every;
+      nsWin = _encWaveWindow(entry, nsWave);
+    }
+    out.push({
+      id: entry.id, label: entry.label, state: over ? 'over' : 'running', started_at: st.startedAt, wave,
+      next_wave: nw ? wave + 1 : null, next_min_at: nw ? st.startedAt + nw[0] : null, next_max_at: nw ? st.startedAt + nw[1] : null,
+      special_label: sp ? sp.label : null,
+      next_special_wave: nsWin ? nsWave : null, next_special_min_at: nsWin ? st.startedAt + nsWin[0] : null, next_special_max_at: nsWin ? st.startedAt + nsWin[1] : null,
+      kills: st.kills, specials_down: st.specialsDown,
+    });
+  }
+  return out.length ? out : null;
+}
+// ── end encounter clocks ─────────────────────────────────────────────────────────────────────────────────────
 // ── Tower of Solusek Ro cauldrons (the guild lead, 2026-11-02: "add in for the command center timers the clicks for
 // the braziers for tower of solro after the mini bosses are completed") ─────────────────────────────────────────────
 // The game calls it a flaming cauldron, the raid calls it a brazier (the Command Center row says brazier; the
@@ -69851,6 +70203,7 @@ function _localOriginOk(req) { return _localRequestGuard(req, _LOCAL_SECRET) ===
 // The router's use of the guard: 403 + log each reason at most once a minute (a hostile page can loop).
 const _localGuardLoggedAt = {};
 function _localGuardBlock(req, res) {
+  if (_webBridgeOriginOk(req)) return false;
   const why = _localRequestGuard(req, _LOCAL_SECRET);
   if (!why) return false;
   const now = Date.now();
@@ -69860,6 +70213,106 @@ function _localGuardBlock(req, res) {
   }
   res.writeHead(403, { 'Content-Type': 'application/json' });
   res.end('{"error":"forbidden"}');
+  return true;
+}
+// The web bridge (the guild lead, 2026-12-14: "C is the differentiator"): ONE read-only route a page on our own site may
+// read cross-origin, so a web page can show this PC's live Zeal-fed state with nothing going through our servers. The
+// guard lets through only GET/OPTIONS on exactly /api/web-bridge, from an origin in WEB_BRIDGE_ORIGINS, with a loopback
+// Host; the route still answers 403 until the player allows that origin on http://127.0.0.1:<port>/bridge (a local page,
+// so the allow POST is local-origin only and the guard refuses it from any website). Each site is allowed on its own:
+// the 403 names the site in its allow_url (?site=), and the allow page asks about that site only (the guild lead,
+// 2026-12-16: /live went to production and raidmimic.com).
+const WEB_BRIDGE_ORIGINS = new Set(['https://b.wolfpack.quest', 'https://wolfpack.quest',
+  'https://raidmimic.com', 'https://www.raidmimic.com', 'https://b.raidmimic.com']);
+const WEB_BRIDGE_FILE = (typeof path !== 'undefined' && typeof __dirname !== 'undefined') ? path.join(__dirname, 'logsync.web-bridge.json') : null;
+let _webBridgeAllowed = null;
+function _webBridgeAllowedSet() {
+  if (_webBridgeAllowed) return _webBridgeAllowed;
+  _webBridgeAllowed = new Set();
+  try {
+    if (WEB_BRIDGE_FILE && fs.existsSync(WEB_BRIDGE_FILE)) {
+      const j = JSON.parse(fs.readFileSync(WEB_BRIDGE_FILE, 'utf8'));
+      for (const o of (j && Array.isArray(j.allowed) ? j.allowed : [])) if (WEB_BRIDGE_ORIGINS.has(o)) _webBridgeAllowed.add(o);
+    }
+  } catch { void 0; }
+  return _webBridgeAllowed;
+}
+function _webBridgeSave() {
+  try {
+    if (!WEB_BRIDGE_FILE) return false;
+    fs.writeFileSync(WEB_BRIDGE_FILE + '.tmp', JSON.stringify({ allowed: [..._webBridgeAllowedSet()], at: Date.now() }));
+    fs.renameSync(WEB_BRIDGE_FILE + '.tmp', WEB_BRIDGE_FILE);
+    return true;
+  } catch { return false; }
+}
+function _webBridgePath(req) { return String((req && req.url) || '').split('?')[0]; }
+function _webBridgeOriginOk(req) {
+  if (_webBridgePath(req) !== '/api/web-bridge') return false;
+  if (!req || (req.method !== 'GET' && req.method !== 'OPTIONS')) return false;
+  const h = req.headers || {};
+  if (h.host !== undefined && !_LOCAL_HOST_RX.test(String(h.host))) return false;
+  return WEB_BRIDGE_ORIGINS.has(String(h.origin || ''));
+}
+// The site the allow page asks about: ?site=<origin> when it is one of ours, else the first. Anything else is ignored,
+// so the page can only ever name (and the POST can only ever allow) a listed origin.
+function _webBridgeSite(req) {
+  let s = '';
+  try { s = new URL(String((req && req.url) || '/'), 'http://127.0.0.1').searchParams.get('site') || ''; } catch { s = ''; }
+  return WEB_BRIDGE_ORIGINS.has(s) ? s : [...WEB_BRIDGE_ORIGINS][0];
+}
+const _webBridgePage = (site) => '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+  + '<title>Raid Mimic — web pages</title><style>body{margin:0;background:#0d1117;color:#c9d1d9;font:15px/1.5 system-ui,sans-serif}'
+  + 'main{max-width:34rem;margin:3rem auto;padding:0 16px}h1{font-size:20px;color:#e6edf3}b{color:#e6edf3}'
+  + 'button{font:inherit;padding:8px 16px;border-radius:6px;border:1px solid #30363d;background:#1f6feb;color:#fff;cursor:pointer;margin-right:8px}'
+  + 'button.off{background:#21262d;color:#c9d1d9}#st{margin-top:14px;color:#8b949e}</style></head><body><main>'
+  + '<h1>Let a web page read your live game data?</h1>'
+  + '<p><b>' + new URL(site).host + '</b> asks to read, from Raid Mimic on this PC: your character, health, mana, target, casting, spell gems and timers.</p>'
+  + '<p>Read-only. The page talks to this PC directly; nothing is sent to any server.</p>'
+  + '<button id="on" type="button">Allow</button><button id="off" class="off" type="button">Turn off</button><p id="st"></p>'
+  + '<script>const st=document.getElementById("st");function go(on){fetch("/api/web-bridge/allow",{method:"POST",headers:{"Content-Type":"application/json"},'
+  + 'body:JSON.stringify({origin:' + JSON.stringify(site) + ',on:on})}).then(r=>r.json()).then(j=>{st.textContent=j.ok?(j.on?"Allowed. Go back to the page.":"Turned off."):"Could not save."})'
+  + '.catch(()=>{st.textContent="Could not save."})}document.getElementById("on").onclick=()=>go(true);document.getElementById("off").onclick=()=>go(false);</script>'
+  + '</main></body></html>';
+async function _webBridgeRoute(req, res) {
+  const p = _webBridgePath(req);
+  if (p === '/bridge' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "frame-ancestors 'none'" });
+    res.end(_webBridgePage(_webBridgeSite(req)));
+    return true;
+  }
+  if (p === '/api/web-bridge/allow' && req.method === 'POST') {
+    if (!_localOriginOk(req)) { res.writeHead(403, { 'Content-Type': 'application/json' }); res.end('{"error":"forbidden origin"}'); return true; }
+    let b = null;
+    try { b = JSON.parse((await _readBody(req, 1024)) || '{}'); } catch { b = null; }
+    const o = String((b && b.origin) || '');
+    if (!WEB_BRIDGE_ORIGINS.has(o) || typeof b.on !== 'boolean') { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end('{"error":"bad body"}'); return true; }
+    if (b.on) _webBridgeAllowedSet().add(o); else _webBridgeAllowedSet().delete(o);
+    const ok = _webBridgeSave();
+    res.writeHead(ok ? 200 : 500, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok, on: _webBridgeAllowedSet().has(o) }));
+    return true;
+  }
+  if (p !== '/api/web-bridge') return false;
+  const origin = String((req.headers && req.headers.origin) || '');
+  const remote = WEB_BRIDGE_ORIGINS.has(origin);
+  const cors = remote ? { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin' } : {};
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, { ...cors, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Allow-Private-Network': 'true', 'Access-Control-Max-Age': '600' });
+    res.end();
+    return true;
+  }
+  if (req.method !== 'GET') { res.writeHead(405, { 'Content-Type': 'application/json' }); res.end('{"error":"GET only"}'); return true; }
+  if (remote && !_webBridgeAllowedSet().has(origin)) {
+    const host = _LOCAL_HOST_RX.test(String(req.headers.host || '')) ? String(req.headers.host) : '127.0.0.1:7777';
+    res.writeHead(403, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ error: 'not_allowed', allow_url: `http://${host}/bridge?site=${encodeURIComponent(origin)}` }));
+    return true;
+  }
+  let me = null;
+  try { me = _serializeMeState(); } catch { me = null; }
+  res.writeHead(200, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify({ v: 1, agent: AGENT_VERSION, me }));
   return true;
 }
 // Every 30 s, every 5 s while a window is open, ten minutes after a 404. Nothing without a token, and
@@ -73801,6 +74254,8 @@ async function main() {
         try { _relvNoteLine(line, b.character, Date.now()); } catch { void 0; }
         // Coirnav event (Plane of Water): the Command Center's fiend counter (live tail only).
         try { _coirnavNoteLine(line, b.character, Date.now()); } catch { void 0; }
+        // Scripted encounter clocks (data table; Ring of Fire first): same raw line, same live tail.
+        try { _encNoteLine(line, b.character, Date.now()); } catch { void 0; }
         // Tower of Solusek Ro cauldrons: wing boss deaths and your clicks (live tail only).
         try { _solroNoteLine(line, b.character, Date.now()); } catch { void 0; }
         // Corpse DM: your own death, with where the corpse lies (live tail only, so a backfill of an old
@@ -77965,6 +78420,57 @@ const _partyNum = (n) => { n = Math.round(Number(n)); return Number.isFinite(n) 
 // a name it would refuse (a pet's "a skeleton", a possessive with a backtick) leaves the frame, a number is clamped, a text
 // is cut. src = { perPlayer: {name: threat-snapshot row}, target, casting, roster: [{name, hp_pct}], fires: [{at, name}] }.
 // Returns the frame, or null when there is nothing to send.
+// The Command Center for people watching the raid (relay `pub.cc`, shared contract with the relay and the Live page). Pure:
+// `st` = { engaged: engagedCard, mt: tank.mt, enrage: tank.enrage, deathtouch: tank.deathtouch, council: councilCard + ring rows,
+// defensives: da_broadcasts, healers: healer_mana, rez: needs_rez }. NO position, distance, ring clock position or AE range
+// ever goes in: a council row's mezzable flag is "ok"/"no", nothing about where it stands. Every value is made valid here
+// (the relay drops a bad cc, never the frame). Returns null when nothing is worth sending.
+const PARTY_CC_MAX = 20, PARTY_CC_WINDOW_MS = 7 * 86400_000;
+function partyCcFrom(st, now = Date.now()) {
+  if (!st || typeof st !== 'object') return null;
+  const pct = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.min(100, Math.round(Number(v)))));
+  const ms = (v) => { v = Number(v); return Number.isFinite(v) && v > 0 && Math.abs(v - now) <= PARTY_CC_WINDOW_MS ? Math.round(v) : null; };
+  const text = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+  const out = { at: Math.round(now) };
+  let any = false;
+  const e = st.engaged;
+  if (e && e.name && text(e.name, 64)) {
+    const en = st.enrage || {}, dt = st.deathtouch || null;
+    out.engaged = { name: text(e.name, 64), hp: pct(e.hp), enrage: en.enraged === true,
+      dt_at: dt && Number.isFinite(Number(dt.seconds)) ? ms(now + Number(dt.seconds) * 1000) : null };
+    any = true;
+  }
+  const mt = st.mt;
+  if (mt && PARTY_NAME_RX.test(String(mt.name))) { out.mt = { name: String(mt.name), hp: pct(mt.hp_pct) }; any = true; }
+  const c = st.council;
+  if (c && Array.isArray(c.rows) && c.rows.length) {
+    const rows = [];
+    for (const r of c.rows) {
+      const id = Math.trunc(Number(r && r.id));
+      if (!(id >= 1 && id <= 65535) || rows.length >= 12) continue;
+      const ring = r.ring || {};
+      rows.push({ id, hp: pct(r.hp), root_end: ms(r.root_end), slow_end: ms(r.slow_end),
+        mez: ring.mez === true ? 'ok' : ring.mez === false ? 'no' : null, mez_end: null,
+        wipe_at: ms(ring.wipe_at), dead_at: ms(r.dead_at), back_at: ms(r.back_at) });
+    }
+    if (rows.length) {
+      const warn = c.low && Number.isFinite(Number(c.low.hp)) ? `hold dps: one at ${pct(c.low.hp)}%` : (Number(c.warn) > 0 ? `only ${Math.round(Number(c.warn))} of 12 seen` : null);
+      out.council = { seen: Math.max(0, Math.min(12, Math.round(Number(c.seen) || 0))), down: Math.max(0, Math.min(12, Math.round(Number(c.down) || 0))),
+        weaken_until: ms(c.weaken && c.weaken.until), warn, rows };
+      any = true;
+    }
+  }
+  const list = (a, f) => { const o = []; for (const x of (Array.isArray(a) ? a : [])) { const v = x && PARTY_NAME_RX.test(String(x.name)) ? f(x) : null; if (v) o.push(v); if (o.length >= PARTY_CC_MAX) break; } return o; };
+  const def = list(st.defensives, (d) => ({ name: String(d.name), what: text(`${d.kind || 'DA'} ${d.state === 'cooldown' ? 'recharging' : 'up'}`, 60),
+    until: ms(now + 1000 * Number(d.state === 'cooldown' ? d.cooldown_secs : d.seconds)) }));
+  if (def.length) { out.defensives = def; any = true; }
+  const hl = list(st.healers, (h) => (pct(h.pct) == null ? null : { name: String(h.name), mana: pct(h.pct) }));
+  if (hl.length) { out.healers = hl; any = true; }
+  const rz = list((Array.isArray(st.rez) ? st.rez : []).filter((r) => r && r.state !== 'rezzed' && Number(r.dead_ms) >= 0), (r) => {
+    const at = ms(now - Number(r.dead_ms)); return at ? { name: String(r.name), at } : null; });
+  if (rz.length) { out.rez = rz; any = true; }
+  return any ? out : null;
+}
 function partyBuildPub(src, now = Date.now()) {
   const out = { type: 'pub' };
   const rows = [];
@@ -78011,7 +78517,12 @@ function partyBuildPub(src, now = Date.now()) {
     const mem = partyMembersList(null, src.members);
     if (mem.length) out.members = mem;
   }
+  let cc = null;
+  try { cc = src && src.ccState ? partyCcFrom(src.ccState, now) : null; } catch { cc = null; }
+  if (cc) out.cc = cc;
   if (Object.keys(out).length === 1) return null;
+  // The Command Center summary goes first when the frame is too big: it is the optional part, DPS and roster are not.
+  if (out.cc && JSON.stringify(out).length > PARTY_MAX_FRAME - 512) delete out.cc;
   // 80 rows of four numbers are about 7 KB, far under the cap; this only guards a pathological name-and-text mix.
   while (JSON.stringify(out).length > PARTY_MAX_FRAME - 512 && out.perPlayer && Object.keys(out.perPlayer).length > 1) {
     const keys = Object.keys(out.perPlayer);
@@ -78295,6 +78806,12 @@ function _partyOwnTimers(ch, now) {
   return out;
 }
 // What this agent publishes now. Null = nothing to say (not fighting, not in a raid or group).
+// The pieces partyCcFrom reads: the Command Center overlay's own state (one build, so the party sees what the overlay shows).
+function _partyCcState() {
+  const c = _serializeCommandCenterState();
+  return { engaged: c.engaged, mt: c.mt, enrage: c.enrage, deathtouch: c.deathtouch, council: c.council,
+    defensives: c.da_broadcasts, healers: c.healer_mana, rez: c.needs_rez };
+}
 function _partyCollect() {
   const ch = _partyCharacter();
   if (!ch) return null;
@@ -78313,7 +78830,8 @@ function _partyCollect() {
   // Our own timers ride every frame, fight or not: a charm outlives the fight, and a frame that lists none clears the last one.
   const own = _partyOwnTimers(ch, now);
   if (own.length || _partyTimersSent) { src.timers = own; src.character = ch; _partyTimersSent = own.length > 0; }
-  if (!src.perPlayer && !(src.roster && src.roster.length)) return src.timers ? src : null;
+  try { const cs = _partyCcState(); src.ccState = partyCcFrom(cs, now) ? cs : null; } catch { src.ccState = null; }
+  if (!src.perPlayer && !(src.roster && src.roster.length)) return (src.timers || src.ccState) ? src : null;
   src.target = _zealTargetForChar(cl);
   const cast = _lastCastRelay.get(cl);
   if (cast && cast.spell && now - cast.at < ((Number(cast.castSecs) || 3) + 1.5) * 1000) src.casting = cast.target ? `${cast.spell} on ${cast.target}` : cast.spell;
@@ -78398,7 +78916,7 @@ module.exports = {
   _questScriptedResetForTest: () => { _questScripted = null; _questScriptedBody = ''; },
   // Raid Mimic party (2026-11-15): see the block above module.exports.
   _buffQueueTtl, _buffQueueFast, _maybeUploadRaidRoster, _resetBuffQueueFastForTest: () => { _buffQueueFastUntil = 0; },
-  MiniWebSocket, createPartyClient, partyBuildPub, partyMembersList, _partyMembers, _partyShareState, _setRaidPipeForTest: (v) => { _lastRaidPipe = v; }, PARTY_AUTO_SOLO_MS, PARTY_MAX_MEMBERS, _partyOwnTimers, partyBackoffMs, _partyRoute, _partyStateForDashboard, _partyCollect, _partyBlocked, _partyBoot,
+  MiniWebSocket, createPartyClient, partyBuildPub, partyCcFrom, partyMembersList, _partyMembers, _partyShareState, _setRaidPipeForTest: (v) => { _lastRaidPipe = v; }, PARTY_AUTO_SOLO_MS, PARTY_MAX_MEMBERS, _partyOwnTimers, partyBackoffMs, _partyRoute, _partyStateForDashboard, _partyCollect, _partyBlocked, _partyBoot,
   _partyResetForTest: () => { if (_partyClientInst) _partyClientInst.destroy(); _partyClientInst = null; },
   _partySetFileForTest: (f) => { _partyFile = f || PARTY_FILE; },
   _partyCharacterForTest: (c) => { _partyCharacterOverride = c || null; },
