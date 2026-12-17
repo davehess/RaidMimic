@@ -37,6 +37,28 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'mimic-3-3-2-2026-12-17',
+    title: 'Mimic 3.3.2',
+    version: 'Mimic 3.3.2 · Agent 4.1.35 · Web 2.2.89',
+    date: '2026-12-17',
+    headline: 'The Ring of Fire on the Command Center, every cooldown at a glance, and your Zeal setup on any PC.',
+    features: [
+      { name: 'Ring of Fire clock', blurb: 'The Command Center shows the Ring of Fire\'s wave, when the next wave and the next boss wave are due, and how many possessed you have killed.' },
+      { name: 'Coirnav at 25 minutes', blurb: 'The Coirnav clock runs 25 minutes, matching the server\'s 2026-12-15 patch.' },
+      { name: 'Your cooldowns', blurb: 'A Your cooldowns line on the Command Center shows every cooldown the HUD tracks beside your discipline, green when ready. New timers once you use them: Hide, Sneak, Instill Doubt, Forage, Fishing, traps, Beg and Pick Pocket.' },
+      { name: 'Zeal setup follows you', blurb: 'Your Zeal watch list and the Zeal source you picked follow your Discord account to any PC with Mimic. Nothing installs on its own.' },
+      { name: 'Live page', blurb: 'The Live page on wolfpack.quest and raidmimic.com can read your character from Mimic on this PC, after you press Allow.' },
+      { name: 'Watch a raid: Command Center', blurb: 'Watching a raid on the Live page, a Command Center button shows the Rathe Council, the engaged boss, the main tank, healers\' mana, defensives and who needs a rez.' },
+      { name: 'Target Info', blurb: 'Debuffs other raiders landed count down every second instead of pausing and jumping.' },
+      { name: 'Rathe Council parses', blurb: 'Mimic notes which councilman you fought, ready for one parse per councilman when officers switch it on.' },
+    ],
+    fixes: [
+      'Map: a mob pulled away and held no longer gets its ring drawn back at its spawn point after a minute.',
+      'Unlocked overlays: the move handle no longer jiggles.',
+      'Rathe Council card: a reset that cannot reach Mimic says "↺ failed".',
+    ],
+  },
+  {
     key: 'web-2-2-88-2026-12-17',
     title: 'Web 2.2.88',
     version: 'Web 2.2.88',
