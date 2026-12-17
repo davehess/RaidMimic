@@ -37,12 +37,12 @@ const norm = (path: string) => (path.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
 const within = (p: string, base: string) => p === base || p.startsWith(`${base}/`);
 
 /** The section a path belongs to: exact match or a `/<path>/` prefix; the longest prefix wins. `/` is /me; `/privacy` and the like belong to none. */
-export function sectionOfPath(path: string): RaidmimicSection | null {
+export function sectionOfPath(path: string, sections: readonly RaidmimicSection[] = RAIDMIMIC_SECTIONS): RaidmimicSection | null {
   const p = norm(path);
-  if (p === '/') return RAIDMIMIC_SECTIONS[0];
+  if (p === '/') return sections[0];
   let best: RaidmimicSection | null = null;
   let bestLen = -1;
-  for (const s of RAIDMIMIC_SECTIONS) {
+  for (const s of sections) {
     for (const pre of s.prefixes) {
       if (within(p, pre) && pre.length > bestLen) { best = s; bestLen = pre.length; }
     }
@@ -56,4 +56,32 @@ export function pageIsCurrent(section: RaidmimicSection, page: RaidmimicPage, pa
   const own = norm(page.href);
   if (!within(p, own)) return false;
   return !section.pages.some(o => o !== page && norm(o.href).length > own.length && within(p, norm(o.href)));
+}
+
+/** A guild the signed-in player leads (owner or officer). `guild_id` is the slug in /guilds/<slug>. */
+export interface LedGuild { guild_id: string; name: string; role: string }
+
+/** A guild name in a menu: user data, so capped (the hub's own name limit is 40; a menu row is narrower). */
+export const MENU_NAME_MAX = 24;
+const MENU_LEADS_MAX = 3;
+const menuName = (name: string) => {
+  const t = String(name ?? '').replace(/\s+/g, ' ').trim();
+  return t.length > MENU_NAME_MAX ? `${t.slice(0, MENU_NAME_MAX - 1).trimEnd()}\u2026` : t;
+};
+
+/** The sections for one player. No led guilds: the static list, unchanged. A leader's Guild menu drops "For guild leaders"
+ *  (the register form) and gains a link to each guild they run. Pure: labels are plain text for React to escape. */
+export function sectionsFor(leads: readonly LedGuild[] | null | undefined): readonly RaidmimicSection[] {
+  const led = (leads ?? []).filter(l => l && l.guild_id && l.name).slice(0, MENU_LEADS_MAX);
+  if (!led.length) return RAIDMIMIC_SECTIONS;
+  const yours = RAIDMIMIC_SECTIONS.find(s => s.key === 'guild')!.pages[0];
+  const setup = RAIDMIMIC_SECTIONS.find(s => s.key === 'guild')!.pages.find(p => p.href === '/setup')!;
+  const per: RaidmimicPage[] = led.length === 1
+    ? [
+        { label: `Manage ${menuName(led[0].name)}`, href: `/guilds/${encodeURIComponent(led[0].guild_id)}` },
+        { label: `${menuName(led[0].name)} settings`, href: `/guilds/${encodeURIComponent(led[0].guild_id)}/settings` },
+      ]
+    : led.map(l => ({ label: `Manage ${menuName(l.name)}`, href: `/guilds/${encodeURIComponent(l.guild_id)}` }));
+  const pages = [yours, ...per, setup, { label: 'Start another guild', href: '/guilds/new' }];
+  return RAIDMIMIC_SECTIONS.map(s => (s.key === 'guild' ? { ...s, pages } : s));
 }

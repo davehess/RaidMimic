@@ -8,6 +8,7 @@ import type { Metadata } from 'next';
 import { isRaidmimicHost, RAIDMIMIC_SETUP_PATH, raidmimicSeo } from '@/lib/raidmimicHost';
 import { LANDING_PATH_ON_HOST, LANDING_PATH_ON_WOLFPACK, RELEASES_URL } from '@/lib/raidmimicSetup';
 import RegisterForm from './RegisterForm';
+import { myGuildRoles } from '@/lib/myGuildRoles';
 import HostFrame from '@/components/RaidmimicFrame';
 import HomePanelGate from '../_landing/HomePanelGate';
 import { DOWNLOAD_URL, STORY_BUTTON } from '@/lib/raidmimicPlayer';
@@ -29,8 +30,10 @@ export function generateMetadata(): Metadata {
   };
 }
 
-export default function RaidmimicRegisterPage() {
+export default async function RaidmimicRegisterPage() {
   const onHost = isRaidmimicHost(headers().get('host'));
+  // Signed in and already leading a guild: say so above the form. The form itself stays anonymous for everyone (DECISIONS §503).
+  const led = (await myGuildRoles())[0];
   const landing = onHost ? LANDING_PATH_ON_HOST : LANDING_PATH_ON_WOLFPACK;
   const setup = onHost ? '/setup' : RAIDMIMIC_SETUP_PATH;
 
@@ -39,6 +42,12 @@ export default function RaidmimicRegisterPage() {
     {/* The 80 second story plays here and nowhere else (the guild lead, 2026-11-16, card rm-home). It sits outside the narrow column so the stage can span the page. */}
     <div className="mx-auto mb-4 max-w-5xl"><HomePanelGate label={STORY_BUTTON} downloadUrl={DOWNLOAD_URL} onHost={onHost} /></div>
     <div className="mx-auto max-w-xl pb-12">
+      {led && (
+        <p className="mb-4 rounded-md border border-border bg-panel px-4 py-3 text-sm text-text" data-already-leader>
+          You already run {led.name.length > 40 ? `${led.name.slice(0, 39)}\u2026` : led.name}.{' '}
+          <a href={`/guilds/${encodeURIComponent(led.guild_id)}`}>Manage it</a>
+        </p>
+      )}
 
       <header className="mb-5">
         <p className="text-xs uppercase tracking-widest text-gold">Raid Mimic</p>
