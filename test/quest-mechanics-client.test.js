@@ -72,7 +72,7 @@ describe('Mob Info chips', () => {
 
   it('says each trick in a few plain words', () => {
     const h = scriptChips(g);
-    expect(h).toContain(">Drops target's hate to 1% · ~45 s, random<");
+    expect(h).toContain(">Drops target's hate to 1% · ~53 s, random<");
     expect(h).toContain('>Wipes hate if pulled below x −137<');
     expect(h).toContain('>Warps home, heals 30% if it loses you · always under 50% HP<');
     expect((h.match(/class="chip warn"/g) || []).length).toBe(3);

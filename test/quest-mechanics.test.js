@@ -108,6 +108,10 @@ describe('detectMechanics skips what it cannot read', () => {
     expect(detectMechanics(mk('0.05'), 'z/x.lua')[0]).toMatchObject({ pct: 5, every_s: 20 });
     expect(detectMechanics(mk('0.01666'), 'z/x.lua')[0]).toMatchObject({ pct: 5, every_s: 60 });
   });
+  it('a timer re-armed at math.random(45000, 60000) with no chance test is a hate drop every ~53 s (2026-12-15 shape)', () => {
+    const lua = 'function event_timer(e)\n\tif ( e.timer == "drophate") then\n\t\teq.set_timer("drophate", math.random(45000, 60000));\n\t\tlocal hate = 5\n\t\te.self:SetHate(t, math.max(1, math.floor(hate * 0.01)));\n\tend\nend';
+    expect(detectMechanics(lua, 'z/x.lua')).toEqual([{ type: 'hate_drop', pct: 1, every_s: 53, script: 'z/x.lua:5' }]);
+  });
 });
 
 describe('shipped dataset', () => {
@@ -121,7 +125,7 @@ describe('shipped dataset', () => {
     const x = d.mechanics.filter((r) => r.script === 'poair/encounters/Xegony.lua');
     expect(x.length).toBe(15);
     expect(x.find((r) => r.npc_id === 215053).npc_name).toBe('Muzlakh the Chosen');
-    for (const r of x) expect(r.mechanics[0]).toMatchObject({ type: 'hate_drop', removes: true, every_s: 15, near: { npc_id: 215056, within: 30, pct_to: 1 }, script: 'poair/encounters/Xegony.lua:167' });
+    for (const r of x) expect(r.mechanics[0]).toMatchObject({ type: 'hate_drop', removes: true, every_s: 53, near: { npc_id: 215056, within: 30, pct_to: 1 }, script: 'poair/encounters/Xegony.lua:166' });
   });
   it('the public catalog route serves it', () => {
     const { load } = require('../utils/questScriptedCatalog');

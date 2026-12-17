@@ -4063,9 +4063,9 @@ async function checkQuakeAlert(readyClient) {
 
   const embed = new EmbedBuilder()
     .setColor(0xff4500)
-    .setTitle('⚠️ Quake in ~1 Hour — PVP Mobs Reset Soon!')
+    .setTitle('⚠️ Quake in ~1 Hour — Killed PVP Mobs Repop Soon!')
     .setDescription(
-      `An EverQuest quake is approaching.\nAll PVP mob respawn timers will reset ${discordRelativeTime(quake.scheduledTime)}.`
+      `An EverQuest quake is approaching.\nPVP raid targets that were killed repop ${discordRelativeTime(quake.scheduledTime)}; targets still alive when the quake ends stay up.`
     )
     .addFields({ name: 'Quake Time', value: `${discordAbsoluteTime(quake.scheduledTime)} (${discordRelativeTime(quake.scheduledTime)})`, inline: false })
     .setTimestamp();
