@@ -201,7 +201,7 @@ async function loadBossTimers(): Promise<BossKill[]> {
   return out;
 }
 
-// Next server-wide PvP earthquake (repops every PvP mob). Returns the ISO time
+// Next server-wide PvP earthquake (repops the PvP raid targets that were killed). Returns the ISO time
 // if we have one in the (near) future, else null. Fed by the agent parsing the
 // in-game "The next earthquake will begin in…" line → bot → pvp_quake.
 async function loadQuake(): Promise<string | null> {
@@ -465,8 +465,8 @@ export default async function PvpPage({
 
       <FightCards fights={fights} tz={tz} />
 
-      {/* Next earthquake — a quake repops every PvP mob, so it sits directly
-          above the boss timers (it resets all of them). Live countdown. */}
+      {/* Next earthquake — a quake repops the PvP raid targets that were killed (alive ones stay up), so it sits directly
+          above the boss timers. Live countdown. */}
       {quakeAt && <QuakeBanner nextAt={quakeAt} />}
 
       {/* Hot zones — any zone with 2+ announced PvP kills/deaths in the last

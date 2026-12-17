@@ -8,6 +8,31 @@
    A guild theme (later) overrides these under :root[data-theme="guild"]; nothing else in the app names a colour value.
    The four meaning colours (green, red, gold, orange) are listed because components read them, but a guild does not
    get to retheme them: they carry kill, dead, DKP and warning. */
+
+/* /office art: the few colours the Pack office scene draws with (wood, stone, cloth, steel), read as
+   rgb(var(--art-<name>)) by web/app/office/officeArt.ts. Status colours in that scene come from the --wp-* slots
+   below, not from here. Original drawing; not game art. */
+:root {
+  --art-wall:   23 60 53;    /* #173c35 */
+  --art-floor:  90 61 31;    /* #5a3d1f */
+  --art-wood:   107 68 34;   /* #6b4422 */
+  --art-wood2:  123 79 40;   /* #7b4f28 */
+  --art-stone:  42 35 32;    /* #2a2320 */
+  --art-court:  74 59 47;    /* #4a3b2f */
+  --art-skin:   240 201 160; /* #f0c9a0 */
+  --art-hair:   59 42 26;    /* #3b2a1a */
+  --art-paper:  244 233 214; /* #f4e9d6 */
+  --art-ink:    42 29 16;    /* #2a1d10 */
+  --art-robe:   61 47 107;   /* #3d2f6b */
+  --art-gold:   242 193 78;  /* #f2c14e */
+  --art-steel:  201 206 212; /* #c9ced4 */
+  --art-boss:   109 106 95;  /* #6d6a5f */
+  --art-torch:  255 177 59;  /* #ffb13b */
+  --art-sky:    159 216 239; /* #9fd8ef */
+  --art-hill:   127 191 138; /* #7fbf8a */
+  --art-parcel: 201 141 75;  /* #c98d4b */
+}
+
 :root {
   --wp-bg:     13 17 23;      /* #0d1117 page ground */
   --wp-panel:  22 27 34;      /* #161b22 cards, rows */

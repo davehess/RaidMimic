@@ -1,7 +1,7 @@
 # Preserved toons: seeing and visiting characters without the game client
 
 Status: **proposal, nothing built** (2026-12-17). Options are on the Decision Desk, card `preserved-toons` (when: month).
-Decision log: §722.
+Decision log: §726.
 
 The guild lead, 2026-12-17: *"a visualization on raidmimic in general that lets people preserve their toons and interact
 without being in the game"*. It grew out of a life-sim prototype of the build pipeline and the work on raid replay,

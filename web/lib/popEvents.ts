@@ -878,6 +878,7 @@ export const EVENTS: PopEvent[] = [
    "The room's other mobs are the prismatic guardians, the High Councilman of the Queen and Muzlakh the Chosen.",
    "Hail the Essence of Air after she dies to be given an Amorphous Cloud of Air, if you have neither it nor a Quintessence of Elements.",
    "The key is not used up. The first click puts it on your key ring, and after that the key ring alone works. A click covers your raid, or your group if you are not in a raid, for 5 minutes.",
+   "Since the 2026-12-15 patch there is also a rainbow portal near the zone-in to Xegony's island. A key holder opens it for their group or raid for 1 hour; anyone else who clicks it gets four Prismatic Recluses.",
    "Credit goes to the raid or group of whoever killed her, as it stood when she died, and to anyone who joins that raid or group later. Hail the Essence of Air within 20 minutes; it gives out 72 claims.",
    "If the killing blow is not from a player or a player's pet, nobody gets credit."
   ],
@@ -1019,7 +1020,7 @@ export const EVENTS: PopEvent[] = [
   "kind": "optional",
   "kindWhy": "Named mobs on the Plane of Air with loot and no flag. Their scripts only drop the tank's hate and let them warp home and heal.",
   "start": "Nothing to start: pull them.",
-  "timers": "About once a minute during the fight, the mob drops its target's hate to almost nothing.",
+  "timers": "About every 45 to 60 seconds during the fight, the mob drops its target's hate to almost nothing.",
   "mechanics": [
    "When the fight ends, a boss below half health always warps back to its post and heals 30% of its health. Above half health the chance is 100 minus its health percent.",
    "The mobs are Queen Silandria, Baltaldor the Cursed, Gakamenial Fir`Disralsi, Rinturion Windblade, Arch Mage Alchtonion and Inlokher."
@@ -1715,9 +1716,9 @@ export const EVENTS: PopEvent[] = [
   "kindWhy": "The flag boss of the Plane of Earth A. His death brings a Planar Projection that gives the key into the Plane of Earth B.",
   "groupLimit": "The projection flags only the raid, group or solo player that got credit, and only 72 players per projection.",
   "start": "Finish all four rings (Stone, Mud, Vine, Dust), each within the last 24 hours. The Mystical Arbitor of Earth then appears at /loc -2739, 1530, retrying every 30 seconds if it fails.",
-  "timers": "The Arbitor stays for 50 minutes. Ring progress is kept for 24 hours for the guild.",
+  "timers": "The Arbitor stays for 2 hours. Ring progress is kept for 24 hours for the guild.",
   "mechanics": [
-   "About once every 20 seconds he drops his target's hate to almost nothing.",
+   "About every 45 to 60 seconds he drops his target's hate to almost nothing.",
    "When the fight ends he may warp home and heal 30%, and always does below half health.",
    "When he dies, a Planar Projection appears. Hail it to get the key flag."
   ],
@@ -3784,7 +3785,7 @@ export const EVENTS: PopEvent[] = [
   "size": "90 players",
   "groupLimit": "A Time B instance holds up to 90 players. A trial starts when the first player stands in its room.",
   "start": "Walk into one of the five trial rooms. The trial starts 44 seconds later.",
-  "timers": "Each boss has a 3 day 12 hour loot lockout in Phase 1, the same as Phases 2 and 3 (it was 12 hours before the 2026-11-23 patch). Once your guild reaches the Phase 4 checkpoint, Phases 1 to 3 are skipped for the rest of the cycle. The Time B cycle lasts 6 days 18 hours.",
+  "timers": "Each boss has a 3 day 12 hour loot lockout in Phase 1, the same as Phases 2 and 3 (it was 12 hours before the 2026-11-23 patch). Once your guild reaches the Phase 4 checkpoint, Phases 1 to 3 are skipped for the rest of the cycle. Since the 2026-12-15 patch, finishing Phase 2 also saves a Phase 3 checkpoint, so later visits skip Phases 1 and 2; Phase 3 must still be cleared to unlock Phase 4. The Time B cycle lasts 6 days 18 hours.",
   "mechanics": [
    "Earth, Terlok of Earth: waves of living rubble and rock-shaped assassins come in, then the boss.",
    "Water, Anar of Water: triloun gatherers and deepwater trilouns. The boss appears after 7 kills.",
@@ -4618,12 +4619,12 @@ export const EVENTS: PopEvent[] = [
   "kindWhy": "The flag boss of the Plane of Water. His death brings the Essence of Water, which gives a Sphere of Coalesced Water, one of four parts of the Quintessence of Elements (a step toward the Plane of Time).",
   "groupLimit": "The Essence of Water flags up to 72 players.",
   "start": "Kill the Guardian of Coirnav while Coirnav is up and the event is ready to begin.",
-  "timers": "You have 15 minutes from the Guardian's death. It is never extended. Red-text warnings come at 10, 12 and 14 minutes. Wave 2 comes at 3 minutes and wave 3 at 5 minutes. After a fail you retry in 20 minutes. After a win Coirnav is back in 138 hours. In the last phase, lings arrive every 49 seconds.",
+  "timers": "You have 25 minutes from the Guardian's death. It is never extended. Red-text warnings come at 20, 22 and 24 minutes. Wave 2 comes at 3 minutes and wave 3 at 5 minutes. After a fail you retry in 20 minutes. After a win Coirnav is back in 138 hours. In the last phase, 15 lings arrive every 72 seconds.",
   "mechanics": [
    "Phase 1 is three waves of 25 fiends each, with an early miniboss: triloun vaporfiends, hraquis icefiends and regrua waterfiends, and their lings. All 75 must die.",
    "Phase 2: Pwelon of Vapor, Nrinda of Ice and Vamuil of Water (level 75, 2,000,000 HP each in the NPC table) are summoned and Coirnav (level 80, 3,000,000 HP in the table) can be attacked.",
-   "Phase 3: when the three minibosses are dead, Coirnav's health is cut to 250,000 and his buffs fade. Lings arrive every 49 seconds.",
-   "If the 15 minutes run out, the attempt fails. When Coirnav dies, the Essence of Water appears."
+   "Phase 3: when the three minibosses are dead, Coirnav's health is cut to 250,000 and his buffs fade. 15 lings arrive every 72 seconds.",
+   "If the 25 minutes run out, the attempt fails. When Coirnav dies, the Essence of Water appears."
   ],
   "npcs": [
    {

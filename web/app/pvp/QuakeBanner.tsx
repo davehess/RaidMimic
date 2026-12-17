@@ -1,7 +1,8 @@
 'use client';
 
-// Live countdown to the next server-wide PvP earthquake. A quake repops every
-// PvP mob, so this sits above the boss timers (it resets all of them). The time
+// Live countdown to the next server-wide PvP earthquake. A quake repops the PvP
+// raid targets that were killed (ones still alive when it ends stay up; quakes come every 7 to 10 days with an
+// 8-hour window, EQMacEmu zone/spawn2.cpp:107-116, 291-297, common/ruletypes.h:219-222), so this sits above the boss timers. The time
 // itself is registered by the agent parsing the in-game "The next earthquake
 // will begin in…" line → bot → pvp_quake; here we just tick it down.
 
@@ -49,7 +50,7 @@ export default function QuakeBanner({ nextAt }: { nextAt: string }) {
       <div className="min-w-0">
         <div className="text-xs uppercase tracking-widest text-dim">Next earthquake · PvP repop</div>
         <div className={['text-2xl tabular-nums', live ? 'text-red-300' : imminent ? 'text-orange' : 'text-text'].join(' ')}>
-          {live ? 'happening now — all PvP timers reset' : fmt(remain)}
+          {live ? 'happening now — killed PvP targets repop' : fmt(remain)}
         </div>
       </div>
       <div className="ml-auto text-[11px] text-dim text-right max-w-[18rem]">

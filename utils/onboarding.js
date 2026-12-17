@@ -29,6 +29,14 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.52': [
+    'Project Quarm\'s 2026-12-15 patch: the Coirnav event now runs 25 minutes (warnings at 20, 22 and 24), and the Mystical Arbitor of Earth stays up 2 hours.',
+    'Quake wording fixed: a quake repops the raid targets that were killed; targets still alive when it ends stay up.',
+    'Guide: the Binden Concerrentia no longer needs a Quintessence of Knowledge, and finishing Plane of Time Phase 2 now saves a Phase 3 checkpoint.',
+  ],
+  '4.1.51': [
+    'Parses: groundwork for giving each Rathe Councilman his own parse. Officers turn it on once most of the raid is on the new beta Mimic; until then parses work as before.',
+  ],
   '4.1.50': [
     'Mimic Map: spawn timers from your raid now arrive with Mimic\'s regular check-in instead of a separate pull every 10 seconds (with the next beta Mimic).',
   ],

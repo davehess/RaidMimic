@@ -227,7 +227,8 @@ describe('recordParse under a stubbed PostgREST: slice 2', () => {
 
 describe('utils/supabase.js source (comment-stripped)', () => {
   it('wraps each slice-2 call in _asGuild', () => {
-    expect(SUPABASE_SRC).toMatch(/_asGuild\(scoped, \(\) => rpc\('find_or_create_encounter', params\)\)/);
+    // find_or_create_encounter goes through _request (not rpc) since bot 4.1.51, so a 404 can be retried without p_spawn_id.
+    expect(SUPABASE_SRC).toMatch(/_asGuild\(scoped, \(\) => _request\('\/rpc\/find_or_create_encounter', \{ method: 'POST', body: p, errorOut, quiet \}\)\)/);
     expect(SUPABASE_SRC).toMatch(/_asGuild\(scoped, \(\) => rpc\('merge_encounter_players'/);
     expect(SUPABASE_SRC).toMatch(/_asGuild\(scoped, \(\) => insertIgnoreDuplicates\('encounter_events'/);
     expect(SUPABASE_SRC).toMatch(/_asGuild\(scoped, \(\) => upsert\('encounter_combat_rollup'/);

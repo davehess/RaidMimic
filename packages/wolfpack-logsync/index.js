@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.24": ["Command Center: the Coirnav clock now runs 25 minutes, matching the server's patch (it was 15)."],
   "4.1.23": ["Rathe Council card: ↺ reset now takes two presses, and keeps councilmen that died in the last 7 minutes, since the server still counts them.", "Map: the \"port\" labels are larger and sit at the top of each box."],
   "4.1.22": ["CH chain: when your chain caller's macro gives the beat as \"3.0 seconds\", Mimic now reads it."],
   "4.1.21": ["Rathe Council card: a ↺ reset button clears the councilmen's health and mez clocks after a wipe. Target them again to refill it."],
@@ -40211,7 +40212,7 @@ const COMMAND_HTML = `<!doctype html>
          +   '<span class="sub">mepheekas killed ' + (Number(v.mepheekas) || 0) + '</span></div>';
   }
   // Coirnav's event in Plane of Water (the guild lead, 2026-11-04): fiends this client has seen die, of the 75, the three
-  // minis after them, and the 15:00 clock from the Guardian. The agent sends s.coirnav only while the event runs (and a few minutes after); the count
+  // minis after them, and the 25:00 clock from the Guardian (15:00 before the 2026-12-15 patch). The agent sends s.coirnav only while the event runs (and a few minutes after); the count
   // is a floor (a far death line never prints here). The waves come on the CLOCK (3:00, 5:00), never from kills, so the
   // row counts down to the next one from started_at and flashes in the last 30 seconds; killing faster does not bring it.
   // Everything that ticks is worked out here from started_at / deadline_at / retry_at (ms) on each poll.
@@ -67654,7 +67655,7 @@ function _relvSnapshot(character, now) {
 // ── end Relv mephit counter ────────────────────────────────────────────────────────────────────────────────────
 // ── Coirnav the Avatar of Water (Plane of Water): the Command Center's fiend counter ─────────────────────────
 // The guild lead, 2026-11-04: "Do we have a fiend counter for the 75 for command center?" Modelled on the Relv
-// counter above. Quarm's script (powater/encounters/Coirnav.lua) starts a 900 s clock when `Guardian of Coirnav`
+// counter above. Quarm's script (powater/encounters/Coirnav.lua) starts a 1500 s clock (900 s before 2026-12-15) when `Guardian of Coirnav`
 // dies, spawns 25 fiends at 0:00, 3:00 and 5:00 (the waves are CLOCK-driven, never kill-driven; Coirnav's shouts name
 // Povar, then E`ci, then Tarew Marr), and at 75 fiend deaths makes Coirnav attackable with three minibosses
 // ("We will permit no further advance"). Success is "Coirnav, the Avatar of Water, has fallen!"; the deadline is
@@ -67669,7 +67670,9 @@ function _relvSnapshot(character, now) {
 // when all three are dead (244-249, its "We shall not yield!" emote). Each wave also brings an early miniboss of the same
 // type, depopped at the 75th fiend, so a mini's death counts only after the burn starts.
 const COIRNAV_FIENDS     = 75;
-const COIRNAV_EVENT_MS   = 900 * 1000;
+// 1500 s since the server's 2026-12-15 patch (Coirnav.lua:62 EVENT_SECONDS=1500 at quests b4b932f; was 900). The retry
+// stays 1200 s; the final phase now brings 15 adds every 72 s (lines 64-65), which this counter never counted.
+const COIRNAV_EVENT_MS   = 1500 * 1000;
 const COIRNAV_RETRY_MS   = 1200 * 1000;
 const COIRNAV_DONE_MS    = 5 * 60 * 1000;
 const COIRNAV_GRACE_MS   = 2 * 60 * 1000;   // a clock that ran out with no verdict line stays this long, then goes

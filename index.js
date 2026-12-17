@@ -4063,9 +4063,9 @@ async function checkQuakeAlert(readyClient) {
 
   const embed = new EmbedBuilder()
     .setColor(0xff4500)
-    .setTitle('⚠️ Quake in ~1 Hour — PVP Mobs Reset Soon!')
+    .setTitle('⚠️ Quake in ~1 Hour — Killed PVP Mobs Repop Soon!')
     .setDescription(
-      `An EverQuest quake is approaching.\nAll PVP mob respawn timers will reset ${discordRelativeTime(quake.scheduledTime)}.`
+      `An EverQuest quake is approaching.\nPVP raid targets that were killed repop ${discordRelativeTime(quake.scheduledTime)}; targets still alive when the quake ends stay up.`
     )
     .addFields({ name: 'Quake Time', value: `${discordAbsoluteTime(quake.scheduledTime)} (${discordRelativeTime(quake.scheduledTime)})`, inline: false })
     .setTimestamp();
@@ -25968,6 +25968,18 @@ async function _handleAgentUpload(req, res) {
       const bossInternalId = resolved?.internalId
         || (encounter.boss_name || '').toLowerCase().replace(/\W+/g, '_');
       if (resolved?.internalId) {
+        // Splitting same-name fights by spawn id applies only to the bosses an officer lists in tuning `spawn_split_bosses`
+        // (comma-separated names, e.g. "A Rathe Councilman"; empty by default). The Tribunal, 2026-12-17: while part of the
+        // raid sends no spawn id a split can leave one kill in two encounters, /parses cannot yet tell twelve
+        // same-name cards apart, and on an unlisted boss a member sending made-up ids could scatter a real kill.
+        // Not listed = exactly the old merge. A LISTED boss trusts uploaders' spawn ids: if phantom encounters appear for it,
+        // unlist it (encounters already split stay split).
+        let spawnSplit = false;
+        try {
+          const list = String((await _overlayTuningMap()).spawn_split_bosses || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+          spawnSplit = list.includes(String(encounter.boss_name || '').trim().toLowerCase());
+        } catch { /* fail closed: no split */ }
+        const tsid = encounter.target_spawn_id;
         const recParseResult = await supabase.recordParse({
           bossInternalId,
           parsed: rawParse,
@@ -25975,6 +25987,8 @@ async function _handleAgentUpload(req, res) {
           contributorDiscordId: null,
           contributorCharacter: character || null,
           source: 'local_agent_v1',
+          // The spawn the uploader targeted (agent 4.1.33+), only for a boss in spawn_split_bosses; Zeal ids are 16-bit.
+          spawnId: spawnSplit && Number.isInteger(tsid) && tsid > 0 && tsid <= 65535 ? tsid : null,
           agentVersion: payload?.agent_version || null,
           rollupByChar: encounter.rollup?.by_char || null,
           npcHealedTotal: encounter.npc_healed_total || 0,

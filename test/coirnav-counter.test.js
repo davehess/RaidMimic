@@ -1,7 +1,7 @@
 // test/coirnav-counter.test.js — the Command Center's fiend counter for Coirnav the Avatar of Water (Plane of Water).
 //
 // The guild lead, 2026-11-04: "Do we have a fiend counter for the 75 for command center?" Quarm's script
-// (powater/encounters/Coirnav.lua): the Guardian's death starts a 900 s clock; 25 fiends at 0:00, 3:00, 5:00 (the
+// (powater/encounters/Coirnav.lua): the Guardian's death starts a 1500 s clock (900 s before the 2026-12-15 patch); 25 fiends at 0:00, 3:00, 5:00 (the
 // waves are clock-driven, not kill-driven); 75 deaths open Coirnav; the lings never count. Runs the agent's REAL
 // tracker (sliced from the source) and the overlay's REAL coirnavHtml. The emote texts are the script's own RP()
 // strings, taken as plain log lines (an assumption: no live capture of them exists yet).
@@ -47,7 +47,7 @@ describe('a full run', () => {
 
   it('Guardian dies, three waves of deaths (lings ignored), 75, success', () => {
     slainBy('Guardian of Coirnav');
-    expect(snap()).toMatchObject({ state: 'waves', kills: 0, wave: 1, started_at: t0, deadline_at: t0 + 900e3 });
+    expect(snap()).toMatchObject({ state: 'waves', kills: 0, wave: 1, started_at: t0, deadline_at: t0 + 1500e3 });
     say(W1);
     kill(25, 1);
     slainBy('A triloun vaporling'); slainBy('A hraquis iceling'); slainBy('A regrua waterling');
@@ -101,22 +101,22 @@ describe('a full run', () => {
   it('the fail run: banished, retry 20 minutes after, row gone after that', () => {
     slainBy('Guardian of Coirnav');
     kill(40);
-    say(LOST, t0 + 900e3);
-    expect(snap(t0 + 901e3)).toMatchObject({ state: 'banished', kills: 40, retry_at: t0 + 900e3 + 1200e3 });
-    expect(snap(t0 + 900e3 + 1100e3)).not.toBeNull();
-    expect(snap(t0 + 900e3 + 1300e3)).toBeNull();
+    say(LOST, t0 + 1500e3);
+    expect(snap(t0 + 901e3)).toMatchObject({ state: 'banished', kills: 40, retry_at: t0 + 1500e3 + 1200e3 });
+    expect(snap(t0 + 1500e3 + 1100e3)).not.toBeNull();
+    expect(snap(t0 + 1500e3 + 1300e3)).toBeNull();
   });
 
   it('a clock that ran out with no verdict line goes after two minutes', () => {
     slainBy('Guardian of Coirnav');
-    expect(snap(t0 + 900e3 + 60e3)).not.toBeNull();
-    expect(snap(t0 + 900e3 + 130e3)).toBeNull();
+    expect(snap(t0 + 1500e3 + 60e3)).not.toBeNull();
+    expect(snap(t0 + 1500e3 + 130e3)).toBeNull();
   });
 
   it('a retry starts fresh over a banished or finished row', () => {
     slainBy('Guardian of Coirnav');
     kill(40);
-    say(LOST, t0 + 900e3);
+    say(LOST, t0 + 1500e3);
     slainBy('Guardian of Coirnav', t0 + 2200e3);
     expect(snap(t0 + 2200e3)).toMatchObject({ state: 'waves', kills: 0, started_at: t0 + 2200e3 });
   });
@@ -185,6 +185,7 @@ describe('Command Center row', () => {
   const cmd = readSource(path.join(ROOT, 'apps', 'mimic', 'command.html'));
   const coirnavHtml = evalBlock(sliceBlock(cmd, '  function coirnavHtml(v, nowMs){', '\n  }'), ['coirnavHtml']).coirnavHtml;
   const plain = (h) => h.replace(/<[^>]+>/g, '');
+  // A rendering fixture: the row reads deadline_at as given, so the old 900 s keeps these expected strings unchanged.
   const base = { state: 'waves', kills: 37, total: 75, wave: 2, started_at: 1_000_000, deadline_at: 1_000_000 + 900e3 };
   const row = (o, secs) => coirnavHtml({ ...base, ...o }, base.started_at + secs * 1000);
 
@@ -222,7 +223,7 @@ describe('Command Center row', () => {
     expect(plain(row({ state: 'burn', kills: 75, minis_down: [false, true, false] }, 288))).toBe('🌊 Coirnav: 75 down · minis 1/3 · 10:12 left' + 'Pwelon · ✓ Nrinda · Vamuil');
     expect(plain(row({ state: 'burn', kills: 75, minis_down: [true, true, true] }, 288))).toBe('🌊 Coirnav: minis down · burn Coirnav · 10:12 left');
     expect(plain(row({ state: 'done' }, 500))).toBe('🌊 Coirnav has fallen');
-    const b = row({ state: 'banished', retry_at: base.started_at + 2100e3 }, 905);
+    const b = row({ state: 'banished', retry_at: base.started_at + 2700e3 }, 905);
     expect(plain(b)).toMatch(/^🌊 Banished · retry at /);
     expect(b).toContain('coirnav bad');
   });
