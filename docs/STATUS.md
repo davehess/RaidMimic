@@ -579,6 +579,11 @@ next touch one rather than assuming a missing row means a missing doc.
   while Quarm's bank has 30 (uploads reach `Bank30`). It now counts up to the highest Bank slot uploaded, at least 30, at
   most 100 (`highestSlot`, `web/lib/inventorySlots.ts`). `/me/inventory` and the agent never capped it.
   `test/inventory-bank-slots.test.js`.
+- **🧪 The ✥ move handle no longer wiggles (2026-12-17, Mimic on `beta`)**: the guild lead: *"the window still shakes on my
+  main screen when the overlays are exposed"*. The DPS meter (`overlay.html`) and the trigger alerts (`triggers.html`) ran an
+  endless 1px `nudge` animation on `#move-handle` whenever overlays were unlocked (since 0.1.0-beta.13). Removed. A code search
+  found no bounds feedback loop; if the WINDOW (not just the ✥) still moves, the next suspect is the fit-height loop in setup
+  mode (`overlay-auto-height` in `main.js`, grow-up windows on a scaled main screen). Unconfirmed until the guild lead tries it.
 - **🧪 Target Info: relayed debuffs count down every second (2026-12-17, agent 4.1.31 on `beta`)**: the guild lead, raid night:
   *"mimic target info is being a little slow today counting down"*. Rows from other raiders come from the bot's target-buffs
   relay, cached 6 s (`TARGET_BUFFS_TTL_MS`), and `_sanitizeRemoteBuffs` passed their `remaining_secs` through as served, so they
