@@ -118,6 +118,15 @@ next touch one rather than assuming a missing row means a missing doc.
   to send a snare percent per spell. `apps/mimic/targetInfoShared.js` `etaView`, `test/target-info-eta.test.js`. The canvas
   Target Info piece shows no Distance today, so it has no ETA either.
 
+- **✅ 2026-12-17 — Pack office, a members-only page at `/office` [beta] (web 2.2.82).** The guild lead: *"a visual of
+  these changes going through in a graphical version in the form of a little sims-minigame … a GM account watching over
+  them walking around like a teacher in a classroom"*, then *"they go before the tribunal, get passed or failed by all and
+  get to have the bossfight"*. Workers are live feedback reports (FB number, category, status; never the report's text),
+  the release queue is the newest stable and `-beta.N` Mimic releases, and the Tribunal reads hand-typed verdicts from
+  `web/lib/officeTribunal.ts` (no data store for trials; update it when a change is tried). Original SVG art, no game
+  textures. Open: the Tower, fork and main desks have no data feed yet; wider versions (Brain on hesstastic.com, a Raid
+  Mimic hangout for preserved characters) were split off as separate sessions.
+
 - **🧪 2026-12-11 — CH chain read from any channel; zero-setup metronome; numbers vs letters (agent 4.1.5, beta).** The guild
   lead (screenshots of a live chain in a custom channel and an overlay stuck on "waiting for CH calls"): *"when a heal chain
   exists in a channel it should be consumed in the overlay, and you can't easily set the numbers for metronome. it should just
