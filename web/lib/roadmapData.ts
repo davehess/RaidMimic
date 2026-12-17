@@ -37,6 +37,16 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'web-2-2-81-2026-12-17',
+    title: 'Web 2.2.81',
+    version: 'Web 2.2.81',
+    date: '2026-12-17',
+    channel: 'beta',
+    headline: 'A character\'s inventory page shows all 30 bank bags.',
+    features: [],
+    fixes: ['The bank on a character\'s inventory page stopped at bag 24, so the last six bank bags never showed.'],
+  },
+  {
     key: 'mimic-3-3-1-2026-12-14',
     title: 'Mimic 3.3.1',
     version: 'Mimic 3.3.1 · Agent 4.1.23',
