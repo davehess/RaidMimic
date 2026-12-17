@@ -104,6 +104,17 @@ next touch one rather than assuming a missing row means a missing doc.
 
 ## The work ledger
 
+- **🧪 2026-12-17 — Each Rathe Councilman gets his own parse (agent 4.1.33, beta; bot + database half pending).** The guild
+  lead, after the 2026-12-16 win: *"we're missing a bunch of fights from tonight"*. Cause: all twelve councilmen are one NPC
+  (id 222003), so the agent pooled them by name, the bot merged them by npc ± 30 min and each raider's upload overwrote the
+  last; 8+ kills landed in ~6 cards. Agent half: damage is counted per Zeal spawn id while the raider's live target is the
+  defender, the most-hit id goes out as `encounter.target_spawn_id`, and Zeal's death list ends the fight when THAT spawn dies
+  (`noteZealSpawnDead`, settled 1.5 s; a different councilman dying does not cut it). `test/encounter-spawn-id.test.js`.
+  ⚠ Inert until the bot half lands: branch `claude/spawn-split-main` (bot 4.1.51 + migration
+  `20261017070000_encounter_spawn_id.sql`, `encounters.spawn_id` and a 7-argument `find_or_create_encounter`), which owes all
+  six trials and the migration BEFORE the bot deploy. Tonight's merged cards cannot be split after the fact (replays carry no
+  spawn ids).
+
 - **🧪 2026-12-11 — Target Info: "reaches you in ~Ns" beside Distance (Mimic beta, no agent change).** The guild lead:
   *"if we can figure out when a mob will reach you if stationary from calculated runspeed and position can we give how many
   seconds until they reach you in a straight line? for knowing how long a camp out could take you easy"*. Straight-line
