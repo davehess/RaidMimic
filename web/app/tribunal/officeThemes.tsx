@@ -106,7 +106,7 @@ function DungeonParcel({ gx, gy, kind }: { gx: number; gy: number; kind: 'beta' 
 // Each faces one of six ways, front, back or side, left or right (the guild lead, 2026-12-17: "We need to get each one in
 // different angles").
 function DungeonWorker({ idx = 0 }: { shirt: string; idx?: number }) {
-  return <Figure name={classFigure(CLASSES[(idx * 7) % CLASSES.length], idx)} h={56} {...facingOf(idx)} />;
+  return <Figure name={classFigure(CLASSES[(idx * 3) % CLASSES.length], idx)} h={56} {...facingOf(idx)} />;
 }
 
 function DungeonGm() {

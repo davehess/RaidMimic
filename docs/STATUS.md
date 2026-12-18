@@ -157,7 +157,11 @@ next touch one rather than assuming a missing row means a missing doc.
   the stair flight and its railing, the arch, each judge's approve (open hand) and condemn (pointing) pose held after its
   verdict, and the imp scribe, who writes each verdict, puffs away to read the ruling by the quest board, and comes back.
   The monk now has two complete outfits (grey / white, and orange with a headband), each with its own standing and attack
-  frames, so a monk no longer changes clothes when it swings.
+  frames, so a monk no longer changes clothes when it swings. Thirteen more races from the guild lead's sheets (*"more races
+  from EQ ... different classes that make sense for each one"*), each in a class the server allows it (barbarian shaman,
+  erudite enchanter, wood elf ranger, high elf cleric, dark elf necromancer, half elf bard, dwarf paladin, troll shadow
+  knight, ogre and vah shir warriors, halfling druid, gnome magician, iksar monk), front and back, drawn at their size next
+  to a human; the druid and magician join the class list. Walking and attack frames for the races are still to come.
   `web/app/tribunal/TribunalRoom.tsx`, `paintedKit.tsx`, `officeThemes.tsx`. Not yet on main.
 
 - **✅ 2026-12-17 — the Tribunal is live (web 2.2.88).** The guild lead said put it live: everything in the Tribunal
