@@ -673,6 +673,19 @@
     } else {
       clock = '<div class="tr-clock unk">⏳ time left shows once a Mimic sees the raid arrive in Time B</div>';
     }
+    // After the trials the rooms are gone: Phase 2 is three lanes with caps 36 / 18 / 36 (the guild lead, 2026-12-17: "its 36
+    // 18 36 afterwards"), and from Phase 3 the raid is one group, so only the clock stays.
+    if (t.phase >= 3) return '<div class="card cn-card tr-card"><div class="head">⚔ Plane of Time · phase ' + esc(t.phase) + '</div>' + clock + '</div>';
+    if (t.phase === 2 && t.lanes && t.lanes.length) {
+      var hl = '<div class="card cn-card tr-card"><div class="head">⚔ Phase 2 lanes · trials ' + t.done + '/' + t.of + ' done</div>' + clock;
+      for (i = 0; i < t.lanes.length; i++) {
+        var ln = t.lanes[i];
+        hl += '<div class="tr-sec' + (ln.here ? ' here' : '') + '"><div class="tr-head">' + esc(ln.label)
+          + (ln.players != null ? ' <span class="tr-cap' + (ln.players >= ln.cap ? ' full' : ln.players >= ln.cap - 2 ? ' near' : '') + '" title="Players in this lane now (the server allows ' + esc(ln.cap) + ')">' + esc(ln.players) + '/' + esc(ln.cap) + '</span>' : '')
+          + (ln.here ? ' <span class="tr-note">· you are here</span>' : (ln.players == null ? ' <span class="tr-note">· no count yet</span>' : '')) + '</div></div>';
+      }
+      return hl + '</div>';
+    }
     var h = '<div class="card cn-card tr-card"><div class="head">⚔ Time trials · ' + t.done + '/' + t.of + ' done</div>' + clock;
     for (i = 0; i < rows.length; i++) {
       var r = rows[i], open = _trialOpen(r.id, !!r.here);

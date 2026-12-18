@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.41": ["Plane of Time Phase 2: the trials card becomes the three lanes, Earth + Air, Undead and Water + Fire, each with its player count against the server's cap of 36, 18 and 36.", "From Phase 3 the card keeps only the clock: the raid is one group."],
   "4.1.40": ["Target Info refreshes its stored mob cards for the new same-name rule: an immunity only some bodies of a name have is no longer shown as true for all of them."],
   "4.1.39": ["Plane of Time trials: the Phase 1 hour has its own big line in the trials card, and it restarts for a new attempt.", "Once the zone warns at thirty minutes left, the time shown is exact.", "A trial gets its check only when the zone says it cleared, not from a kill count. Water can need more than 7 kills: a reset brings Anar's adds back."],
   "4.1.38": ["Command Center, Plane of Time: each trial shows how many players are in its room against the cap of 18, orange when nearly full and red when full.", "Standing at the dials in Time A, the trials card shows every room's count from raiders already inside, so you can see a full room before you click."],
@@ -40065,6 +40066,19 @@ const COMMAND_HTML = `<!doctype html>
     } else {
       clock = '<div class="tr-clock unk">⏳ time left shows once a Mimic sees the raid arrive in Time B</div>';
     }
+    // After the trials the rooms are gone: Phase 2 is three lanes with caps 36 / 18 / 36 (the guild lead, 2026-12-17: "its 36
+    // 18 36 afterwards"), and from Phase 3 the raid is one group, so only the clock stays.
+    if (t.phase >= 3) return '<div class="card cn-card tr-card"><div class="head">⚔ Plane of Time · phase ' + esc(t.phase) + '</div>' + clock + '</div>';
+    if (t.phase === 2 && t.lanes && t.lanes.length) {
+      var hl = '<div class="card cn-card tr-card"><div class="head">⚔ Phase 2 lanes · trials ' + t.done + '/' + t.of + ' done</div>' + clock;
+      for (i = 0; i < t.lanes.length; i++) {
+        var ln = t.lanes[i];
+        hl += '<div class="tr-sec' + (ln.here ? ' here' : '') + '"><div class="tr-head">' + esc(ln.label)
+          + (ln.players != null ? ' <span class="tr-cap' + (ln.players >= ln.cap ? ' full' : ln.players >= ln.cap - 2 ? ' near' : '') + '" title="Players in this lane now (the server allows ' + esc(ln.cap) + ')">' + esc(ln.players) + '/' + esc(ln.cap) + '</span>' : '')
+          + (ln.here ? ' <span class="tr-note">· you are here</span>' : (ln.players == null ? ' <span class="tr-note">· no count yet</span>' : '')) + '</div></div>';
+      }
+      return hl + '</div>';
+    }
     var h = '<div class="card cn-card tr-card"><div class="head">⚔ Time trials · ' + t.done + '/' + t.of + ' done</div>' + clock;
     for (i = 0; i < rows.length; i++) {
       var r = rows[i], open = _trialOpen(r.id, !!r.here);
@@ -68458,26 +68472,45 @@ function _trialsSnapshot(character, now, ownOnly) {
     r.players = own ? own[r.id] : sp;
     r.cap = TRIALS_ROOM_CAP;
   }
-  return { done: Math.max(rec ? rec.wall : 0, shared ? shared.wall : 0), of: TRIALS.length, shared: !!(shared && Object.keys(shared.rows).length),
+  const done = Math.max(rec ? rec.wall : 0, shared ? shared.wall : 0);
+  // The phase: the attempt clock's, read from the zone's own lines; else all five trials done means Phase 2.
+  const phase = enc && enc.state === 'running' && Number(enc.phase) > 0 ? Number(enc.phase) : (done >= TRIALS.length ? 2 : 1);
+  let lanes = null;
+  if (phase === 2) {
+    const ownL = inZone ? _trialsHeadcount(now, TRIAL_LANES) : null;
+    lanes = TRIAL_LANES.map(l => {
+      const sp = shared && shared.lanes && shared.lanes[l.id] ? shared.lanes[l.id].players : null;
+      return { id: l.id, label: l.label, cap: l.cap, here: !!(sv && sv.y >= l.y[0] && sv.y < l.y[1] && sv.x > -500 && sv.x < 1000),
+        players: ownL ? ownL[l.id] : sp };
+    });
+  }
+  return { done, of: TRIALS.length, shared: !!(shared && Object.keys(shared.rows).length), phase, lanes,
     zone_at: zoneAt, ends_at: endsAt != null && endsAt > now ? endsAt : null, ends_exact: exact != null, time_a: inTimeA, counted: own ? 'here' : 'raid',
     rows };
 }
 // Players per trial room from the Zeal raid list (every raid member in this zone carries a position; one in another zone
 // carries none). The controller counts the same box (223077.lua:68-76 REGIONS, x -500..1000, y bands; :516-528) and its
 // cap is 18 a room (:78). Only while this character is in Time B and the raid list is fresh; null otherwise.
-function _trialsHeadcount(now) {
+function _trialsHeadcount(now, bands) {
   if (typeof _lastRaidPipe === 'undefined' || !_lastRaidPipe || !Array.isArray(_lastRaidPipe.members) || now - _lastRaidPipe.at > 30000) return null;
-  const out = {};
-  for (const t of TRIALS) out[t.id] = 0;
+  const list = bands || TRIALS, out = {};
+  for (const t of list) out[t.id] = 0;
   for (const m of _lastRaidPipe.members) {
     if (m.loc_x == null || m.loc_y == null) continue;
     const sv = _mapServerXY({ x: m.loc_x, y: m.loc_y, z: m.loc_z });
     if (!sv || !(sv.x > -500 && sv.x < 1000)) continue;
-    const id = _trialIdAtY(sv.y);
-    if (id) out[id]++;
+    const hit = list.find(t => sv.y >= t.y[0] && sv.y < t.y[1]);
+    if (hit) out[hit.id]++;
   }
   return out;
 }
+// Phase 2's three lanes (223077.lua:73-78 REGIONS 6-8, REGION_MAX 36 / 18 / 36; the guild lead, 2026-12-17, in Phase 2:
+// "its 36 18 36 afterwards"). Shared as marks 6-8 (index 5-7 past the five trials), the count only.
+const TRIAL_LANES = [
+  { id: 'earthair',  label: 'Earth + Air',  y: [1230, 2000], cap: 36 },
+  { id: 'undead',    label: 'Undead',       y: [1000, 1230], cap: 18 },
+  { id: 'waterfire', label: 'Water + Fire', y: [400, 1000],  cap: 36 },
+];
 // ↺ on one trial's section: forget its kills (id), or every trial's (no id). The zone's wall count stays: the zone did that.
 function _trialsReset(id) {
   let n = 0;
@@ -68534,11 +68567,19 @@ function _trialsNoteZone(cl, inZone, now, endedAt) {
 }
 // The zone's marks → { id → { kills, assassins, hp, hp_at, mimics } } and the highest wall count, from fresh reports only.
 function _trialsSharedFor(now) {
-  const out = {}; let wall = 0, zoneAt = null;
+  const out = {}, lanes = {}; let wall = 0, zoneAt = null;
   for (const m of _trialsSync.marks) {
     const id = Math.trunc(Number(m && m.id)), idx = Math.floor(id / 1000000) - 1, seen = Number(m && m.seen_at);
-    if (!(idx >= 0 && idx < TRIALS.length) || !Number.isFinite(seen) || now - seen > TRIALS_SHARE_FRESH_MS) continue;
+    if (!Number.isFinite(seen) || now - seen > TRIALS_SHARE_FRESH_MS) continue;
     const tag = String(m.tag || ''), num = (rx) => { const x = tag.match(rx); return x ? Number(x[1]) : null; };
+    // Phase 2 lanes (marks past the five trials): the newest count in the last 90 s, as for the rooms.
+    const lane = idx >= TRIALS.length ? TRIAL_LANES[idx - TRIALS.length] : null;
+    if (lane) {
+      const p = num(/\bp(\d{1,2})\b/), l = lanes[lane.id] || (lanes[lane.id] = { players: null, players_at: 0 });
+      if (p != null && now - seen <= 90 * 1000 && seen > l.players_at) { l.players = p; l.players_at = seen; }
+      continue;
+    }
+    if (!(idx >= 0 && idx < TRIALS.length)) continue;
     const t = TRIALS[idx].id, o = out[t] || (out[t] = { kills: 0, assassins: 0, hp: null, hp_at: 0, mimics: 0, players: null, players_at: 0 });
     // players: the NEWEST count wins (people leave a room), and only a count reported in the last 90 s
     const p = num(/\bp(\d{1,2})\b/);
@@ -68555,7 +68596,7 @@ function _trialsSharedFor(now) {
     if (zs != null && Number.isFinite(zs) && zs * 1000 <= now + 60000 && now - zs * 1000 < TRIALS_HOUR_MS) zoneAt = zoneAt == null ? zs * 1000 : Math.min(zoneAt, zs * 1000);
     if (m.x != null && m.y != null && now - seen <= TRIALS_HERE_FRESH_MS) o.mimics++;
   }
-  return { rows: out, wall, zoneAt };
+  return { rows: out, lanes, wall, zoneAt };
 }
 // Every 5 s from the agent's tick: in the Plane of Time, pull the raid's marks and post this Mimic's own.
 function trialsSyncTick(now) {
@@ -68585,8 +68626,12 @@ function trialsSyncTick(now) {
   const rec = _trials.get(String(ch).toLowerCase());
   if (!snap) return ch;
   const sv = _mapServerXY(_zealState[ch].loc);
-  const heads = snap.counted === 'here' ? _trialsHeadcount(now) : null;
+  const p2 = snap.phase === 2;
+  const heads = snap.counted === 'here' && !p2 ? _trialsHeadcount(now) : null;
   const marks = [];
+  // Phase 2: the three lanes' counts instead of the five rooms' (marks 6-8)
+  const laneHeads = p2 && snap.counted === 'here' ? _trialsHeadcount(now, TRIAL_LANES) : null;
+  if (laneHeads) TRIAL_LANES.forEach((l, j) => marks.push({ id: _trialMarkId(TRIALS.length + j, ch), tag: 'p' + laneHeads[l.id], seen_at: now, by: String(ch) }));
   TRIALS.forEach((t, idx) => {
     const s = rec ? rec.t[t.id] : null, row = snap.rows[idx];
     if (!s && !row.here && !heads) return;   // with a raid list every room is reported: its headcount is news even at 0
