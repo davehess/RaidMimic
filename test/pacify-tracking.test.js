@@ -85,8 +85,8 @@ function loadSynth() {
     ${block}
     function __setTarget(v){ _zealTarget = v; }
     function __setUncatalogued(){ CATALOG.clear(); }
-    function __cacheMob(name, specials){
-      _mobInfoByName.set(_normMobNameAgent(name) + '|71', { at: Date.now(), mob: { specials } });
+    function __cacheMob(name, specials, specials_some){
+      _mobInfoByName.set(_normMobNameAgent(name) + '|71', { at: Date.now(), mob: { specials, specials_some } });
     }
     function __setProvableId(v){ _provableId = v; }
   `;
@@ -365,6 +365,9 @@ describe('synthesizing the silent pacifies', () => {
     // ignores the name would let one Plane of Sky mob suppress every pacify
     // timer in the game.
     expect(h._pacifyImmuneKnown('a froglok tad'), 'still its own answer').toBe(false);
+    // Only some bodies of the name are immune (bot pack 14, specials_some): the lulled one may be, so it counts as immune.
+    h.__cacheMob('a shadow construct', ['Rampage'], [{ label: 'Immune Pacify', classes: ['warrior'], n: 1, of: 2 }]);
+    expect(h._pacifyImmuneKnown('a shadow construct'), 'some bodies immune').toBe(true);
   });
 
   it('does not let an immune mob elsewhere in the cache suppress this one', () => {
