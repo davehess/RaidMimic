@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.39": ["Plane of Time trials: the Phase 1 hour has its own big line in the trials card, and it restarts for a new attempt.", "Once the zone warns at thirty minutes left, the time shown is exact.", "A trial gets its check only when the zone says it cleared, not from a kill count. Water can need more than 7 kills: a reset brings Anar's adds back."],
   "4.1.38": ["Command Center, Plane of Time: each trial shows how many players are in its room against the cap of 18, orange when nearly full and red when full.", "Standing at the dials in Time A, the trials card shows every room's count from raiders already inside, so you can see a full room before you click."],
   "4.1.37": ["Command Center: Plane of Time trials, one section each. Your room opens by itself; tap any other to open it.", "Every Mimic shares its room's kills and boss health, so leaders see every trial: count, boss, how many Mimics are there, and a check when it clears.", "The header counts the Phase 1 hour down from the first raider to reach Time B.", "After a wipe, press the trial's reset on each Mimic in that room."],
   "4.1.36": ["Command Center: the Plane of Time shows your attempt clock and phase. It reads the hourglass messages the zone prints, so the time left fixes itself at each hourly warning.", "The clock shows no time until the first hourglass message; the zone prints nothing when an attempt starts.", "Encounter clocks ignore chat: someone pasting the Ring of Fire or hourglass message no longer starts or stops your clock."],
@@ -39712,6 +39713,10 @@ const COMMAND_HTML = `<!doctype html>
   .tr-card .tr-sec.here .tr-head{font-weight:700}
   .tr-card .tr-note{font-weight:400;font-size:11px;color:rgb(154 164 173)}
   /* players in the room against its cap of 18: orange two short of full, red when full (the dial refuses a full room) */
+  .tr-card .tr-clock{font-size:14px;font-weight:700;line-height:1.6;color:rgb(230 237 243);font-variant-numeric:tabular-nums}
+  .tr-card .tr-clock.warn{color:rgb(255 166 87)}
+  .tr-card .tr-clock.crit{color:rgb(248 113 113)}
+  .tr-card .tr-clock.unk{font-size:11px;font-weight:400;color:rgb(154 164 173)}
   .tr-card .tr-cap{font-weight:700;font-size:11px;color:rgb(201 209 217);border:1px solid rgb(48 54 61);border-radius:8px;padding:0 5px;margin-left:4px}
   .tr-card .tr-cap.near{color:rgb(255 166 87);border-color:rgb(255 166 87)}
   .tr-card .tr-cap.full{color:rgb(13 17 23);background:rgb(248 113 113);border-color:rgb(248 113 113)}
@@ -40043,15 +40048,21 @@ const COMMAND_HTML = `<!doctype html>
     for (i = 0; i < t.rows.length; i++) if (t.rows[i].here) rows.push(t.rows[i]);
     for (i = 0; i < t.rows.length; i++) if (!t.rows[i].here) rows.push(t.rows[i]);
     // ≈ time left: the Phase 1 hour counted from the raid's earliest arrival in Time B (the script prints no start line).
-    var left = '';
+    // The whole engagement's clock on its own line (the guild lead, 2026-12-17: "we need a timer on the entire engagement").
+    // Exact once the server's thirty-minute warning has been seen; until then estimated from the raid's first arrival.
+    var clock;
     if (t.ends_at && t.ends_at > nowMs) {
-      var ls = Math.ceil((t.ends_at - nowMs) / 1000);
-      left = ' · ≈' + Math.floor(ls / 60) + ':' + (ls % 60 < 10 ? '0' : '') + (ls % 60) + ' left';
+      var ls = Math.ceil((t.ends_at - nowMs) / 1000), mm = Math.floor(ls / 60);
+      var at = new Date(t.ends_at), hh = at.getHours() % 12 || 12, mi = at.getMinutes();
+      clock = '<div class="tr-clock' + (ls <= 600 ? ' crit' : ls <= 1800 ? ' warn' : '') + '" title="' + (t.ends_exact ? 'From the server warning at thirty minutes left' :'Estimated from the first raider to reach Time B: 45 s plus one hour') + '">⏳ '
+        + (t.ends_exact ? '' : '≈') + mm + ':' + (ls % 60 < 10 ? '0' : '') + (ls % 60) + ' left · ends ' + hh + ':' + (mi < 10 ? '0' : '') + mi + '</div>';
+    } else {
+      clock = '<div class="tr-clock unk">⏳ time left shows once a Mimic sees the raid arrive in Time B</div>';
     }
-    var h = '<div class="card cn-card tr-card"><div class="head" title="Time left is estimated from the first raider to reach Time B; the server warns once, at thirty minutes left">⚔ Time trials · ' + t.done + '/' + t.of + ' done' + left + '</div>';
+    var h = '<div class="card cn-card tr-card"><div class="head">⚔ Time trials · ' + t.done + '/' + t.of + ' done</div>' + clock;
     for (i = 0; i < rows.length; i++) {
       var r = rows[i], open = _trialOpen(r.id, !!r.here);
-      var count = r.need ? r.kills + '/' + r.need : r.kills + ' kills';
+      var count = r.need ? r.kills + '/' + r.need + (r.need_min ? '+' : '') : r.kills + ' kills';
       // Another room comes from the raid: the highest count any Mimic there reported, its boss, and how many Mimics stand in it.
       var bits = [];
       if (r.kills > 0) bits.push(count);
@@ -68310,7 +68321,7 @@ const TRIALS = [
     mobs: ['an air phoenix noble', 'servitor of xegony'] },
   { id: 'undead', label: 'Undead', emoji: '💀', y: [1000, 1230], need: 14,   boss: 'Rythor of the Undead', shadow: 'Shadow of Rythor',
     mobs: ['an undead guardian', 'an undead protector'] },
-  { id: 'water',  label: 'Water',  emoji: '🌊', y: [725, 1000],  need: 7,    boss: 'Anar of Water',        shadow: 'Shadow of Anar',
+  { id: 'water',  label: 'Water',  emoji: '🌊', y: [725, 1000],  need: 7, needMin: true, boss: 'Anar of Water', shadow: 'Shadow of Anar',
     mobs: ['a deepwater triloun', 'a triloun gatherer'] },
   { id: 'fire',   label: 'Fire',   emoji: '🔥', y: [400, 725],   need: 16,   boss: 'Kazrok of Fire',       shadow: 'Shadow of Kazrok',
     mobs: ['a flame mephit', 'an inferno mephit'] },
@@ -68342,6 +68353,13 @@ function _trialsNoteLine(line, character, now, inZone) {
     if (_ENC_PLAYER_CHAT_RX.test(line)) return;   // a pasted emote is not the zone's
     const r = _trialRec(cl, now);
     r.wall = Math.min(5, r.wall + 1); r.last = now;
+    // The wall prints the moment a trial succeeds, on its LAST death (Phase1*.lua DeathComplete → 223077.lua:1163), so the
+    // trial whose kill this Mimic saw just before is the one that cleared. Kill counts alone cannot say it: Water's 7 is a
+    // floor (Phase1Water.lua:38-46), and a reset re-arms the boss's add waves (:69-76), so a room can need more.
+    if (r.lastKill && now - r.lastKill.at <= TRIALS_WALL_MATCH_MS) {
+      const s = r.t[r.lastKill.id];
+      if (s) s.done_at = now;
+    }
     return;
   }
   const dead = _deadMobNameFromLine(line);
@@ -68354,7 +68372,9 @@ function _trialsNoteLine(line, character, now, inZone) {
   if (hit.boss) s.boss_dead = true;
   else if (dead.toLowerCase() === 'a rock shaped assassin') s.assassins++;
   r.last = now;
+  r.lastKill = { id: hit.id, at: now };
 }
+const TRIALS_WALL_MATCH_MS = 15 * 1000;   // the wall line follows the clearing kill within the same server tick; slack for a slow tail
 // What the card says is coming, from the kill count and the script's thresholds.
 function _trialNext(id, s, done) {
   const k = s ? s.kills : 0;
@@ -68370,7 +68390,8 @@ function _trialNext(id, s, done) {
     if (k < 11) return 'Rythor and protectors open at 11';
     return 'Kill the rest: 14 clears';
   }
-  if (id === 'water') return 'Adds at Anar 90% and 45%; enrages at 20%';   // Phase1Water.lua:94-107 (no add at 20%)
+  if (id === 'water') return k < 7 ? 'Adds at Anar 90% and 45%; enrages at 20%'   // Phase1Water.lua:86-98 (no add at 20%)
+    : 'Kill every add still up: 7 is the least, a reset brings more';                  // :38-46 success needs nothing left alive
   if (id === 'fire') return k < 9 ? 'Kazrok wakes at 9 kills' : 'Adds at Kazrok 75, 50 and 25%';   // Phase1Fire.lua:96-137
   return '';
 }
@@ -68382,11 +68403,12 @@ function _trialsRows(rec, here, bossHp, shared) {
     const own = rec ? rec.t[t.id] : null, sh = shared && shared[t.id] ? shared[t.id] : null;
     const s = own || sh ? { kills: Math.max(own ? own.kills : 0, sh ? sh.kills : 0), assassins: Math.max(own ? own.assassins : 0, sh ? sh.assassins : 0) } : null;
     const kills = s ? s.kills : 0;
-    const done = t.need != null && kills >= t.need ? true : null;
+    // Done only on the zone's success line credited to this trial (here, or by any Mimic in the raid); never from a count.
+    const done = (own && own.done_at) || (sh && sh.done) ? true : null;
     const ownHp = bossHp && bossHp[t.id] != null ? bossHp[t.id] : null;
     const hp = ownHp != null ? ownHp : (sh && sh.hp != null ? sh.hp : null);
-    return { id: t.id, label: t.label, here: here === t.id, kills, need: t.need, next: _trialNext(t.id, s, done === true),
-      boss: { name: t.boss, hp_pct: hp }, done, mimics: sh ? sh.mimics : 0, own_hp: ownHp };
+    return { id: t.id, label: t.label, here: here === t.id, kills, need: t.need, need_min: !!t.needMin, next: _trialNext(t.id, s, done === true),
+      boss: { name: t.boss, hp_pct: hp }, done, own_done: !!(own && own.done_at), mimics: sh ? sh.mimics : 0, own_hp: ownHp };
   });
 }
 function _trialsSnapshot(character, now, ownOnly) {
@@ -68402,7 +68424,8 @@ function _trialsSnapshot(character, now, ownOnly) {
     const clock = _encState.get(cl + '|potimeb');
     if (now - rec.last > TRIALS_KEEP_MS || (clock && clock.state === 'over' && clock.endedAt > rec.last)) { _trials.delete(cl); rec = null; }
   }
-  const zoneAt = _trialsNoteZone(cl, inZone, now);
+  const enc = _encState.get(cl + '|potimeb');
+  const zoneAt = _trialsNoteZone(cl, inZone, now, enc && enc.state === 'over' ? enc.endedAt : 0);
   if (!inZone && !inTimeA && !rec) return null;
   // The pipe's x is the server's y (the FRAMES note above _mapServerXY).
   const sv = inZone ? _mapServerXY(st.loc) : null;
@@ -68416,8 +68439,11 @@ function _trialsSnapshot(character, now, ownOnly) {
   }
   const shared = ownOnly ? null : _trialsSharedFor(now);
   // ≈ the Phase 1 deadline from the earliest arrival this Mimic knows (its own or the raid's); null once it is past.
-  const first = [zoneAt, shared ? shared.zoneAt : null].filter(v => v != null);
-  const endsAt = first.length ? Math.min(...first) + TRIALS_HOUR_MS : null;
+  // Only arrivals inside the current hour count (an older one is the last attempt's).
+  const first = [zoneAt, shared ? shared.zoneAt : null].filter(v => v != null && now - v < TRIALS_HOUR_MS);
+  // The server's own deadline (from its thirty-minute warning, read by the attempt clock) beats the estimate.
+  const exact = enc && enc.state === 'running' && enc.deadlineAt != null && enc.deadlineAt > now ? enc.deadlineAt : null;
+  const endsAt = exact != null ? exact : (first.length ? Math.min(...first) + TRIALS_HOUR_MS : null);
   // Players per room: counted here from the Zeal raid list while in Time B, else the raid's newest count (Time A, the dials).
   const own = inZone ? _trialsHeadcount(now) : null;
   const rows = _trialsRows(rec, here, bossHp, shared ? shared.rows : null);
@@ -68427,7 +68453,7 @@ function _trialsSnapshot(character, now, ownOnly) {
     r.cap = TRIALS_ROOM_CAP;
   }
   return { done: Math.max(rec ? rec.wall : 0, shared ? shared.wall : 0), of: TRIALS.length, shared: !!(shared && Object.keys(shared.rows).length),
-    zone_at: zoneAt, ends_at: endsAt != null && endsAt > now ? endsAt : null, time_a: inTimeA, counted: own ? 'here' : 'raid',
+    zone_at: zoneAt, ends_at: endsAt != null && endsAt > now ? endsAt : null, ends_exact: exact != null, time_a: inTimeA, counted: own ? 'here' : 'raid',
     rows };
 }
 // Players per trial room from the Zeal raid list (every raid member in this zone carries a position; one in another zone
@@ -68470,13 +68496,15 @@ function _trialMarkId(idx, character) {
   for (const c of String(character).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 999983;
   return (idx + 1) * 1000000 + h + 1;
 }
+// Worst case "k16 a12 b100 w5 p18 d z" + 6 base-36 digits = 30 of the store's 32 characters (utils/ringMarks.js TAG_MAX).
 function _trialTag(s, hp, wall, zoneAt, players) {
   let t = 'k' + (s ? s.kills : 0);
   if (s && s.assassins) t += ' a' + s.assassins;
   if (hp != null) t += ' b' + hp;
   if (wall) t += ' w' + wall;
   if (players != null) t += ' p' + players;           // players in this room now, from this Mimic's raid list
-  if (zoneAt) t += ' z' + Math.floor(zoneAt / 1000);   // when this character reached Time B (epoch seconds): the hour's start
+  if (s && s.done_at) t += ' d';                      // this Mimic saw the zone's success line on this trial's last kill
+  if (zoneAt) t += ' z' + Math.floor(zoneAt / 1000).toString(36);   // when this character reached Time B: the hour's start
   return t;
 }
 // The Phase 1 hour (223077.lua: the instance is made at the first dial, Phase 1 is set up 45 s later (:877) and fails
@@ -68487,10 +68515,14 @@ const TRIALS_HOUR_MS = (45 + 3601) * 1000;
 const TRIALS_ROOM_CAP = 18;          // 223077.lua:78 REGION_MAX; the dial refuses a full room (potimea/219053.lua:199)
 const TIME_A_ZONE_ID = 219;          // potimea, where the dials are
 const _trialsZoneIn = new Map();   // character (lower) → { at, seen }
-function _trialsNoteZone(cl, inZone, now) {
+function _trialsNoteZone(cl, inZone, now, endedAt) {
   const z = _trialsZoneIn.get(cl);
   if (!inZone) return z ? z.at : null;
-  if (!z || now - z.seen > 75 * 60 * 1000) { _trialsZoneIn.set(cl, { at: now, seen: now }); return now; }
+  // A new attempt: away a long time, or the old attempt's hour is over (the guild lead, 2026-12-17, attempt 2 showed no
+  // timer: re-entering after a failed hour kept attempt 1's arrival), or the zone said the attempt ended after we arrived.
+  if (!z || now - z.seen > 75 * 60 * 1000 || now - z.at > TRIALS_HOUR_MS || (endedAt && endedAt > z.at)) {
+    _trialsZoneIn.set(cl, { at: now, seen: now }); return now;
+  }
   z.seen = now;
   return z.at;
 }
@@ -68510,8 +68542,11 @@ function _trialsSharedFor(now) {
     if (a != null) o.assassins = Math.max(o.assassins, a);
     if (b != null && b <= 100 && seen > o.hp_at) { o.hp = b; o.hp_at = seen; }
     if (w != null) wall = Math.max(wall, Math.min(5, w));
-    const z = num(/\bz(\d{9,11})\b/);
-    if (z != null && z * 1000 <= now && now - z * 1000 < TRIALS_HOUR_MS + 30 * 60 * 1000) zoneAt = zoneAt == null ? z * 1000 : Math.min(zoneAt, z * 1000);
+    // z: epoch seconds of the reporter's arrival, base 36 since 4.1.39 (decimal from 4.1.37-38); only this hour's count.
+    const zm = tag.match(/\bz([0-9a-z]{5,11})\b/), zs = zm ? (/^\d{9,11}$/.test(zm[1]) ? Number(zm[1]) : parseInt(zm[1], 36)) : null;
+    const d = /\bd\b/.test(tag);
+    if (d) o.done = true;
+    if (zs != null && Number.isFinite(zs) && zs * 1000 <= now + 60000 && now - zs * 1000 < TRIALS_HOUR_MS) zoneAt = zoneAt == null ? zs * 1000 : Math.min(zoneAt, zs * 1000);
     if (m.x != null && m.y != null && now - seen <= TRIALS_HERE_FRESH_MS) o.mimics++;
   }
   return { rows: out, wall, zoneAt };
