@@ -3664,6 +3664,18 @@ function scheduleMidnightSummary(readyClient) {
         console.warn('[midnight] threat snapshot retention skipped:', err?.message);
       }
 
+      // ── Free-guild sweep (DECISIONS §733): commons guilds' fights older than hub_free_keep_days (9) ──
+      // Dry-run (log only) until tuning flag_hub_free_sweep=1. Never touches a guild not on 'commons'.
+      try {
+        const supabase = require('./utils/supabase');
+        if (supabase.isEnabled()) {
+          const tune = await _overlayTuningMap();
+          await require('./utils/hubFreeSweep').run(supabase, tune, { processGuildId: process.env.SUPABASE_GUILD_ID || 'wolfpack' });
+        }
+      } catch (err) {
+        console.log('[midnight] hub free sweep skipped:', err?.message);
+      }
+
       // ── Retention sweep: target_observations ──────────────────────────────
       // Append-on-change, so volume is proportional to target SWITCHES (~5k a
       // raid night), not to time — an order of magnitude below the threat
