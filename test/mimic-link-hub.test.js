@@ -311,13 +311,13 @@ describe('a hub session is a member of its guild and may use only the restricted
 
   it('a paid (managed) guild\'s session is allowed the parse upload, the flag upload, poll and version, and gets 403 hub_scope with a message everywhere else', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    for (const [m, u] of [['POST', '/api/agent/encounter'], ['POST', '/api/agent/pop_flags'], ['GET', '/api/agent/poll?streams=tuning'], ['GET', '/api/agent/latest-version?channel=beta']]) {
+    for (const [m, u] of [['POST', '/api/agent/encounter'], ['POST', '/api/agent/buff_casts'], ['GET', '/api/agent/target-buffs?name=a%20mob'], ['GET', '/api/agent/raid-buff-queue?class=Cleric'], ['POST', '/api/agent/pop_flags'], ['GET', '/api/agent/poll?streams=tuning'], ['GET', '/api/agent/latest-version?channel=beta']]) {
       const r = await call(m, u);
       expect(r.identity, `${m} ${u}`).toBeTruthy();
       expect(r.res.status).toBeNull();
     }
     for (const [m, u] of [
-      ['POST', '/api/agent/chat'], ['POST', '/api/agent/live-state'], ['POST', '/api/agent/buff_casts'], ['POST', '/api/agent/place-bid'],
+      ['POST', '/api/agent/chat'], ['POST', '/api/agent/live-state'], ['GET', '/api/agent/target-casts?name=a%20mob'], ['POST', '/api/agent/place-bid'],
       ['GET', '/api/agent/guild-triggers'], ['GET', '/api/agent/recent-fires'], ['GET', '/api/agent/reporter-poll'],
       ['POST', '/api/agent/tells'], ['GET', '/api/agent/encounter'], ['POST', '/api/agent/poll'], ['POST', '/api/agent/encounter/extra'],
       ['POST', '/api/agent/who-override'], ['GET', '/api/me'], ['POST', '/api/admin/anything'],
@@ -345,7 +345,9 @@ describe('a hub session is a member of its guild and may use only the restricted
       ['POST', '/api/mimic-link/start'], ['POST', '/api/mimic-link/poll'], ['POST', '/api/mimic-link/revoke'],
     ]);
     expect(mimicLink.PAID_HUB_ROUTES.slice(0, mimicLink.FREE_ROUTES.length)).toEqual(mimicLink.FREE_ROUTES);
-    expect(mimicLink.PAID_HUB_ROUTES.slice(mimicLink.FREE_ROUTES.length)).toEqual([['POST', '/api/agent/encounter']]);
+    expect(mimicLink.PAID_HUB_ROUTES.slice(mimicLink.FREE_ROUTES.length)).toEqual([
+      ['POST', '/api/agent/encounter'], ['POST', '/api/agent/buff_casts'], ['GET', '/api/agent/target-buffs'], ['GET', '/api/agent/raid-buff-queue'],
+    ]);
     expect(mimicLink.hubFreeRouteAllowed('POST', '/api/agent/encounter')).toBe(false);
     expect(mimicLink.hubFreeRouteAllowed('POST', '/api/agent/pop_flags')).toBe(true);
     // kills are a later slice: they stay refused for every hub session, free or paid

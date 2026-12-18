@@ -239,6 +239,11 @@ writes.
   as `managed` does; `self_hosted` and a player with no guild stay refused. Free guilds' fights older than tuning
   `hub_free_keep_days` (9) are swept nightly by `utils/hubFreeSweep.js` (encounters, which cascade, plus threat snapshots
   and events), dry-run (log only) until tuning `flag_hub_free_sweep=1`. `test/hub-free-sweep.test.js`.
+- **A hub guild's buff landings (bot 4.1.58, 2026-12-18).** `POST /api/agent/buff_casts`, `GET /api/agent/target-buffs` and
+  `GET /api/agent/raid-buff-queue` are in `PAID_HUB_ROUTES`. `_buffGuildId(identity)` in `index.js` gives every write, read
+  and cache key the session's guild; hub reads use their own relay cache map (`_targetBuffsRelayCacheHub`), skip the
+  name-zone lookup and Wolf Pack's live-state zone map, and never feed the MGB detector. The buff queue returns an empty list
+  to a hub guild for now. `test/hub-buff-landings.test.js`.
 - **raidmimic.com/guilds: a guild's own site, and redirect by default (2026-11-02; `[beta]` page; the guild lead: *"nothing on raidmimic.com should reference
   wolfpack.quest, but we should be able to redirect users to their guild's website at their configuration"*).** `hub_guilds.website_url` (https, 200 characters) and
   `hub_guilds.redirect_members` (default true), migration `20261102230000_hub_guild_site.sql`; an owner or officer sets them on `/guilds/<slug>` (`SiteSettings.tsx`,

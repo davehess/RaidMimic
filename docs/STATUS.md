@@ -113,8 +113,13 @@ next touch one rather than assuming a missing row means a missing doc.
   pool, so a hub guild's pet claims would split Wolf Pack's pet damage (and name its raiders on our parse) whenever both
   charm the same mob type within the hour; a hub upload now neither writes nor reads that map
   (`test/hub-pet-owners-sealed.test.js`). **Bot 4.1.57:** the spell catalog (game data, bot-cached) is now a free route
-  for every hub session, so an outside guild's agent names and matches spells like ours. Still refused to hub guilds:
-  triggers, the trigger relay, chat history, buff landings (each needs guild scoping first). Next: the test bench (scripts/bench, a sealed test guild `rig-test` on production, picked on the Desk
+  for every hub session, so an outside guild's agent names and matches spells like ours. **Bot 4.1.58:** buff landings
+  (the guild lead picked A): a paid or commons hub guild writes `buff_casts` under its own guild_id and reads them back on
+  target-buffs, sealed per guild (`test/hub-buff-landings.test.js`); the buff queue answers a hub guild an empty list until
+  its roster and live state can be scoped. Flame found a hub session could flush Wolf Pack's target-buffs cache (the trim
+  drops every idle entry) and grow the uncapped name-zone memo; hub reads now use their own cache map and skip that lookup.
+  The re-check found the same shape in the spell-name memo: a hub write now uses only names already resolved.
+  Still refused to hub guilds: triggers, the trigger relay, chat history, target-casts, live state, raid roster. Next: the test bench (scripts/bench, a sealed test guild `rig-test` on production, picked on the Desk
   card `raidmimic-test-bench`) to prove it end to end; then arm the sweep after one dry night's log is read.
 
 - **🧪 2026-12-11 — Target Info: "reaches you in ~Ns" beside Distance (Mimic beta, no agent change).** The guild lead:

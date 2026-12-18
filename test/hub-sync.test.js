@@ -193,7 +193,7 @@ describe('requireAgentAuth: free routes for every hub session, the parse upload 
   }
   const FREE = [['POST', '/api/agent/pop_flags'], ['GET', '/api/agent/poll?streams=tuning'], ['GET', '/api/agent/latest-version?channel=beta']];
   const NOT_LISTED = [
-    ['POST', '/api/agent/chat'], ['POST', '/api/agent/live-state'], ['POST', '/api/agent/buff_casts'], ['POST', '/api/agent/place-bid'],
+    ['POST', '/api/agent/chat'], ['POST', '/api/agent/live-state'], ['GET', '/api/agent/target-casts'], ['POST', '/api/agent/place-bid'],
     ['POST', '/api/agent/bosskill'], ['POST', '/api/agent/lockout'], ['POST', '/api/agent/tells'], ['POST', '/api/agent/quarmy'],
     ['POST', '/api/agent/trigger'], ['POST', '/api/agent/who-override'], ['POST', '/api/agent/hail-mark'], ['POST', '/api/agent/rescan-done'],
     ['GET', '/api/agent/guild-triggers'], ['GET', '/api/agent/recent-fires'], ['GET', '/api/agent/reporter-poll'], ['GET', '/api/agent/hail-board'],

@@ -50,7 +50,7 @@ describe('requireAgentAuth: a commons hub guild may upload parses', () => {
   }
   // every route outside FREE_ROUTES and the parse upload: still refused, and named for the lead's decision
   const STILL_PAID = [
-    ['POST', '/api/agent/chat'], ['POST', '/api/agent/buff_casts'], ['POST', '/api/agent/threat-snapshot'],
+    ['POST', '/api/agent/chat'], ['GET', '/api/agent/target-casts'], ['POST', '/api/agent/threat-snapshot'],
     ['POST', '/api/agent/live-state'], ['POST', '/api/agent/raid-roster'], ['POST', '/api/agent/bosskill'],
     ['POST', '/api/agent/lockout'], ['POST', '/api/agent/historical_chat'], ['POST', '/api/agent/tells'],
   ];
