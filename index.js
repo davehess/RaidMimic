@@ -24828,10 +24828,14 @@ async function _handleAgentUpload(req, res) {
   // damage correctly going forward — even across encounters and across uploads
   // from different characters. The persistent map is cleared at midnight.
   const uploadedPetLeaders = encounter.pet_leaders || {};
-  try { addPetOwners(uploadedPetLeaders); } catch {}
+  // The pet-owner map is THIS process's guild's: a hub-guild upload (another guild on Raid Mimic) neither writes its
+  // claims into it nor reads ours, or two guilds charming the same mob type within the hour would split each other's
+  // pet damage and put each other's character names on the parse (found by the test bench, 2026-12-18).
+  const _petMapShared = !identity.hub_guild;
+  if (_petMapShared) { try { addPetOwners(uploadedPetLeaders); } catch {} }
   // Each pet row may carry the spawn id the OWNER's Mimic read off its own Zeal
   // (pet_id). Pooled beside the owner so every DPS HUD's +pet line can show it.
-  try {
+  if (_petMapShared) try {
     const petIds = {};
     for (const p of Array.isArray(encounter.pets) ? encounter.pets : []) {
       const id = Number(p && p.spawn_id);
@@ -24846,7 +24850,7 @@ async function _handleAgentUpload(req, res) {
   // "now" (they're from THIS fight by construction). Never spread the two maps
   // together — that would drop previously-accumulated declarations.
   const petLeaders = {};  // petNameLower → [{o, at}, …]
-  for (const [pet, val] of Object.entries(getPetOwners())) {
+  for (const [pet, val] of Object.entries(_petMapShared ? getPetOwners() : {})) {
     const owners = petOwnerEntries(val);
     if (owners.length) petLeaders[pet.toLowerCase()] = owners;
   }
