@@ -68634,6 +68634,7 @@ function trialsSyncTick(now) {
   if (laneHeads) TRIAL_LANES.forEach((l, j) => marks.push({ id: _trialMarkId(TRIALS.length + j, ch), tag: 'p' + laneHeads[l.id], seen_at: now, by: String(ch) }));
   TRIALS.forEach((t, idx) => {
     const s = rec ? rec.t[t.id] : null, row = snap.rows[idx];
+    if (p2) return;   // Phase 2: the rooms are done; only the three lanes are sent (keeps 30 Mimics at 90 marks, under the 200 cap)
     if (!s && !row.here && !heads) return;   // with a raid list every room is reported: its headcount is news even at 0
     const m = { id: _trialMarkId(idx, ch), tag: _trialTag(s, row.own_hp, rec ? rec.wall : 0, snap.zone_at, heads ? heads[t.id] : null), seen_at: now, by: String(ch) };
     if (row.here && sv) { m.x = Math.round(sv.x); m.y = Math.round(sv.y); }
