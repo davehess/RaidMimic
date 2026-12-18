@@ -104,6 +104,14 @@ next touch one rather than assuming a missing row means a missing doc.
 
 ## The work ledger
 
+- **✅ 2026-12-18 — free guilds on Raid Mimic upload fights and see them (bot 4.1.55, web 2.2.90; DECISIONS §733).** The
+  guild lead: *"They should get the whole product."* Measured first: a guild started on raidmimic.com was refused every
+  parse upload and raidmimic.com had no page for a guild's fights. Now the free `commons` plan uploads like `managed`, a
+  guild's members see https://raidmimic.com/guilds/<slug>/fights and each fight (`[beta]`), and a nightly sweep clears a free
+  guild's fights after 9 days (dry-run, log only, until tuning `flag_hub_free_sweep=1`). Trials: Execution, Flame, Lashing,
+  Hanging not guilty. Next: the test bench (scripts/bench, a sealed test guild `rig-test` on production, picked on the Desk
+  card `raidmimic-test-bench`) to prove it end to end; then arm the sweep after one dry night's log is read.
+
 - **🧪 2026-12-11 — Target Info: "reaches you in ~Ns" beside Distance (Mimic beta, no agent change).** The guild lead:
   *"if we can figure out when a mob will reach you if stationary from calculated runspeed and position can we give how many
   seconds until they reach you in a straight line? for knowing how long a camp out could take you easy"*. Straight-line

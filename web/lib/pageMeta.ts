@@ -386,6 +386,12 @@ export function metaForPath(rawPath: string): PageMeta {
   if (/^\/guilds\/[^/]+\/settings$/.test(path)) {
     return { title: '[beta] Guild settings', description: 'A guild’s raid schedule, roles, jobs, DKP, guest rule and links, edited by its officers. Sign in to open it.' };
   }
+  if (/^\/guilds\/[^/]+\/fights$/.test(path)) {
+    return { title: '[beta] Guild fights', description: 'A guild’s fights on Raid Mimic, newest first, with who was there and who uploaded them. Sign in to open it.' };
+  }
+  if (/^\/guilds\/[^/]+\/fights\/[^/]+$/.test(path)) {
+    return { title: '[beta] Fight', description: 'One fight of a guild on Raid Mimic: the merged player table and who uploaded it. Sign in to open it.' };
+  }
   if (/^\/guilds\/[^/]+$/.test(path)) {
     return { title: '[beta] Guild', description: 'A guild on Raid Mimic: its members, its plan and its invite codes. Sign in to open it.' };
   }

@@ -37,6 +37,19 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'raidmimic-guild-fights-2026-12-18',
+    title: 'Fights for every guild on Raid Mimic',
+    version: 'Bot 4.1.55 · Web 2.2.90',
+    date: '2026-12-18',
+    headline: 'A guild started on raidmimic.com can now upload its raids and see its own fights.',
+    features: [
+      { name: 'Free guilds upload fights', blurb: 'Raiders in a guild on the free plan can upload their fights, merged across everyone\'s Mimic like Wolf Pack\'s are.' },
+      { name: 'Your guild\'s fights', blurb: 'A Fights page on your guild\'s page lists each fight with its result, players and top damage; open one for every player\'s numbers and who uploaded it.' },
+      { name: 'Kept 9 days on the free plan', blurb: 'A free guild\'s fights are kept 9 days, so last week\'s raid is still there while you review it.' },
+    ],
+    fixes: [],
+  },
+  {
     key: 'mimic-3-3-2-2026-12-17',
     title: 'Mimic 3.3.2',
     version: 'Mimic 3.3.2 · Agent 4.1.35 · Web 2.2.89',
