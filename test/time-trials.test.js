@@ -379,3 +379,35 @@ describe('shared tags across versions', () => {
     expect(T.shared(t0).zoneAt).toBe(Math.floor((t0 - 300000) / 1000) * 1000);
   });
 });
+
+describe('Phase 2: three lanes, caps 36 / 18 / 36 (223077.lua:73-78)', () => {
+  const member = (name, serverY, serverX = 40) => ({ name, loc_x: serverY, loc_y: serverX, loc_z: 0 });
+  const wallLine = (now) => T.note(line('Ethereal mists gather at the far wall, causing it fade in and out of focus.'), WHO, now, true);
+  it('after five trials the card is the three lanes, counted from the raid list, with their own caps', () => {
+    standAt(1700);
+    for (let i = 0; i < 5; i++) wallLine(t0 + i);
+    pipe.at = t0; pipe.members = [member('A', 1300), member('B', 1800), member('C', 1100), ...Array.from({ length: 22 }, (_, i) => member('F' + i, 600))];
+    const s = T.snap(WHO, t0);
+    expect(s.phase).toBe(2);
+    expect(s.lanes).toEqual([
+      { id: 'earthair', label: 'Earth + Air', cap: 36, here: true, players: 2 },
+      { id: 'undead', label: 'Undead', cap: 18, here: false, players: 1 },
+      { id: 'waterfire', label: 'Water + Fire', cap: 36, here: false, players: 22 },
+    ]);
+    const h = makeUi().html(s, t0);
+    expect(h).toContain('Phase 2 lanes');
+    expect(h).toContain('>22/36</span>');   // the 22 in water + fire is not "full" against 36
+    expect(h).not.toContain('tr-cap full');
+    expect(h).not.toContain('data-trial-toggle');   // the five rooms are gone
+  });
+  it('the attempt clock\'s phase wins, and the raid\'s lane counts reach a Mimic at the dials', () => {
+    zeal[WHO] = { zone: 219, loc: { x: 0, y: 0, z: 0 } };
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', phase: 2, deadlineAt: null });
+    T.sync.marks = [{ id: T.markId(5, 'Corvale'), tag: 'p30', seen_at: t0 - 5000 }, { id: T.markId(7, 'Corvale'), tag: 'p36', seen_at: t0 - 5000 }];
+    const s = T.snap(WHO, t0);
+    expect(s.lanes.map(l => l.players)).toEqual([30, null, 36]);
+    expect(makeUi().html(s, t0)).toContain('tr-cap full');
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', phase: 3, deadlineAt: null });
+    expect(makeUi().html(T.snap(WHO, t0), t0)).toContain('Plane of Time · phase 3');
+  });
+});
