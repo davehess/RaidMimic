@@ -149,6 +149,13 @@ next touch one rather than assuming a missing row means a missing doc.
   Still refused to hub guilds: triggers, the trigger relay, chat history, target-casts, live state, raid roster. Next: the test bench (scripts/bench, a sealed test guild `rig-test` on production, picked on the Desk
   card `raidmimic-test-bench`) to prove it end to end; then arm the sweep after one dry night's log is read.
 
+- **🧪 2026-12-18 — PoP loot tables per event, with upgrades and wishlist (web, beta preview `?v=b`).** The guild lead, on a
+  per-raid loot table: *"good design for us for upgrades in time, we can add this to our wishlisting."*
+  https://b.wolfpack.quest/pop/events?zone=potimeb&v=b. One table per event, an Upgrade column against the picked
+  character's worn gear (gear finder scoring, `web/lib/popLoot.ts`), and the plan pages' wishlist control. The default page
+  is unchanged. Waiting on the guild lead's pick before it graduates; not yet rendered signed in by a session (no database
+  credentials in the cloud container).
+
 - **🧪 2026-12-11 — Target Info: "reaches you in ~Ns" beside Distance (Mimic beta, no agent change).** The guild lead:
   *"if we can figure out when a mob will reach you if stationary from calculated runspeed and position can we give how many
   seconds until they reach you in a straight line? for knowing how long a camp out could take you easy"*. Straight-line
