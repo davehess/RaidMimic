@@ -46,7 +46,8 @@ export default async function GuildFightPage({ params }: { params: { slug: strin
     .from('contributions')
     .select('id, contributor_character, agent_version, created_at')
     .eq('encounter_id', id)
-    .order('created_at', { ascending: true });
+    .order('created_at', { ascending: true })
+    .limit(100);
 
   const e = enc as unknown as {
     started_at: string; ended_at: string | null; duration_sec: number | null; is_wipe: boolean | null; total_damage: number | null;
