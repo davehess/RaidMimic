@@ -20,6 +20,7 @@ import {
   sortFromParam, type DropLine, type DropRow, type EventResult, type ItemScore, type SortKey,
 } from '@/lib/popEventsScore';
 import { loadEventsData, type EventsData } from './load';
+import LootVariant from './LootVariant';
 
 export const metadata: Metadata = {
   title: '[beta] PoP events',
@@ -29,6 +30,7 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 type Params = { sort?: string; zone?: string; class?: string };
+type Search = Params & { v?: string; char?: string };
 
 const SORT_LABEL: Record<SortKey, string> = {
   value: 'Value per run', best: 'Best item', breadth: 'Classes helped', big: 'Big-drop odds',
@@ -65,9 +67,10 @@ function Bar({ index }: { index: number }) {
   );
 }
 
-export default async function PopEventsPage({ searchParams }: { searchParams: Params }) {
+export default async function PopEventsPage({ searchParams }: { searchParams: Search }) {
   const { data: { user } } = await supabaseServer().auth.getUser();
   if (!user) redirect('/auth/signin?next=/pop/events');
+  const variantB = searchParams.v === 'b';   // the loot-table variant (beta preview)
 
   const cls = classFromToken(searchParams.class);
   const cur: Params = {
@@ -88,6 +91,15 @@ export default async function PopEventsPage({ searchParams }: { searchParams: Pa
           The loot tables did not load ({e instanceof Error ? e.message : 'unknown error'}). Reload in a minute.
         </p>
       </div>
+    );
+  }
+
+  if (variantB) {
+    return (
+      <>
+        <div className="mx-auto max-w-6xl"><NewPageTag note="Variant B: loot tables per event, with an upgrade column and wishlist buttons." /></div>
+        <LootVariant data={data} params={{ zone: searchParams.zone, class: searchParams.class, char: searchParams.char }} userId={user?.id ?? null} />
+      </>
     );
   }
 
