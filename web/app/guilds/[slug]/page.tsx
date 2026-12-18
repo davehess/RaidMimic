@@ -206,6 +206,8 @@ export default async function GuildPage({ params }: { params: { slug: string } }
         </section>
       )}
 
+      <p className="mt-4"><a href={`/guilds/${slug}/fights`} className="inline-flex min-h-11 items-center text-sm">Fights &rarr;</a></p>
+
       <p className="mt-4"><a href={GUILDS_STAY_PATH} className="inline-flex min-h-11 items-center text-sm">&larr; Your guilds</a></p>
     </div>
     </HostFrame>
