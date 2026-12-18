@@ -156,6 +156,12 @@ const FREE_ROUTES = [
 const PAID_HUB_ROUTES = [
   ...FREE_ROUTES,
   ['POST', '/api/agent/encounter'],       // the parse upload: a Pro guild's
+  // Buff landings (the guild lead, 2026-12-18, DECISIONS §733): the write and the two reads Target Info and the buff queue
+  // need. Each handler seals itself to the session's guild (index.js _buffGuildId); target-casts stays closed because
+  // it reads the bot-wide casting relay, which is Wolf Pack's alone until the cast stream opens to hub guilds.
+  ['POST', '/api/agent/buff_casts'],
+  ['GET',  '/api/agent/target-buffs'],
+  ['GET',  '/api/agent/raid-buff-queue'],
 ];
 const _routeIn = (list, method, url) => {
   const path = String(url || '').split(/[?#]/)[0];
