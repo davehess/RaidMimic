@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.38": ["Command Center, Plane of Time: each trial shows how many players are in its room against the cap of 18, orange when nearly full and red when full.", "Standing at the dials in Time A, the trials card shows every room's count from raiders already inside, so you can see a full room before you click."],
   "4.1.37": ["Command Center: Plane of Time trials, one section each. Your room opens by itself; tap any other to open it.", "Every Mimic shares its room's kills and boss health, so leaders see every trial: count, boss, how many Mimics are there, and a check when it clears.", "The header counts the Phase 1 hour down from the first raider to reach Time B.", "After a wipe, press the trial's reset on each Mimic in that room."],
   "4.1.36": ["Command Center: the Plane of Time shows your attempt clock and phase. It reads the hourglass messages the zone prints, so the time left fixes itself at each hourly warning.", "The clock shows no time until the first hourglass message; the zone prints nothing when an attempt starts.", "Encounter clocks ignore chat: someone pasting the Ring of Fire or hourglass message no longer starts or stops your clock."],
   "4.1.35": ["Command Center: the Ring of Fire in Acrylia shows its wave, when the next wave and the next boss wave come, and how many possessed you've killed."],
@@ -39710,6 +39711,10 @@ const COMMAND_HTML = `<!doctype html>
   .tr-card .tr-head{font-size:12px;line-height:1.7;cursor:pointer;user-select:none;color:rgb(230 237 243)}
   .tr-card .tr-sec.here .tr-head{font-weight:700}
   .tr-card .tr-note{font-weight:400;font-size:11px;color:rgb(154 164 173)}
+  /* players in the room against its cap of 18: orange two short of full, red when full (the dial refuses a full room) */
+  .tr-card .tr-cap{font-weight:700;font-size:11px;color:rgb(201 209 217);border:1px solid rgb(48 54 61);border-radius:8px;padding:0 5px;margin-left:4px}
+  .tr-card .tr-cap.near{color:rgb(255 166 87);border-color:rgb(255 166 87)}
+  .tr-card .tr-cap.full{color:rgb(13 17 23);background:rgb(248 113 113);border-color:rgb(248 113 113)}
   .cn-card .cn-line.bad{color:rgb(248 113 113);font-weight:700}
   /* drag/lock/setup chrome — shared pattern. */
   #drag-controls{display:none;position:fixed;top:4px;left:4px;gap:4px;z-index:60}
@@ -40052,9 +40057,10 @@ const COMMAND_HTML = `<!doctype html>
       if (r.kills > 0) bits.push(count);
       if (r.boss && r.boss.hp_pct != null) bits.push((r.boss.name || 'boss').split(' ')[0] + ' ' + r.boss.hp_pct + '%');
       if (r.mimics) bits.push(r.mimics + ' Mimic' + (r.mimics === 1 ? '' : 's') + ' here');
-      var note = r.here ? 'you are here' : (bits.length ? bits.join(' · ') : 'no Mimic there yet');
+      var note = r.here ? 'you are here' : (bits.length ? bits.join(' · ') : (r.players != null ? 'no kills seen yet' : 'no Mimic there yet'));
       h += '<div class="tr-sec' + (r.here ? ' here' : '') + '"><div class="tr-head" role="button" data-wp-interact data-trial-toggle="' + esc(r.id) + '" data-trial-here="' + (r.here ? '1' : '0') + '" title="'
         + (open ? 'Collapse' : 'Expand') + ' this trial">' + (open ? '▾' : '▸') + ' ' + (TRIAL_EMOJI[r.id] || '') + ' ' + esc(r.label)
+        + (r.players != null ? ' <span class="tr-cap' + (r.players >= (r.cap || 18) ? ' full' : r.players >= (r.cap || 18) - 2 ? ' near' : '') + '" title="Players in this room now (the server allows ' + esc(r.cap || 18) + ')">' + esc(r.players) + '/' + esc(r.cap || 18) + '</span>' : '')
         + (r.done ? ' ✓' : '') + (open ? '' : ' <span class="tr-note">· ' + esc(note) + '</span>') + '</div>';
       if (open) {
         var pct = r.need ? Math.max(0, Math.min(100, Math.round(r.kills * 100 / r.need))) : 0;
@@ -68389,6 +68395,7 @@ function _trialsSnapshot(character, now, ownOnly) {
   const k = Object.keys(_zealState || {}).find(c => c.toLowerCase() === cl);
   const st = k ? _zealState[k] : null;
   const inZone = !!st && Number(st.zone) === TRIALS_ZONE_ID;
+  const inTimeA = !!st && Number(st.zone) === TIME_A_ZONE_ID;   // the dials: no kills here, but the raid's room counts show
   let rec = _trials.get(cl) || null;
   if (rec) {
     // The attempt is over (the fail emote, or the clock ran out) after the last trial activity, or nothing happened for 2 h.
@@ -68396,7 +68403,7 @@ function _trialsSnapshot(character, now, ownOnly) {
     if (now - rec.last > TRIALS_KEEP_MS || (clock && clock.state === 'over' && clock.endedAt > rec.last)) { _trials.delete(cl); rec = null; }
   }
   const zoneAt = _trialsNoteZone(cl, inZone, now);
-  if (!inZone && !rec) return null;
+  if (!inZone && !inTimeA && !rec) return null;
   // The pipe's x is the server's y (the FRAMES note above _mapServerXY).
   const sv = inZone ? _mapServerXY(st.loc) : null;
   const here = sv ? _trialIdAtY(sv.y) : null;
@@ -68411,9 +68418,33 @@ function _trialsSnapshot(character, now, ownOnly) {
   // ≈ the Phase 1 deadline from the earliest arrival this Mimic knows (its own or the raid's); null once it is past.
   const first = [zoneAt, shared ? shared.zoneAt : null].filter(v => v != null);
   const endsAt = first.length ? Math.min(...first) + TRIALS_HOUR_MS : null;
+  // Players per room: counted here from the Zeal raid list while in Time B, else the raid's newest count (Time A, the dials).
+  const own = inZone ? _trialsHeadcount(now) : null;
+  const rows = _trialsRows(rec, here, bossHp, shared ? shared.rows : null);
+  for (const r of rows) {
+    const sp = shared && shared.rows[r.id] && shared.rows[r.id].players_at ? shared.rows[r.id].players : null;
+    r.players = own ? own[r.id] : sp;
+    r.cap = TRIALS_ROOM_CAP;
+  }
   return { done: Math.max(rec ? rec.wall : 0, shared ? shared.wall : 0), of: TRIALS.length, shared: !!(shared && Object.keys(shared.rows).length),
-    zone_at: zoneAt, ends_at: endsAt != null && endsAt > now ? endsAt : null,
-    rows: _trialsRows(rec, here, bossHp, shared ? shared.rows : null) };
+    zone_at: zoneAt, ends_at: endsAt != null && endsAt > now ? endsAt : null, time_a: inTimeA, counted: own ? 'here' : 'raid',
+    rows };
+}
+// Players per trial room from the Zeal raid list (every raid member in this zone carries a position; one in another zone
+// carries none). The controller counts the same box (223077.lua:68-76 REGIONS, x -500..1000, y bands; :516-528) and its
+// cap is 18 a room (:78). Only while this character is in Time B and the raid list is fresh; null otherwise.
+function _trialsHeadcount(now) {
+  if (typeof _lastRaidPipe === 'undefined' || !_lastRaidPipe || !Array.isArray(_lastRaidPipe.members) || now - _lastRaidPipe.at > 30000) return null;
+  const out = {};
+  for (const t of TRIALS) out[t.id] = 0;
+  for (const m of _lastRaidPipe.members) {
+    if (m.loc_x == null || m.loc_y == null) continue;
+    const sv = _mapServerXY({ x: m.loc_x, y: m.loc_y, z: m.loc_z });
+    if (!sv || !(sv.x > -500 && sv.x < 1000)) continue;
+    const id = _trialIdAtY(sv.y);
+    if (id) out[id]++;
+  }
+  return out;
 }
 // ↺ on one trial's section: forget its kills (id), or every trial's (no id). The zone's wall count stays: the zone did that.
 function _trialsReset(id) {
@@ -68439,11 +68470,12 @@ function _trialMarkId(idx, character) {
   for (const c of String(character).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 999983;
   return (idx + 1) * 1000000 + h + 1;
 }
-function _trialTag(s, hp, wall, zoneAt) {
+function _trialTag(s, hp, wall, zoneAt, players) {
   let t = 'k' + (s ? s.kills : 0);
   if (s && s.assassins) t += ' a' + s.assassins;
   if (hp != null) t += ' b' + hp;
   if (wall) t += ' w' + wall;
+  if (players != null) t += ' p' + players;           // players in this room now, from this Mimic's raid list
   if (zoneAt) t += ' z' + Math.floor(zoneAt / 1000);   // when this character reached Time B (epoch seconds): the hour's start
   return t;
 }
@@ -68452,6 +68484,8 @@ function _trialTag(s, hp, wall, zoneAt) {
 // it starts, so the hour is estimated from the raid's EARLIEST arrival in Time B: each Mimic notes when its character got
 // there. A character away from the zone over 75 minutes starts a new arrival (a new attempt).
 const TRIALS_HOUR_MS = (45 + 3601) * 1000;
+const TRIALS_ROOM_CAP = 18;          // 223077.lua:78 REGION_MAX; the dial refuses a full room (potimea/219053.lua:199)
+const TIME_A_ZONE_ID = 219;          // potimea, where the dials are
 const _trialsZoneIn = new Map();   // character (lower) → { at, seen }
 function _trialsNoteZone(cl, inZone, now) {
   const z = _trialsZoneIn.get(cl);
@@ -68467,7 +68501,10 @@ function _trialsSharedFor(now) {
     const id = Math.trunc(Number(m && m.id)), idx = Math.floor(id / 1000000) - 1, seen = Number(m && m.seen_at);
     if (!(idx >= 0 && idx < TRIALS.length) || !Number.isFinite(seen) || now - seen > TRIALS_SHARE_FRESH_MS) continue;
     const tag = String(m.tag || ''), num = (rx) => { const x = tag.match(rx); return x ? Number(x[1]) : null; };
-    const t = TRIALS[idx].id, o = out[t] || (out[t] = { kills: 0, assassins: 0, hp: null, hp_at: 0, mimics: 0 });
+    const t = TRIALS[idx].id, o = out[t] || (out[t] = { kills: 0, assassins: 0, hp: null, hp_at: 0, mimics: 0, players: null, players_at: 0 });
+    // players: the NEWEST count wins (people leave a room), and only a count reported in the last 90 s
+    const p = num(/\bp(\d{1,2})\b/);
+    if (p != null && now - seen <= 90 * 1000 && seen > o.players_at) { o.players = p; o.players_at = seen; }
     const k = num(/\bk(\d{1,3})\b/), a = num(/\ba(\d{1,3})\b/), b = num(/\bb(\d{1,3})\b/), w = num(/\bw(\d)\b/);
     if (k != null) o.kills = Math.max(o.kills, k);
     if (a != null) o.assassins = Math.max(o.assassins, a);
@@ -68482,10 +68519,12 @@ function _trialsSharedFor(now) {
 // Every 5 s from the agent's tick: in the Plane of Time, pull the raid's marks and post this Mimic's own.
 function trialsSyncTick(now) {
   if (typeof _ringSyncOn !== 'function' || !_ringSyncOn()) return null;
-  let ch = null;
+  let ch = null, timeA = false;
   for (const c of Object.keys(_zealState || {})) {
     const st = _zealState[c];
-    if (st && now - (st.updatedAt || 0) < 60000 && Number(st.zone) === TRIALS_ZONE_ID) { ch = c; break; }
+    if (!st || !(now - (st.updatedAt || 0) < 60000)) continue;
+    if (Number(st.zone) === TRIALS_ZONE_ID) { ch = c; timeA = false; break; }
+    if (Number(st.zone) === TIME_A_ZONE_ID && !ch) { ch = c; timeA = true; }   // at the dials: read the rooms, send nothing
   }
   if (!ch) return null;
   const S = _trialsSync;
@@ -68499,17 +68538,18 @@ function trialsSyncTick(now) {
       try { const j = JSON.parse(buf.toString('utf8')); if (j && !j.shed && Array.isArray(j.marks)) S.marks = j.marks.slice(0, 200); } catch { /* the next pull asks again */ }
     }, '/ring-marks');
   }
-  if (S.flying || now < S.backoffUntil || now - S.postAt < TRIALS_SYNC_MS) return ch;
+  if (timeA || S.flying || now < S.backoffUntil || now - S.postAt < TRIALS_SYNC_MS) return ch;
   if (typeof _isGuestChar === 'function' && _isGuestChar(ch)) return ch;
   const snap = _trialsSnapshot(ch, now, true);
   const rec = _trials.get(String(ch).toLowerCase());
   if (!snap) return ch;
   const sv = _mapServerXY(_zealState[ch].loc);
+  const heads = snap.counted === 'here' ? _trialsHeadcount(now) : null;
   const marks = [];
   TRIALS.forEach((t, idx) => {
     const s = rec ? rec.t[t.id] : null, row = snap.rows[idx];
-    if (!s && !row.here) return;
-    const m = { id: _trialMarkId(idx, ch), tag: _trialTag(s, row.own_hp, rec ? rec.wall : 0, snap.zone_at), seen_at: now, by: String(ch) };
+    if (!s && !row.here && !heads) return;   // with a raid list every room is reported: its headcount is news even at 0
+    const m = { id: _trialMarkId(idx, ch), tag: _trialTag(s, row.own_hp, rec ? rec.wall : 0, snap.zone_at, heads ? heads[t.id] : null), seen_at: now, by: String(ch) };
     if (row.here && sv) { m.x = Math.round(sv.x); m.y = Math.round(sv.y); }
     marks.push(m);
   });
