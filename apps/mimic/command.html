@@ -43,6 +43,7 @@
   @keyframes flash{from{box-shadow:0 0 8px rgba(248,113,113,0.9)}to{box-shadow:0 0 16px rgba(248,113,113,0.4)}}
   .dt{display:flex;align-items:center;gap:6px;padding:4px 7px;background:rgba(107,33,168,0.5);
     border:1px solid #c084fc;border-radius:5px;margin-bottom:4px;font-size:11px}
+  .encclock span.crit{color:#f87171;font-weight:700}
   .dt.crit,.solro.crit,.coirnav.crit{background:rgba(220,38,38,0.5);border-color:#f87171;animation:flash 0.6s linear infinite alternate}
   .dt .sec{font-size:13px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
   .relv,.solro,.coirnav{display:flex;align-items:center;gap:6px;padding:4px 7px;background:rgba(180,83,9,0.5);
@@ -1077,8 +1078,10 @@
       var dl = v.deadline_at != null ? Math.round((Number(v.deadline_at) - nowMs) / 1000) : null;
       var hms = dl == null ? null : Math.floor(Math.max(0, dl) / 3600) + ':' + String(Math.floor(Math.max(0, dl) % 3600 / 60)).padStart(2, '0') + ':' + String(Math.max(0, dl) % 60).padStart(2, '0');
       var ph = v.phase != null ? ' · phase ' + Number(v.phase) : '';
+      var po = v.phase_open_at != null ? Math.round((Number(v.phase_open_at) - nowMs) / 1000) : null;
+      var opens = po == null ? '' : ' · <span' + (po <= 10 ? ' class="crit"' : '') + '>phase ' + Number(v.next_phase) + (po > 0 ? ' opens in <span class="n">' + mmss(po) + '</span>' : ' opening') + '</span>';
       return '<div class="coirnav encclock' + (dl != null && dl <= 1800 ? ' crit' : '') + '"><span>⏳ ' + label + ph + ' · '
-           + (hms ? 'closes in <span class="n">' + hms + '</span>' : 'time left shows at the next hourglass message') + '</span></div>';
+           + (hms ? 'closes in <span class="n">' + hms + '</span>' : 'time left shows at the next hourglass message') + opens + '</span></div>';
     }
     if (v.state === 'over') return '<div class="coirnav encclock done"><span>' + label + ' over · reached wave ' + (Number(v.wave) || 0) + '</span></div>';
     var parts = ['🔥 ' + label + ' · wave ' + (Number(v.wave) || 0)];
