@@ -15,14 +15,18 @@ const mapBlock = sliceBlock(agentSrc, 'function _mapServerXY(loc) {', '\n}\n');
 const chatRx = sliceBlock(agentSrc, 'const _ENC_PLAYER_CHAT_RX = ', '\n');
 const trialBlock = sliceBlock(agentSrc, 'const TRIALS_ZONE_ID', '// ── end Plane of Time trials');
 
-let zeal, selfT, encState, pipe, T;
+let zeal, selfT, encState, pipe, reqs, T;
 beforeEach(() => {
   zeal = {}; selfT = new Map(); encState = new Map();
   // eslint-disable-next-line no-new-func
   pipe = { at: 0, members: [] };
-  T = new Function('_zealState', '_selfTargets', '_encState', '_lastRaidPipe', deathBlock + '\n' + mapBlock + '\n' + chatRx + '\n' + trialBlock
+  reqs = [];
+  const fakeRequest = (method, query, body, done, endpoint) => { reqs.push({ method, query, body, endpoint }); };   // never answers
+  T = new Function('_zealState', '_selfTargets', '_encState', '_lastRaidPipe', '_ringSyncOn', '_mapSyncRequest', '_isGuestChar',
+    deathBlock + '\n' + mapBlock + '\n' + chatRx + '\n' + trialBlock
     + '\nreturn { note: _trialsNoteLine, rows: _trialsRows, snap: _trialsSnapshot, reset: _trialsReset, at: _trialIdAtY, trials: _trials, TRIALS,'
-    + ' sync: _trialsSync, shared: _trialsSharedFor, tag: _trialTag, markId: _trialMarkId, HOUR: TRIALS_HOUR_MS, heads: _trialsHeadcount };')(zeal, selfT, encState, pipe);
+    + ' sync: _trialsSync, shared: _trialsSharedFor, tag: _trialTag, markId: _trialMarkId, HOUR: TRIALS_HOUR_MS, heads: _trialsHeadcount,'
+    + ' tick: trialsSyncTick };')(zeal, selfT, encState, pipe, () => true, fakeRequest, () => false);
 });
 
 const WHO = 'Aldenmar';
@@ -306,7 +310,8 @@ describe('players per room (cap 18: 223077.lua:78; the dial refuses a full room:
   const member = (name, serverY, serverX = 40) => ({ name, loc_x: serverY, loc_y: serverX, loc_z: 0 });
   it('counts raid members by room from the Zeal raid list, skipping the graveyard, the lobby and other zones', () => {
     pipe.at = t0 - 1000;
-    pipe.members = [member('A', 500), member('B', 600), member('C', 1700), member('D', -141, 851), { name: 'E', loc_x: null, loc_y: null }];
+    pipe.members = [member('A', 500), member('B', 600), member('C', 1700), member('D', -141, 851), { name: 'E', loc_x: null, loc_y: null },
+      member('F', 900, 1200), member('G', 900, -600)];   // F, G: a Water y but outside the controller's x box (-500..1000)
     expect(T.heads(t0)).toEqual({ earth: 1, air: 0, undead: 0, water: 0, fire: 2 });
     pipe.at = t0 - 60000;   // a stale raid list counts nothing
     expect(T.heads(t0)).toBeNull();
@@ -332,5 +337,24 @@ describe('players per room (cap 18: 223077.lua:78; the dial refuses a full room:
     expect(h).toContain('<span class="tr-cap near"');
     expect(h).toContain('>3/18</span>');
     expect((h.match(/tr-cap/g) || []).length).toBe(3);   // no chip without a count
+  });
+});
+
+describe('sharing: who sends what', () => {
+  it('in Time B with a fresh raid list it pulls, then posts all five rooms with their counts; at the dials (Time A) it only pulls', () => {
+    pipe.at = t0; pipe.members = [{ name: 'A', loc_x: 900, loc_y: 40, loc_z: 0 }];
+    zeal[WHO] = { zone: 223, loc: { x: 900, y: 40, z: 0 }, updatedAt: t0 };
+    T.tick(t0);
+    expect(reqs.map(r => r.method)).toEqual(['GET', 'POST']);
+    expect(reqs[0].query).toBe('?zone=potimeb');
+    const marks = reqs[1].body.marks;
+    expect(marks).toHaveLength(5);
+    expect(marks.find(m => Math.floor(m.id / 1e6) - 1 === 3).tag).toMatch(/\bp1\b/);   // Water: one player
+    slain('a flame mephit');   // a counted kill: without the Time A guard this would be posted from the dials
+    reqs.length = 0;
+    T.sync.pulledAt = 0; T.sync.postAt = 0; T.sync.flying = false; T.sync.pulling = false;
+    zeal[WHO] = { zone: 219, loc: { x: 0, y: 0, z: 0 }, updatedAt: t0 };
+    T.tick(t0 + 20000);
+    expect(reqs.map(r => r.method)).toEqual(['GET']);
   });
 });
