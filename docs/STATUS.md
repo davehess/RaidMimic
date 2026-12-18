@@ -148,6 +148,24 @@ next touch one rather than assuming a missing row means a missing doc.
   to send a snare percent per spell. `apps/mimic/targetInfoShared.js` `etaView`, `test/target-info-eta.test.js`. The canvas
   Target Info piece shows no Distance today, so it has no ETA either.
 
+- **🧪 2026-12-18 — Tribunal layout pass and the new art, on beta.** The guild lead's notes on the one-scale map (*"the
+  door is facing the wrong way, the mimic icon is floating, the chests are turned the wrong way. the tables are tuned the
+  wrong way. the tribuna could all be in a line ... put a wall in between the tribunal and the boss battle and the final
+  releases. Move the final releases to the top left around a corner from the boss battle and have it battle the boss to get
+  past it"*): the six judges sit in one line along the Tribunal's back wall; a stone wall with a painted arch separates the
+  Tribunal from the boss room; the boss room runs the gallery's length with the release door in its left wall, and the
+  boss stands in that doorway; the victors' hall sits behind that wall at the top left. Chests and hall tables mirrored to
+  face the room; the Mimic keeper re-seated with its shadow under the base. New painted art from the guild lead's sheets:
+  the stair flight and its railing, the arch, each judge's approve (open hand) and condemn (pointing) pose held after its
+  verdict, and the imp scribe, who writes each verdict, puffs away to read the ruling by the quest board, and comes back.
+  The monk now has two complete outfits (grey / white, and orange with a headband), each with its own standing and attack
+  frames, so a monk no longer changes clothes when it swings. Thirteen more races from the guild lead's sheets (*"more races
+  from EQ ... different classes that make sense for each one"*), each in a class the server allows it (barbarian shaman,
+  erudite enchanter, wood elf ranger, high elf cleric, dark elf necromancer, half elf bard, dwarf paladin, troll shadow
+  knight, ogre and vah shir warriors, halfling druid, gnome magician, iksar monk), front and back, drawn at their size next
+  to a human; the druid and magician join the class list. Walking and attack frames for the races are still to come.
+  `web/app/tribunal/TribunalRoom.tsx`, `paintedKit.tsx`, `officeThemes.tsx`. Not yet on main.
+
 - **✅ 2026-12-17 — the Tribunal is live (web 2.2.88).** The guild lead said put it live: everything in the Tribunal
   entries below (the painted dungeon, the one-way story, findings on screen, the facings, attack frames for four classes,
   the phone camera) is now at `/tribunal` on main; `/office` redirects. Still `[beta]` at the top until the guild lead says

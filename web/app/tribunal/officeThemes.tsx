@@ -84,7 +84,9 @@ function DungeonDesk({ gx, gy, empty }: { gx: number; gy: number; empty: boolean
   const [cx, cy] = toIso(gx + 0.5, gy - 0.2, 36);
   return (
     <>
-      <Prop name="table" x={fx} y={fy} w={150} />
+      {/* mirrored: the painted table's long side runs down-left; the desks stand in rows along the hall (the guild lead,
+          2026-12-18: "the tables are turned the wrong way") */}
+      <g transform={`translate(${fx} ${fy}) scale(-1 1)`}><Prop name="table" x={0} y={0} w={150} /></g>
       <g transform={`translate(${cx} ${cy})`} opacity={empty ? 0.35 : 1}>
         <circle cy="-26" r="19" fill={ART.crystal} opacity=".14" className="fx-glow" />
         <polygon points="0,-46 12,-27 0,-7 -12,-27" fill={ART.crystal} stroke={edge} />
@@ -104,7 +106,7 @@ function DungeonParcel({ gx, gy, kind }: { gx: number; gy: number; kind: 'beta' 
 // Each faces one of six ways, front, back or side, left or right (the guild lead, 2026-12-17: "We need to get each one in
 // different angles").
 function DungeonWorker({ idx = 0 }: { shirt: string; idx?: number }) {
-  return <Figure name={classFigure(CLASSES[(idx * 7) % CLASSES.length], idx)} h={56} {...facingOf(idx)} />;
+  return <Figure name={classFigure(CLASSES[(idx * 3) % CLASSES.length], idx)} h={56} {...facingOf(idx)} />;
 }
 
 function DungeonGm() {

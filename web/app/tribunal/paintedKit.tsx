@@ -61,6 +61,8 @@ export function PaintedWall({ side, at, len, height, arches = [] }: { side: 'lef
 export const PROP_SIZE = {
   table: [296, 246], chest: [180, 178], chestOpen: [188, 212], throne: [192, 292], brazier: [162, 188], barrel: [120, 160],
   banner: [144, 222], stool: [124, 132], board: [198, 244], doorSealed: [202, 302], doorOpen: [244, 302],
+  // the stairwell pieces (2026-12-18): a flight rising up-right, its railing, and an arched doorway for a left-hand wall
+  stairR: [416, 400], railR: [268, 400], arch: [289, 400],
 } as const;
 export type PropName = keyof typeof PROP_SIZE;
 
@@ -73,7 +75,8 @@ export function Prop({ name, x, y, w, opacity }: { name: PropName; x: number; y:
 
 // Figures cut from the character and monster sheets (same art, 2026-12-17), each saved 160 px tall (monsters 300). The
 // many-eyed floating monster on the sheet was left out on purpose: it is too close to another game's own creature.
-export const CLASSES = ['warrior', 'cleric', 'wizard', 'rogue', 'ranger', 'bard', 'enchanter', 'necromancer', 'monk', 'shaman', 'paladin', 'shadowknight'] as const;
+// Fourteen: callers step through it with a multiplier coprime to 14 (officeThemes.tsx, TribunalRoom.tsx), so every class shows.
+export const CLASSES = ['warrior', 'cleric', 'wizard', 'rogue', 'ranger', 'bard', 'enchanter', 'necromancer', 'monk', 'shaman', 'paladin', 'shadowknight', 'druid', 'magician'] as const;
 const FIG_W: Record<string, number> = {
   // standing, front and back (`R`), a matched set (2026-12-17); the front replaced the first character sheets
   warrior: 132, cleric: 116, wizard: 103, rogue: 117, ranger: 115, bard: 96, enchanter: 120, necromancer: 134, monk: 77, shaman: 115,
@@ -87,6 +90,13 @@ const FIG_W: Record<string, number> = {
   gm: 125, judge0: 98, judge1: 95, judge2: 98, judge3: 96, judge4: 95, judge5: 98,
   // the Raid Mimic chest, painted from the logo (2026-12-17): smiling while the lair door is sealed, mouth open in a fight
   mimicSmile: 136, mimicOpen: 130,
+  // each judge on its throne, approving (Y, an open hand with a light) or condemning (N, pointing), 2026-12-18
+  judgeY0: 105, judgeY1: 105, judgeY2: 105, judgeY3: 105, judgeY4: 105, judgeY5: 105,
+  judgeN0: 113, judgeN1: 115, judgeN2: 114, judgeN3: 114, judgeN4: 115, judgeN5: 116,
+  // the imp scribe (2026-12-18): 0 writing, 1 scroll to the floor, 2 startled, 3 vanishing, 4 smoke, 5 appearing, 6 reading
+  // out; `impB<n>` the same facing up-right
+  imp0: 126, imp1: 133, imp2: 139, imp3: 120, imp4: 119, imp5: 125, imp6: 132,
+  impB0: 126, impB1: 134, impB2: 134, impB3: 120, impB4: 122, impB5: 120, impB6: 134,
   // back views, facing up-right (2026-12-17): `<class>B` and `<class>FB`
   warriorB: 133, clericB: 119, wizardB: 113, rogueB: 126, rangerB: 129, bardB: 87, enchanterB: 129, necromancerB: 137, monkB: 92,
   shamanB: 119, paladinB: 140, shadowknightB: 138,
@@ -97,6 +107,29 @@ const FIG_W: Record<string, number> = {
   shamanS: 120, paladinS: 154, shadowknightS: 157,
   warriorFS: 114, clericFS: 113, wizardFS: 103, rogueFS: 127, rangerFS: 128, bardFS: 99, enchanterFS: 123, necromancerFS: 104,
   monkFS: 79, shamanFS: 108, paladinFS: 152, shadowknightFS: 148,
+  // the orange monk's standing set (front, back, walking back, side), male and female
+  monkO: 74, monkOR: 71, monkOB: 81, monkOS: 81, monkOF: 68, monkOFR: 62, monkOFB: 74, monkOFS: 81,
+  // the other races (2026-12-18 sheets), front and back, each in one class it can play (RACES below); sized by FIG_SCALE
+  barbarian: 96, barbarianR: 107, erudite: 89, eruditeR: 95, woodelf: 97, woodelfR: 112, highelf: 97, highelfR: 101,
+  darkelf: 94, darkelfR: 99, halfelf: 78, halfelfR: 74, dwarf: 145, dwarfR: 147, troll: 111, trollR: 117, ogreW: 116,
+  ogreWR: 116, halfling: 122, halflingR: 148, gnome: 140, gnomeR: 138, iksar: 111, iksarR: 120, vahshir: 124, vahshirR: 126,
+};
+// How tall a figure stands next to a human (1): the big races bigger, the small ones smaller. Cut at one scale per sheet,
+// the halfling, gnome and dwarf brought down to their size in the game.
+const FIG_SCALE: Record<string, number> = {
+  barbarian: 1.12, barbarianR: 1.07, erudite: 0.99, eruditeR: 0.94, woodelf: 0.94, woodelfR: 0.9, highelf: 0.99, highelfR: 0.94,
+  darkelf: 1.01, darkelfR: 0.94, halfelf: 0.99, halfelfR: 0.96, dwarf: 0.76, dwarfR: 0.72, troll: 1.19, trollR: 1.16,
+  ogreW: 1.23, ogreWR: 1.19, halfling: 0.62, halflingR: 0.59, gnome: 0.59, gnomeR: 0.59, iksar: 1, iksarR: 0.96,
+  vahshir: 1.04, vahshirR: 1.02,
+};
+// The races each class may be drawn as besides human, from the server's race / class table (classic through Planes of
+// Power) and the race sheets so far (the guild lead, 2026-12-18: "more races from EQ ... different classes that make sense
+// for each one"). The druid and the magician have no human figure yet, so they are always their race. The ogre warrior is
+// `ogreW`: `ogre` is the boss a big change fights.
+const RACES: Record<string, string[]> = {
+  warrior: ['ogreW', 'vahshir'], cleric: ['highelf'], ranger: ['woodelf'], bard: ['halfelf'], enchanter: ['erudite'],
+  necromancer: ['darkelf'], monk: ['iksar'], shaman: ['barbarian'], paladin: ['dwarf'], shadowknight: ['troll'],
+  druid: ['halfling'], magician: ['gnome'],
 };
 
 // Attack frames, one sheet per character (2026-12-17): `<figure>A1..3` facing down-left and `<figure>K1..3` facing up-right
@@ -121,8 +154,12 @@ const ATK: Record<string, [number, number, number]> = {
   // ground ring sits under the feet, so those frames stand a little high.
   rangerA1: [119, 162, 55], rangerA2: [150, 163, 76], rangerA3: [206, 160, 126], rangerK1: [127, 160, 61], rangerK2: [151, 182, 68], rangerK3: [195, 181, 73],
   rangerFA1: [114, 160, 68], rangerFA2: [125, 171, 78], rangerFA3: [216, 160, 143], rangerFK1: [121, 158, 60], rangerFK2: [133, 179, 54], rangerFK3: [219, 176, 73],
-  monkA1: [117, 161, 51], monkA2: [155, 160, 99], monkA3: [154, 167, 64], monkK1: [114, 160, 62], monkK2: [139, 161, 52], monkK3: [152, 163, 68],
-  monkFA1: [112, 160, 51], monkFA2: [141, 161, 87], monkFA3: [147, 166, 67], monkFK1: [105, 159, 62], monkFK2: [125, 162, 38], monkFK3: [148, 161, 64],
+  // the monk in two outfits (2026-12-18 sheets): grey / white like its standing figure, and orange with a headband (`monkO`)
+  // with its own standing set, so a monk no longer changes clothes when it swings
+  monkA1: [99, 156, 58], monkA2: [147, 152, 84], monkA3: [129, 160, 82], monkK1: [99, 155, 59], monkK2: [145, 152, 53], monkK3: [135, 157, 51],
+  monkFA1: [77, 155, 43], monkFA2: [115, 154, 68], monkFA3: [124, 160, 71], monkFK1: [83, 153, 40], monkFK2: [118, 157, 30], monkFK3: [120, 154, 51],
+  monkOA1: [112, 154, 49], monkOA2: [148, 153, 94], monkOA3: [147, 160, 61], monkOK1: [109, 153, 60], monkOK2: [134, 154, 50], monkOK3: [146, 156, 66],
+  monkOFA1: [108, 154, 49], monkOFA2: [136, 156, 84], monkOFA3: [142, 160, 65], monkOFK1: [102, 153, 60], monkOFK2: [121, 156, 37], monkOFK3: [143, 156, 62],
   bardA1: [125, 162, 64], bardA2: [183, 160, 64], bardA3: [161, 160, 66], bardK1: [115, 169, 56], bardK2: [170, 167, 68], bardK3: [137, 168, 103],
   bardFA1: [128, 164, 61], bardFA2: [174, 160, 110], bardFA3: [169, 164, 104], bardFK1: [117, 166, 56], bardFK2: [176, 163, 73], bardFK3: [152, 164, 65],
   clericA1: [151, 199, 69], clericA2: [188, 175, 128], clericA3: [164, 160, 104], clericK1: [139, 185, 68], clericK2: [199, 172, 62], clericK3: [152, 170, 50],
@@ -163,14 +200,27 @@ const SUFFIX = { front: '', back: 'R', walkBack: 'B', side: 'S' } as const;
 // Every class has a female figure. The first female sheet was used only where it read as female (the guild lead,
 // 2026-12-17: the monk, shadow knight and rogue "don't have femininity ... most just added a braid"); those four were redrawn
 // the same day. A class missing from FIG_W's `<class>F` entries falls back to the male figure.
-/** A class figure, female for two in three `n`. Not `n % 2`: the callers pick the class with an odd multiplier mod 12, so
+/** An integer hash that spreads consecutive n (a plain multiply leaves n mod 7 in a fixed pattern). */
+const mix = (n: number) => { let h = Math.imul(n + 1, 0x9e3779b1); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); return (h ^ (h >>> 13)) >>> 0; };
+/** A class figure, female for two in three `n`. Not `n % 2`: the callers pick the class with an odd multiplier mod 14, so
  *  parity followed the class and half the classes could never be drawn female. */
-export const classFigure = (cls: string, n: number) => (n % 3 !== 0 && `${cls}F` in FIG_W ? `${cls}F` : cls);
+export const classFigure = (cls: string, n: number) => {
+  // about three in seven are one of the class's other races (a spread hash of n, since a caller's n for one class shares
+  // its residue mod 14)
+  const races = RACES[cls] ?? [], h = mix(n);
+  if (races.length && (!(cls in FIG_W) || h % 7 < 3)) return races[(h >>> 3) % races.length];
+  // a monk wears one of its two outfits, by its place, so the same worker keeps its clothes. By n / 14, for the same reason
+  // as above.
+  const base = cls === 'monk' && Math.floor(n / 14) % 2 === 0 ? 'monkO' : cls;
+  return n % 3 !== 0 && `${base}F` in FIG_W ? `${base}F` : base;
+};
 const MON_W: Record<string, number> = { golem: 253, automaton: 248, drake: 318, lich: 214, fireling: 225, beetle: 384, ogre: 335 };
 
 /** A character standing with its feet at (0, 0), `h` px tall. */
-export function Figure({ name, h, flip = false, view = 'front' }: { name: string; h: number; flip?: boolean; view?: Facing['view'] }) {
-  const file = `${name}${SUFFIX[view]}` in FIG_W ? `${name}${SUFFIX[view]}` : name;
+export function Figure({ name, h: h0, flip = false, view = 'front' }: { name: string; h: number; flip?: boolean; view?: Facing['view'] }) {
+  // a figure with no walking-away sheet yet (the races) walks away in its standing back view
+  const file = [`${name}${SUFFIX[view]}`, ...(view === 'walkBack' ? [`${name}R`] : [])].find(f => f in FIG_W) ?? name;
+  const h = h0 * (FIG_SCALE[file] ?? 1);
   const w = (FIG_W[file] ?? 120) * (h / 160);
   return <image href={`${SRC}${file}.webp`} x={-w / 2} y={-h} width={w} height={h} preserveAspectRatio="none" transform={flip ? 'scale(-1 1)' : undefined} />;
 }

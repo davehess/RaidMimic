@@ -18,7 +18,7 @@ import type { OfficeParcel } from '@/lib/officeData';
 import { ART } from './officeArt';
 import { Torch } from './officeThemes';
 import { WALL, edge, pts, toIso, type Pt } from './isoKit';
-import { AttackFigure, CLASSES, FRONT, Figure, Monster, attackFrame, PaintedFloor, PaintedWall, Prop, classFigure, facingOf, facingTo, monsterFor, type Facing } from './paintedKit';
+import { AttackFigure, CLASSES, FRONT, Figure, Monster, PROP_SIZE, attackFrame, PaintedFloor, PaintedWall, Prop, classFigure, facingOf, facingTo, monsterFor, type Facing } from './paintedKit';
 
 const COL: Record<Verdict, string> = { p: ART.vp, g: ART.vg, n: ART.vn, '?': ART.vq };
 const SYM: Record<Verdict, string> = { p: '✓', g: '✗', n: '–', '?': '?' };
@@ -35,52 +35,61 @@ const short = (t: string) => t.replace(/\s*\(.*\)\s*$/, '');
 // side leads to a stairwell room, and one flight climbs to the upper floor, which stands one wall height up. The upper floor
 // is a gallery behind the hall's back wall: the Tribunal (the biggest room after the hall) leads straight into the boss room,
 // and that into the victors' hall (the guild lead: "That room should lead directly into the boss battle room, and then into the
-// victor's hall"). Rooms that touch share their edge with no wall between, so the next room shows through; only outside
-// edges get walls.
+// victor's hall"). Only a room's back edges get walls, so nothing in front of the viewer is hidden.
+// Walls between the rooms (the guild lead, 2026-12-18: "put a wall in between the tribunal and the boss battle and the final
+// releases. Move the final releases to the top left around a corner from the boss battle and have it battle the boss to get
+// past it"): the Tribunal's left wall is a stone wall with an arched doorway into the boss room; the boss room's own left wall
+// holds the release door, the boss stands in front of it, and the victors' hall lies behind that wall, around the corner at
+// the top left, set forward so it shows past the wall's end.
 type Box = { gx: number; gy: number; w: number; h: number; z: number };
 const UP = WALL;
 const TRIB: Box = { gx: 12, gy: -6, w: 7, h: 6, z: UP };
-const BOSS: Box = { gx: 5, gy: -6, w: 7, h: 5, z: UP };
-const VICT: Box = { gx: 0, gy: -6, w: 5, h: 5, z: UP };
+const BOSS: Box = { gx: 0, gy: -6, w: 12, h: 5, z: UP };
+const VICT: Box = { gx: -5, gy: -3, w: 5, h: 5, z: UP };
+// The release door in the boss room's left wall, as cells from the wall's front end (gy -1) toward the back.
+const DOOR = { from: 0.1, len: 2.2 };
+// The arched doorway in the Tribunal's left wall: the painted arch covers the wall's front ARCH cells.
+const ARCH = 4.8;
 const WELL: Box = { gx: 12, gy: 0, w: 4, h: 6, z: 0 };
 const HALLWAY: Box = { gx: 10, gy: 2, w: 2, h: 2, z: 0 };
 const onto = (r: Box) => (cx: number, cy: number, z = 0): Pt => toIso(r.gx + cx, r.gy + cy, r.z + z);
 const at = onto(TRIB), la = onto(BOSS), va = onto(VICT), wa = onto(WELL);
 
-// A judge's feet on the floor, in trial order from the left round to the right. They sit in a horseshoe round the middle of
-// the room, facing the champion who stands at its open end (the guild lead, 2026-12-17: "the tribunal should all be sitting
-// facing the middle").
-const MIDDLE: [number, number] = [3.3, 2.7];
-const SEATS: Pt[] = [160, 186, 212, 238, 264, 290].map(deg => {
-  const a = (deg * Math.PI) / 180;
-  return at(MIDDLE[0] + 2.3 * Math.cos(a), MIDDLE[1] + 2.3 * Math.sin(a));
-});
-const SEAT_ORDER = [0, 1, 2, 3, 4, 5].sort((a, b) => SEATS[a][1] - SEATS[b][1] || SEATS[a][0] - SEATS[b][0]);
+// A judge's feet on the floor, in trial order from the back. The six sit in one line along the back wall (the guild lead,
+// 2026-12-18: "the tribunal could all be in a line in this format"), facing out over the room to the champion standing in
+// front of them; the painted judges already face that way.
+const MIDDLE: [number, number] = [3.5, 1.2];
+const SEATS: Pt[] = [0, 1, 2, 3, 4, 5].map(i => at(0.75 + i * 1.1, 1.2));
+const SEAT_ORDER = [0, 1, 2, 3, 4, 5];
+// The imp scribe: beside the last judge while the trial runs; by the quest board, beside the dungeon master, to read it out.
+const IMP_DESK: Pt = at(6.6, 3.5), IMP_BOARD: Pt = toIso(1.1, 2.2);
 
 // Where each shipped release's party stands in the victors' hall (the newest four).
-const VSPOTS: Pt[] = [va(2.5, 1.6), va(1.3, 3.1), va(3.7, 3.1), va(2.5, 4.3)];
+const VSPOTS: Pt[] = [va(2.5, 1.5), va(1.3, 3.0), va(3.7, 3.0), va(2.5, 4.3)];
 
 // The stairwell's one flight: up the room's middle toward the back, from the floor at its front to the Tribunal's front edge
 // (one wall height up). Drawn as STEPS treads, then the walker, then the near railing, so a climber passes behind the bars.
 const FLIGHT = { gx0: 1, gx1: 3, foot: 5.4, head: 0, steps: 10 };
 const stairAt = (t: number): Pt => wa(2, FLIGHT.foot - (FLIGHT.foot - FLIGHT.head) * t, UP * t);
 
-// The walk. STAND: the champion stands at the open end of the judges' horseshoe.
-const HOME: Pt = toIso(9.6, 0.4), STAND: Pt = at(3.3, 5.0);
+// The walk. STAND: the champion stands in front of the judges' line.
+const HOME: Pt = toIso(9.6, 0.4), STAND: Pt = at(3.6, 4.3);
 const UP_STAIRS: Pt[] = [HOME, toIso(9.6, 3), toIso(11, 3), wa(0.6, 3.2), wa(0.6, 5.8), wa(2, 5.8), stairAt(0), stairAt(1), at(3.3, 5.6), STAND];
 /** A walk along points at an even pace: each leg's time from its length. */
 const legs = (pts: Pt[], msPerPx = 3.2): [Pt, number][] =>
   pts.slice(1).map((p, i) => [p, Math.max(160, Math.round(Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]) * msPerPx))]);
-// The boss room: the release queue (chests and the waiting changes) along its back wall on the left, the sealed release door
-// in the back wall on the right, the fight in the front half; out through its open left side into the victors' hall.
-const BOSS_AT: Pt = la(5.2, 2.6);
-const FIGHT: [number, number][] = [[3.2, 3.2], [3.6, 4.1], [2.4, 3.8], [2.9, 4.6]];
+// The boss room: the release queue (the chests and the waiting changes) along its back wall, kept clear of the corner the
+// Tribunal's wall hides; the boss guards the release door in the left wall, so a release fights its way to the victors' hall.
+const BOSS_AT: Pt = la(1.5, 3.9);
+const FIGHT: [number, number][] = [[3.6, 3.3], [3.9, 4.4], [2.9, 2.6], [3.0, 4.7]];
 const fightAt = (k: number): Pt => la(...FIGHT[k % FIGHT.length]);
-const chestAt = (i: number): [number, number] => [1.7 + i * 1.05, 0.6];
-const queueAt = (k: number): Pt => la(1.9 + Math.min(k, 3) * 0.9, 1.7);
-// From the Tribunal into the boss room, and on into the victors' hall, never back through the hall.
-const TO_BOSS: Pt[] = [STAND, at(1.2, 4.4), at(-0.6, 3.4), queueAt(0)];
-const BOSS_EXIT: Pt = la(0.3, 3.4), VDOOR: Pt = va(4.2, 2.6);
+const chestAt = (i: number): [number, number] => [3.4 + i * 1.05, 0.7];
+const queueAt = (k: number): Pt => la(4.4 + Math.min(k, 3) * 0.9, 1.9);
+// From the Tribunal through the arch into the boss room, and on into the victors' hall, never back through the hall.
+const TO_BOSS: Pt[] = [STAND, at(1.4, 3.9), at(-0.6, 3.9), la(9, 2.8), queueAt(0)];
+// Through the release door: its middle, then the victors' side of it, then into the hall.
+const DOOR_CY = BOSS.h - DOOR.from - DOOR.len / 2, VICT_CY = DOOR_CY + BOSS.gy - VICT.gy;
+const BOSS_EXIT: Pt = la(0.4, DOOR_CY), VIN: Pt = va(VICT.w - 0.5, VICT_CY), VDOOR: Pt = va(3.4, VICT_CY + 1.2);
 // A judge's reaction to its verdict, once, and never with reduced motion.
 const JUDGE_CSS = `@media (prefers-reduced-motion: no-preference){.j-yes{animation:j-yes .7s ease-out}.j-no{animation:j-no .6s ease-in-out}}
 @keyframes j-yes{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-9px)}80%{transform:translateY(-4px)}}
@@ -115,9 +124,14 @@ function Title({ p, text }: { p: Pt; text: string }) {
 // room's; its left side is open onto the boss room. The stone face under its front edge is the stairwell's back wall.
 function Room() {
   const back = at(TRIB.w / 2, 0, WALL);
+  // The left wall: plain stone at the back, then the painted arch (its own perspective already runs up-right along a left
+  // wall), its front foot on the wall's front end.
+  const [fx, fy] = at(0, TRIB.h), aw = ARCH * 40, ah = aw * (PROP_SIZE.arch[1] / PROP_SIZE.arch[0]);
   return (
     <>
       <PaintedFloor id="trib" at={at} w={TRIB.w} h={TRIB.h} />
+      <PaintedWall side="left" at={at} len={TRIB.h - ARCH + 0.2} height={WALL} />
+      <image href="/tribunal/arch.webp" x={fx} y={fy - ah} width={aw} height={ah} preserveAspectRatio="none" />
       <PaintedWall side="right" at={at} len={TRIB.w} height={WALL} />
       <Torch x={at(1.4, 0)[0]} y={at(1.4, 0, WALL - 60)[1]} />
       <Torch x={at(5.6, 0)[0]} y={at(5.6, 0, WALL - 60)[1]} />
@@ -140,44 +154,27 @@ function UnderFaces() {
 }
 
 // The hallway off the hall's open right side and the stairwell room it leads to, with its one flight up to the Tribunal.
-// The flight is stone drawn here until its painted pieces come (DECISIONS §729: flight, landing and near railing as separate
-// art); the railing is <StairRail>, drawn after the walker.
+// The flight and its near railing are the painted pieces (2026-12-18 sheet, DECISIONS §729), each fitted to the box the
+// flight fills; the railing is <StairRail>, drawn after the walker so a climber passes behind the bars.
 function Stairwell() {
-  const { gx0, gx1, foot, head, steps } = FLIGHT;
-  const g = (t: number) => foot - (foot - head) * t;
-  const treads: ReactNode[] = [];
-  for (let i = steps - 1; i >= 0; i--) {
-    const t0 = i / steps, t1 = (i + 1) / steps, z1 = UP * t1, z0 = UP * t0;
-    const top = pts([wa(gx0, g(t1), z1), wa(gx1, g(t1), z1), wa(gx1, g(t0), z1), wa(gx0, g(t0), z1)]);
-    const rise = pts([wa(gx0, g(t0), z0), wa(gx1, g(t0), z0), wa(gx1, g(t0), z1), wa(gx0, g(t0), z1)]);
-    treads.push(<g key={i}><polygon points={top} fill={ART.stone} /><polygon points={top} fill="rgba(255,255,255,.12)" />
-      <polygon points={rise} fill={ART.brick2} /><polygon points={rise} fill="rgba(0,0,0,.25)" /></g>);
-  }
-  const stringer = pts([wa(gx1, foot, 0), wa(gx1, head, 0), wa(gx1, head, UP), wa(gx1, foot, UP / steps)]);
+  const { gx0, gx1, foot, head } = FLIGHT;
+  const x0 = wa(gx0, foot)[0], x1 = wa(gx1, head)[0], y0 = wa(gx0, head, UP)[1] - 6, y1 = wa(gx1, foot)[1] + 4;
   return (
     <>
       <PaintedFloor id="hallway" at={onto(HALLWAY)} w={HALLWAY.w} h={HALLWAY.h} />
       <PaintedFloor id="well" at={wa} w={WELL.w} h={WELL.h} />
-      {treads}
-      <polygon points={stringer} fill={ART.brick2} stroke={edge} /><polygon points={stringer} fill="rgba(0,0,0,.4)" />
+      <image href="/tribunal/stairR.webp" x={x0} y={y0} width={x1 - x0} height={y1 - y0} preserveAspectRatio="none" />
     </>
   );
 }
 function StairRail() {
-  const { gx1, foot, head, steps } = FLIGHT;
-  const posts = Array.from({ length: steps / 2 + 1 }, (_, k) => {
-    const t = k / (steps / 2), p = wa(gx1, foot - (foot - head) * t, UP * t);
-    return [p, [p[0], p[1] - 34]] as [Pt, Pt];
-  });
-  return (
-    <g pointerEvents="none">
-      {posts.map(([a, b], k) => <line key={k} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={ART.iron} strokeWidth="3" />)}
-      <polyline points={pts(posts.map(p => p[1]))} fill="none" stroke={ART.iron} strokeWidth="4" strokeLinecap="round" />
-    </g>
-  );
+  const { gx1, foot, head } = FLIGHT;
+  const x0 = wa(gx1, foot)[0] - 8, x1 = wa(gx1, head)[0] + 8, y0 = wa(gx1, head, UP)[1] - 48, y1 = wa(gx1, foot)[1] + 6;
+  return <image href="/tribunal/railR.webp" x={x0} y={y0} width={x1 - x0} height={y1 - y0} preserveAspectRatio="none" pointerEvents="none" />;
 }
 
-// The victors' hall: the left end of the upper gallery, each shipped release's changes standing together under its name.
+// The victors' hall: behind the boss room's left wall, at the top left, each shipped release's changes standing together
+// under its name. It sits behind the hall's left wall, so nothing below its floor shows.
 function Victors({ groups }: { groups: { release: string; members: TribunalCase[] }[] }) {
   return (
     <>
@@ -204,23 +201,23 @@ function Victors({ groups }: { groups: { release: string; members: TribunalCase[
   );
 }
 
-// The boss room: the middle of the upper gallery, between the Tribunal (open on its right) and the victors' hall (open on its
-// left). The release queue waits along its back wall on the left; the release's door is in the back wall on the right.
-function Lair({ open, release, parcels }: { open: boolean; release: string; parcels: OfficeParcel[] }) {
-  const [dx, dy] = la(0, 0);
-  const label = la(5.65, 0, WALL - 4);
+// The boss room: the long middle of the upper gallery, through the arch from the Tribunal. The release queue waits along its
+// back wall; the release's door is in its left wall, with the victors' hall behind it.
+function Lair({ open, fighting, release, parcels }: { open: boolean; fighting: boolean; release: string; parcels: OfficeParcel[] }) {
+  // The release door stands in the left wall, its foot DOOR.from cells back from the wall's front end. The painted door is
+  // drawn for a left-hand wall already (the guild lead, 2026-12-18: "the door is facing the wrong way" on the back wall).
+  const [dx, dy] = la(0, BOSS.h - DOOR.from), dw = DOOR.len * 40;
+  const label = la(0, DOOR_CY, 150);
   return (
     <>
       <PaintedFloor id="lair" at={la} w={BOSS.w} h={BOSS.h} />
       <PaintedWall side="right" at={la} len={BOSS.w} height={WALL} />
+      <PaintedWall side="left" at={la} len={BOSS.h} height={WALL} />
       <Torch x={la(3.4, 0)[0]} y={la(3.4, 0, WALL - 60)[1]} />
-      <Title p={la(BOSS.w / 2, 0, WALL)} text="Boss room" />
-      {/* the release door (painted) in the back wall: sealed with a glowing rune until the release ships, then standing open */}
-      <g transform={`matrix(1 .5 0 1 ${dx} ${dy})`}>
-        {open
-          ? <image href="/tribunal/doorOpen.webp" x={174} y={-128} width={104} height={128} preserveAspectRatio="none" />
-          : <image href="/tribunal/doorSealed.webp" x={182} y={-128} width={88} height={128} preserveAspectRatio="none" />}
-      </g>
+      <Title p={la(5, 0, WALL)} text="Boss room" />
+      {/* the release door: sealed with a glowing rune until the release's boss falls, then standing open */}
+      {(() => { const [pw, ph] = PROP_SIZE[open ? 'doorOpen' : 'doorSealed'], w = open ? dw * pw / PROP_SIZE.doorSealed[0] : dw, h = dw * ph / PROP_SIZE.doorSealed[0];
+        return <image href={`/tribunal/${open ? 'doorOpen' : 'doorSealed'}.webp`} x={dx} y={dy - h} width={w} height={h} preserveAspectRatio="none" />; })()}
       {!open && (
         <g pointerEvents="none">
           <rect x={label[0] - 78} y={label[1] - 30} width="156" height="26" rx="8" fill={ART.pill} />
@@ -228,26 +225,31 @@ function Lair({ open, release, parcels }: { open: boolean; release: string; parc
         </g>
       )}
       {/* the release queue: the newest Mimic releases as chests along the back wall, newest on the left */}
-      {(() => { const [qx, qy] = la(2.6, 0, WALL - 40); return (
+      {(() => { const [qx, qy] = la(5, 0, WALL - 40); return (
         <g pointerEvents="none">
           <rect x={qx - 64} y={qy - 4} width="128" height="22" rx="7" fill={ART.pill} />
           <text x={qx} y={qy + 12} textAnchor="middle" fill={ART.paper} fontSize="14">release queue</text>
         </g>); })()}
       {parcels.slice(0, 4).map((q, i) => {
         const [cx, cy] = chestAt(i), [x, y] = la(cx, cy + 0.3);
+        // mirrored, so the lock faces out of the back wall into the room (the guild lead, 2026-12-18: "the chests are
+        // turned the wrong way")
         return (
-          <g key={q.tag}>
+          <g key={q.tag} transform={`translate(${x} ${y}) scale(-1 1)`}>
             <title>{`${q.kind === 'beta' ? 'Beta' : 'Stable'} ${q.tag}`}</title>
-            <Prop name={q.kind === 'beta' ? 'chest' : 'chestOpen'} x={x} y={y} w={q.kind === 'beta' ? 50 : 52} />
+            <ellipse cy="-1" rx="22" ry="7" fill="rgba(0,0,0,.3)" />
+            <Prop name={q.kind === 'beta' ? 'chest' : 'chestOpen'} x={0} y={0} w={q.kind === 'beta' ? 50 : 52} />
           </g>
         );
       })}
-      {/* the queue's keeper: the Raid Mimic chest at the head of the line, mouth open once the door is */}
-      {(() => { const [x, y] = la(0.7, 0.9); return (
+      {/* the queue's keeper: the Raid Mimic chest at the head of the line, mouth open while its release fights. The painted
+          chest's lowest point is its front corner, so it stands on that corner with its shadow under the whole base (the
+          guild lead, 2026-12-18: "the mimic icon is floating") */}
+      {(() => { const [x, y] = la(2.3, 1.0); return (
         <g transform={`translate(${x} ${y})`} pointerEvents="none">
           <title>Raid Mimic keeps the queue</title>
-          <ellipse cy="2" rx="28" ry="9" fill="rgba(0,0,0,.3)" />
-          <Figure name={open ? 'mimicOpen' : 'mimicSmile'} h={72} />
+          <ellipse cy="-6" rx="34" ry="13" fill="rgba(0,0,0,.35)" />
+          <Figure name={fighting ? 'mimicOpen' : 'mimicSmile'} h={72} />
         </g>); })()}
       {/* tags after every chest, so a nearer chest never covers a farther chest's tag */}
       {parcels.slice(0, 4).map((q, i) => {
@@ -259,14 +261,14 @@ function Lair({ open, release, parcels }: { open: boolean; release: string; parc
   );
 }
 
-// A judge on a stone throne, head at (0,0); the sign above and the name below are drawn by the room.
-// A judge: the painted stone throne with one of the six seated, hooded judges on it (one robe trim each). Local y = 40 is the floor.
-function Judge({ i }: { i: number }) {
+// A judge: the painted stone throne with one of the six seated, hooded judges on it (one robe trim each). Local y = 40 is the
+// floor; the sign above and the name below are drawn by the room.
+// Waiting, it sits still; once its verdict is in, it holds its pose (2026-12-18 sheet): an open hand with a light for a
+// pass, pointing for guilty. The posed sheet draws throne and judge together, sized so the throne matches the idle one.
+function Judge({ i, v }: { i: number; v?: Verdict }) {
+  if (v === 'p' || v === 'g') return <g transform="translate(-6 41)"><Figure name={`judge${v === 'p' ? 'Y' : 'N'}${i % 6}`} h={100} /></g>;
   return (
-    // The six sit facing the middle of the room (the guild lead, 2026-12-17: "the tribunal should all be sitting facing the
-    // middle"): the painted judges face down-left, which is already inward for the three on the right wall; the three on the
-    // left wall are mirrored, throne and all.
-    <g transform={i < 3 ? 'scale(-1 1)' : undefined}>
+    <g>
       <Prop name="throne" x={0} y={40} w={64} />
       <g transform="translate(0 44)"><Figure name={`judge${i % 6}`} h={74} /></g>
     </g>
@@ -339,6 +341,8 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
   const lunge = atk === 2;
   const [hp, setHp] = useState(120);
   const [banner, setBanner] = useState('');
+  // The imp scribe (2026-12-18 sheet): where it is and which frame it shows (paintedKit.tsx FIG_W `imp<n>`).
+  const [imp, setImp] = useState<{ at: 'desk' | 'board'; f: number }>({ at: 'desk', f: 0 });
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const auto = useRef(true);
   const n = cases.length;
@@ -354,6 +358,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
       timers.current.push(id);
     };
     setSigns(TRIALS.map(() => null)); setSay(null); setFight('off'); setWon(false); setHp(120); setBanner(''); setAtk(0);
+    setImp({ at: 'desk', f: 0 });
     setWalkMs(0); setHero(HOME); setHeroOn(true);
     // The next case starts when this one's story ends, not on a fixed clock: a case with many findings takes a minute to read.
     // Never with reduced motion (every delay is 0 there, so it would spin) or once the viewer has used Previous / Next.
@@ -390,12 +395,21 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
       let t = 0;
       f.verdicts.forEach((list, ji) => list.forEach((v, k) => {
         t += 550;
-        later(t, () => { setSay(null); setSigns(s => s.map((o, i) => (i === ji ? { v } : o))); });
+        // the imp writes each verdict down, its scroll a little longer every time
+        later(t, () => { setSay(null); setSigns(s => s.map((o, i) => (i === ji ? { v } : o))); setImp(m => ({ at: 'desk', f: m.f ? 0 : 1 })); });
         for (const said of findingsFor(f, ji, k, v)) {
           later(t, () => setSay({ x: SAY[0], y: SAY[1], text: `${TRIALS[ji]}, ${WORD[v]}: ${said}` }));
           t += 3000;
         }
       }));
+      // The ruling done, the imp vanishes in a puff and reappears by the quest board, beside the dungeon master, to read it
+      // out to the hall; then back to its place by the judges.
+      const puff = (to: 'desk' | 'board', t0: number) => {
+        later(t0, () => setImp(m => ({ ...m, f: 3 }))); later(t0 + 220, () => setImp(m => ({ ...m, f: 4 })));
+        later(t0 + 440, () => setImp({ at: to, f: 4 })); later(t0 + 660, () => setImp({ at: to, f: 5 }));
+        later(t0 + 880, () => setImp({ at: to, f: to === 'board' ? 6 : 0 }));
+      };
+      puff('board', t + 300); puff('desk', t + 4800);
       later(t + 900, () => {
         if (f.end === 'held') { setSay({ x: SAY[0], y: SAY[1], text: 'Trials not yet run. Waiting in the room.' }); setBanner(f.why); next(6000); return; }
         setSay({ x: SAY[0], y: SAY[1], text: 'Not guilty on every trial it faced.' });
@@ -419,7 +433,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
                   // Out through the far door to the victors' hall, where the party joins its release.
                   later(1300, () => {
                     setSay(null); setFight('left'); setHeroOn(true); setWalkMs(0); setHero(fightAt(mine));
-                    walk([[BOSS_EXIT, 900], [VDOOR, 900]], () => { setHeroOn(false); setWon(true); next(5000); });
+                    walk([[BOSS_EXIT, 900], [VIN, 500], [VDOOR, 700]], () => { setHeroOn(false); setWon(true); next(5000); });
                   });
                 });
               });
@@ -455,16 +469,16 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
       <UnderFaces />
       <Stairwell />
       <Victors groups={groups} />
-      <Lair open={fight !== 'off'} release={c.release} parcels={parcels} />
+      <Lair open={fight === 'dead' || fight === 'left'} fighting={fight !== 'off'} release={c.release} parcels={parcels} />
       <Room />
       {SEAT_ORDER.map(i => {
         const [x, y] = SEATS[i], s = signs[i];
         return (
           <g key={i} transform={`translate(${x} ${y - 30})`}>
             {/* a judge reacts to its verdict: a nod for a pass, a shake for guilty (the guild lead, 2026-12-17: "each one can
-                have an animation if they approve or disapprove"; drawn poses replace this when their sheet comes) */}
+                have an animation if they approve or disapprove"), then holds its drawn pose */}
             <g key={s ? s.v : '-'} className={s?.v === 'p' ? 'j-yes' : s?.v === 'g' ? 'j-no' : undefined}>
-              <g transform="scale(.75)"><Judge i={i} /></g>
+              <g transform="scale(.75)"><Judge i={i} v={s?.v} /></g>
             </g>
             {s && (
               <g>
@@ -484,6 +498,12 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
           </g>
         );
       })}
+      {(() => { const [x, y] = imp.at === 'desk' ? IMP_DESK : IMP_BOARD; return (
+        <g transform={`translate(${x} ${y})`} pointerEvents="none">
+          <title>The imp scribe</title>
+          {imp.f !== 4 && <ellipse cy="1" rx="11" ry="4" fill="rgba(0,0,0,.3)" />}
+          <Figure name={`imp${imp.f}`} h={50} />
+        </g>); })()}
       {queued && party.map((m, k) => {
         const [x, y] = queueAt(k);
         return <g key={m.title}><g transform={`translate(${x} ${y})`}><Hero big={false} cls={partyClass(k)} face={facingOf(k + 1)} /></g><Chip x={x} y={y - 30} side={1} text={short(m.title)} /></g>;
