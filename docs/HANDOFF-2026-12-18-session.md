@@ -55,6 +55,10 @@ Private material (the bench's session tokens, anything naming a member) is NOT h
 - Worktree `wt-patch` (`claude/office-live`) holds staged changes from the office → Tribunal move: superseded on main and
   beta, discard.
 - Everything else from the session is on `main`, `beta` or the two pushed `claude/timed-events-*` branches.
+- **Scratchpad backup:** the guild lead's Google Drive, file "RaidMimic cloud session scratchpad (lean) 2026-12-18.tgz"
+  (1.5 MB, 603 files: notes, diffs, scripts, prompts, SQL, quest-script copies, commit messages). Left out on purpose: the
+  two files holding the test guild's session tokens, images and screenshots, full copies of `index.js`, `node_modules`, and
+  public clones (the quests repo, the server source, a repo checkout) that can be fetched again.
 
 ## 5. Capability checks for the new session (run these first)
 This session lost three abilities partway through. Check them before planning work that needs them:
