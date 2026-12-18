@@ -143,6 +143,10 @@ different failure for a raid night) and current egress against the 250 GB. The
 Management API exposes neither. Do not quote an egress figure until someone does.
 
 ## 3. Decisions already made that the wizard must carry
+- **2026-12-18 — every guild gets every feature; plans differ in how long storage-heavy data is kept** (DECISIONS §733): on
+  our hosted service the free plan keeps the fight feed, merged parses, chat and buff landings for a short window (one to
+  seven days, open on the Desk), and each view says so. The window is a hosting-bill number: a self-hosted guild pays for
+  its own storage and should be asked for its own window, defaulting to keep everything.
 - **2026-12-15 — the party relay is capped by connected raiders, and only grouped players connect** (DECISIONS §715-717):
   our relay is one process capped at 650 connected auto raiders (a game server of ~1,200 players), with an alert near the cap.
   Measured cost is egress, about 0.85 GB per full 72-person raid night; capacity (one core, ~25 full raids) binds before
