@@ -223,7 +223,7 @@ for (const label of Object.values(NPCSPECIALATTKS_FLAGS)) {
 // EverQuest class numbers (npc_types.class): the player classes; anything else (merchants, bankers) reads "class N".
 const CLASS_NAMES = { 1: 'warrior', 2: 'cleric', 3: 'paladin', 4: 'ranger', 5: 'shadow knight', 6: 'druid', 7: 'monk', 8: 'bard',
   9: 'rogue', 10: 'shaman', 11: 'necromancer', 12: 'wizard', 13: 'magician', 14: 'enchanter', 15: 'beastlord', 16: 'berserker' };
-const className = (c) => CLASS_NAMES[Number(c)] || ('class ' + c);
+const className = (c) => CLASS_NAMES[Number(c)] || (c == null || c === '' ? 'unknown class' : 'class ' + c);
 
 // NPC id encodes its zone: id = zoneid*1000 + n (#141). Null for junk ids.
 function zoneIdOf(npcId) {
