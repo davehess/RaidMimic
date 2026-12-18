@@ -325,6 +325,9 @@
   .tr-card .tr-sec{border-top:1px solid rgb(48 54 61);padding:2px 0}
   .tr-card .tr-head{font-size:12px;line-height:1.7;cursor:pointer;user-select:none;color:rgb(230 237 243)}
   .tr-card .tr-sec.here .tr-head{font-weight:700}
+  /* a Phase 2 lane row: the same look as a trial header, but not a button (nothing to open) */
+  .tr-card .tr-lane{font-size:12px;line-height:1.7;color:rgb(230 237 243)}
+  .tr-card .tr-sec.here .tr-lane{font-weight:700}
   .tr-card .tr-note{font-weight:400;font-size:11px;color:rgb(154 164 173)}
   /* players in the room against its cap of 18: orange two short of full, red when full (the dial refuses a full room) */
   .tr-card .tr-clock{font-size:14px;font-weight:700;line-height:1.6;color:rgb(230 237 243);font-variant-numeric:tabular-nums}
@@ -680,7 +683,7 @@
       var hl = '<div class="card cn-card tr-card"><div class="head">⚔ Phase 2 lanes · trials ' + t.done + '/' + t.of + ' done</div>' + clock;
       for (i = 0; i < t.lanes.length; i++) {
         var ln = t.lanes[i];
-        hl += '<div class="tr-sec' + (ln.here ? ' here' : '') + '"><div class="tr-head">' + esc(ln.label)
+        hl += '<div class="tr-sec' + (ln.here ? ' here' : '') + '"><div class="tr-lane">' + esc(ln.label)
           + (ln.players != null ? ' <span class="tr-cap' + (ln.players >= ln.cap ? ' full' : ln.players >= ln.cap - 2 ? ' near' : '') + '" title="Players in this lane now (the server allows ' + esc(ln.cap) + ')">' + esc(ln.players) + '/' + esc(ln.cap) + '</span>' : '')
           + (ln.here ? ' <span class="tr-note">· you are here</span>' : (ln.players == null ? ' <span class="tr-note">· no count yet</span>' : '')) + '</div></div>';
       }
