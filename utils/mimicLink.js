@@ -147,6 +147,8 @@ const FREE_ROUTES = [
   ['GET',  '/api/agent/latest-version'],  // update prompts
   ['POST', '/api/agent/pop_flags'],       // flag syncing: the free product (utils/hubSync.js)
   ['POST', '/api/agent/map-sync'],        // spawn-point events, instance copies only for a non-member (utils/mapBoard.js, §718)
+  ['GET',  '/api/agent/spell-catalog'],   // game data (eqemu_spells), bot-cached 1 h, no guild rows: the agent names and
+                                          // matches spells with it (the guild lead, 2026-12-18: free guilds get the product)
   ['POST', '/api/mimic-link/start'],
   ['POST', '/api/mimic-link/poll'],
   ['POST', '/api/mimic-link/revoke'],

@@ -112,7 +112,9 @@ next touch one rather than assuming a missing row means a missing doc.
   Hanging not guilty. **Bot 4.1.56, same day:** the bench's first run showed the bot's charm-pet owner map is one shared
   pool, so a hub guild's pet claims would split Wolf Pack's pet damage (and name its raiders on our parse) whenever both
   charm the same mob type within the hour; a hub upload now neither writes nor reads that map
-  (`test/hub-pet-owners-sealed.test.js`). Next: the test bench (scripts/bench, a sealed test guild `rig-test` on production, picked on the Desk
+  (`test/hub-pet-owners-sealed.test.js`). **Bot 4.1.57:** the spell catalog (game data, bot-cached) is now a free route
+  for every hub session, so an outside guild's agent names and matches spells like ours. Still refused to hub guilds:
+  triggers, the trigger relay, chat history, buff landings (each needs guild scoping first). Next: the test bench (scripts/bench, a sealed test guild `rig-test` on production, picked on the Desk
   card `raidmimic-test-bench`) to prove it end to end; then arm the sweep after one dry night's log is read.
 
 - **🧪 2026-12-11 — Target Info: "reaches you in ~Ns" beside Distance (Mimic beta, no agent change).** The guild lead:

@@ -341,7 +341,8 @@ describe('a hub session is a member of its guild and may use only the restricted
   it('the allowlist is the free routes plus the parse upload, defined in one place; the free routes never include it', () => {
     expect(mimicLink.FREE_ROUTES).toEqual([
       ['GET', '/api/agent/poll'], ['GET', '/api/agent/latest-version'], ['POST', '/api/agent/pop_flags'],
-      ['POST', '/api/agent/map-sync'], ['POST', '/api/mimic-link/start'], ['POST', '/api/mimic-link/poll'], ['POST', '/api/mimic-link/revoke'],
+      ['POST', '/api/agent/map-sync'], ['GET', '/api/agent/spell-catalog'],
+      ['POST', '/api/mimic-link/start'], ['POST', '/api/mimic-link/poll'], ['POST', '/api/mimic-link/revoke'],
     ]);
     expect(mimicLink.PAID_HUB_ROUTES.slice(0, mimicLink.FREE_ROUTES.length)).toEqual(mimicLink.FREE_ROUTES);
     expect(mimicLink.PAID_HUB_ROUTES.slice(mimicLink.FREE_ROUTES.length)).toEqual([['POST', '/api/agent/encounter']]);
