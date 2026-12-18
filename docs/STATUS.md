@@ -122,6 +122,16 @@ next touch one rather than assuming a missing row means a missing doc.
   Still refused to hub guilds: triggers, the trigger relay, chat history, target-casts, live state, raid roster. Next: the test bench (scripts/bench, a sealed test guild `rig-test` on production, picked on the Desk
   card `raidmimic-test-bench`) to prove it end to end; then arm the sweep after one dry night's log is read.
 
+- **🧪 2026-12-18 — timed raid events get their own table (bot 4.1.59; DECISIONS §734).** The guild lead: the Plane of Time
+  countdown *"should go on the boards as well. /live is going to need this data and should be fed from the bot"*. Bot half of
+  the first slice: `POST /api/agent/timed-events` (`utils/raidTimedEvents.js`) keeps one current row per guild, zone and event
+  (`phase_open`, `instance_clock`; zone `potimeb`) in memory, written through to `raid_timed_events` (migration
+  `20261218200000_raid_timed_events.sql`, **not yet applied**, RLS on, no policies); first report wins within 90 s, a higher phase
+  or a phase 60 s past replaces, the newest `instance_clock` wins (through Phase 3 it is the close, from Phase 4 a renewal: `223077.lua:760-783`); a
+  `phase_open` more than 2 min out, or a report 2+ min in the future, is dropped (Trials of Stoning and Lashing); rows swept 24 h past `ends_at`. Shed kind + budget
+  `timed_events` (20/min). Not on the hub route lists, so hub guilds are refused. The agent side is a separate draft.
+  **Next:** the boards and https://wolfpack.quest/live read `snapshot(guildId)` (a GET, not built); `test/raid-timed-events.test.js`.
+
 - **🧪 2026-12-18 — PoP loot tables per event, with upgrades and wishlist (web, beta preview `?v=b`).** The guild lead, on a
   per-raid loot table: *"good design for us for upgrades in time, we can add this to our wishlisting."*
   https://b.wolfpack.quest/pop/events?zone=potimeb&v=b. One table per event, an Upgrade column against the picked
