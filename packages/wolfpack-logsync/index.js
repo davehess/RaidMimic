@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.40": ["Target Info refreshes its stored mob cards for the new same-name rule: an immunity only some bodies of a name have is no longer shown as true for all of them."],
   "4.1.39": ["Plane of Time trials: the Phase 1 hour has its own big line in the trials card, and it restarts for a new attempt.", "Once the zone warns at thirty minutes left, the time shown is exact.", "A trial gets its check only when the zone says it cleared, not from a kill count. Water can need more than 7 kills: a reset brings Anar's adds back."],
   "4.1.38": ["Command Center, Plane of Time: each trial shows how many players are in its room against the cap of 18, orange when nearly full and red when full.", "Standing at the dials in Time A, the trials card shows every room's count from raiders already inside, so you can see a full room before you click."],
   "4.1.37": ["Command Center: Plane of Time trials, one section each. Your room opens by itself; tap any other to open it.", "Every Mimic shares its room's kills and boss health, so leaders see every trial: count, boss, how many Mimics are there, and a check when it clears.", "The header counts the Phase 1 hour down from the first raider to reach Time B.", "After a wipe, press the trial's reset on each Mimic in that room."],
@@ -58801,7 +58802,7 @@ const MOB_PACK_REVALIDATE_MS = 24 * 60 * 60 * 1000;
 // 4.1.1). A pack saved under an older shape is checked again at once instead of waiting out the day: Target Info hid
 // the radii on a zone fetched a few hours before the bot started sending them (the guild lead, 2026-11-16, Plane of
 // Air). The check is the usual etag request, so an unchanged pack costs a 304. Bump it with the bot's version.
-const MOB_PACK_SHAPE = 13;
+const MOB_PACK_SHAPE = 14;
 const MOB_PACK_UNVISITED_MS  = 90 * 24 * 60 * 60 * 1000;
 const MOB_PACK_MAX_BYTES     = 80 * 1024 * 1024;
 let _mobPackIndex = null;               // zone id (string) → { etag, fetchedAt, visitedAt, bytes, pinned, retryAt }
