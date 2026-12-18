@@ -231,9 +231,9 @@ describe('GET /api/agent/target-buffs', () => {
     const req = (p) => (p === './utils/supabase' ? sb : requireBot(p));
     // eslint-disable-next-line no-new-func
     const { _handleAgentTargetBuffs } = new Function('require', 'process', 'mimicLink', '_liveZoneMap', '_nameZoneCount',
-      '_zoneScopeKeepForName', '_idScopeKeep', '_isJunkSpellName', block + '\nreturn { _handleAgentTargetBuffs };')(
+      '_zoneScopeKeepForName', '_idScopeKeep', '_isJunkSpellName', '_buffGuildId', block + '\nreturn { _handleAgentTargetBuffs };')(
       req, process, { requireAgentAuth: async () => ({ discord_id: '1' }) }, async () => new Map(), async () => 1,
-      () => true, () => true, () => false);
+      () => true, () => true, () => false, () => 'wolfpack');
     const ask = async (name = 'A Test Mob') => {
       const res = mkRes();
       await _handleAgentTargetBuffs({ url: '/api/agent/target-buffs?name=' + encodeURIComponent(name), headers: {} }, res);
