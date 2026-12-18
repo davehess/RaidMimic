@@ -61,6 +61,8 @@ export function PaintedWall({ side, at, len, height, arches = [] }: { side: 'lef
 export const PROP_SIZE = {
   table: [296, 246], chest: [180, 178], chestOpen: [188, 212], throne: [192, 292], brazier: [162, 188], barrel: [120, 160],
   banner: [144, 222], stool: [124, 132], board: [198, 244], doorSealed: [202, 302], doorOpen: [244, 302],
+  // the stairwell pieces (2026-12-18): a flight rising up-right, its railing, and an arched doorway for a left-hand wall
+  stairR: [416, 400], railR: [268, 400], arch: [289, 400],
 } as const;
 export type PropName = keyof typeof PROP_SIZE;
 
@@ -87,6 +89,13 @@ const FIG_W: Record<string, number> = {
   gm: 125, judge0: 98, judge1: 95, judge2: 98, judge3: 96, judge4: 95, judge5: 98,
   // the Raid Mimic chest, painted from the logo (2026-12-17): smiling while the lair door is sealed, mouth open in a fight
   mimicSmile: 136, mimicOpen: 130,
+  // each judge on its throne, approving (Y, an open hand with a light) or condemning (N, pointing), 2026-12-18
+  judgeY0: 105, judgeY1: 105, judgeY2: 105, judgeY3: 105, judgeY4: 105, judgeY5: 105,
+  judgeN0: 113, judgeN1: 115, judgeN2: 114, judgeN3: 114, judgeN4: 115, judgeN5: 116,
+  // the imp scribe (2026-12-18): 0 writing, 1 scroll to the floor, 2 startled, 3 vanishing, 4 smoke, 5 appearing, 6 reading
+  // out; `impB<n>` the same facing up-right
+  imp0: 126, imp1: 133, imp2: 139, imp3: 120, imp4: 119, imp5: 125, imp6: 132,
+  impB0: 126, impB1: 134, impB2: 134, impB3: 120, impB4: 122, impB5: 120, impB6: 134,
   // back views, facing up-right (2026-12-17): `<class>B` and `<class>FB`
   warriorB: 133, clericB: 119, wizardB: 113, rogueB: 126, rangerB: 129, bardB: 87, enchanterB: 129, necromancerB: 137, monkB: 92,
   shamanB: 119, paladinB: 140, shadowknightB: 138,
