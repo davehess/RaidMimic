@@ -5324,6 +5324,9 @@ function _pacifyImmuneKnown(targetName) {
     if (!mob || !Array.isArray(mob.specials)) continue;
     sawRow = true;
     if (mob.specials.includes('Immune Pacify')) return true;
+    // Only some bodies of this name are pacify-immune (bot pack 14 lists those in specials_some): the one you lulled may
+    // be one of them, so it counts as immune here, as the old union did. 15 names in one zone split this way.
+    if (Array.isArray(mob.specials_some) && mob.specials_some.some(s => s && s.label === 'Immune Pacify')) return true;
   }
   return sawRow ? false : null;
 }
@@ -19764,7 +19767,9 @@ function _meTargetExtras(st, active, now) {
   try {
     cached = _mobInfoByName.get(_mobInfoCacheKey(st.target_name, zoneId)) || null;
     if (!cached || (now - cached.at) >= MOB_INFO_TTL_MS) fetchMobInfo(st.target_name, active, zoneId);
-    if (cached && cached.mob && Array.isArray(cached.mob.specials)) specials = cached.mob.specials;
+    // An immunity only some bodies of the name carry (bot pack 14, specials_some) still reads as possibly there for the HUD,
+    // as the old union did: "Unslowable" splits across bodies in 4 names.
+    if (cached && cached.mob && Array.isArray(cached.mob.specials)) specials = cached.mob.specials.concat(Array.isArray(cached.mob.specials_some) ? cached.mob.specials_some.map(s => s && s.label).filter(Boolean) : []);
   } catch { void 0; }
   // Level and class, for the line under the target's bar (the guild lead,
   // 2026-09-24: "display level or level range and class under the target's
