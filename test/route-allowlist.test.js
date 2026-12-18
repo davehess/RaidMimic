@@ -103,6 +103,7 @@ describe('route allowlists are deny by default', () => {
     expect([...HUB].sort()).toEqual([
       'GET /api/agent/latest-version',
       'GET /api/agent/poll',
+      'GET /api/agent/spell-catalog',   // game data, open to every hub session (2026-12-18)
       'POST /api/agent/encounter',
       'POST /api/agent/map-sync',
       'POST /api/agent/pop_flags',
