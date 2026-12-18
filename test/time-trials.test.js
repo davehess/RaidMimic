@@ -411,3 +411,17 @@ describe('Phase 2: three lanes, caps 36 / 18 / 36 (223077.lua:73-78)', () => {
     expect(makeUi().html(T.snap(WHO, t0), t0)).toContain('Plane of Time · phase 3');
   });
 });
+
+describe('Phase 2 posts only the lanes', () => {
+  it('three lane marks and no room marks, so the zone stays under the store\'s 200-mark cap', () => {
+    const wall = (now) => T.note(line('Ethereal mists gather at the far wall, causing it fade in and out of focus.'), WHO, now, true);
+    zeal[WHO] = { zone: 223, loc: { x: 1700, y: 40, z: 0 }, updatedAt: t0 };
+    slain('a flame mephit');
+    for (let i = 0; i < 5; i++) wall(t0 + i);
+    pipe.at = t0; pipe.members = [{ name: 'A', loc_x: 1700, loc_y: 40, loc_z: 0 }];
+    T.tick(t0);
+    const post = reqs.find(r => r.method === 'POST');
+    expect(post.body.marks.map(m => Math.floor(m.id / 1e6) - 1)).toEqual([5, 6, 7]);
+    expect(post.body.marks.map(m => m.tag)).toEqual(['p1', 'p0', 'p0']);
+  });
+});
