@@ -214,6 +214,17 @@ function decodeSpecialLabels(special_abilities, npcspecialattks) {
   return out;
 }
 
+// A label is a danger (union across same-name bodies) when its code says so; labels from the legacy letter flags and
+// any label we do not know are treated as dangers too, which keeps the old union behaviour for them.
+const LABEL_IS_DANGER = new Set(Object.values(MOB_SPECIAL_CODES).filter((d) => d.danger).map((d) => d.label));
+for (const label of Object.values(NPCSPECIALATTKS_FLAGS)) {
+  if (!Object.values(MOB_SPECIAL_CODES).some((d) => d.label === label && !d.danger)) LABEL_IS_DANGER.add(label);
+}
+// EverQuest class numbers (npc_types.class): the player classes; anything else (merchants, bankers) reads "class N".
+const CLASS_NAMES = { 1: 'warrior', 2: 'cleric', 3: 'paladin', 4: 'ranger', 5: 'shadow knight', 6: 'druid', 7: 'monk', 8: 'bard',
+  9: 'rogue', 10: 'shaman', 11: 'necromancer', 12: 'wizard', 13: 'magician', 14: 'enchanter', 15: 'beastlord', 16: 'berserker' };
+const className = (c) => CLASS_NAMES[Number(c)] || (c == null || c === '' ? 'unknown class' : 'class ' + c);
+
 // NPC id encodes its zone: id = zoneid*1000 + n (#141). Null for junk ids.
 function zoneIdOf(npcId) {
   const n = Number(npcId);
@@ -350,14 +361,26 @@ function pickAndMergeMobRows(rows, opts) {
   const ordered = cand.slice().sort(_byPrimacy);
   const primary = ordered[0];
 
-  // Rule 5 — union across the CANDIDATE set. Because the ladder above never
-  // mixes tiers, a placeholder's flags can only ever merge with other
-  // placeholders (i.e. only when the mob genuinely has no real body).
-  const specials = [];
+  // Rule 5 — across the CANDIDATE set. Because the ladder above never mixes
+  // tiers, a placeholder's flags can only ever merge with other placeholders
+  // (i.e. only when the mob genuinely has no real body).
+  //   • A DANGER (Summon, Enrage, Rampage…) is a union: if any body of that name does it, warn.
+  //   • Anything else (an immunity, a note) is shown only when EVERY body has it. When only some do, it goes to
+  //     `specials_some` with the classes that have it, never into `specials` as a fact (the guild lead, 2026-12-17,
+  //     Plane of Time Phase 1: "some of these time p1 adds are mezzable when it says they aren't or rootable when it
+  //     says they aren't". "an inferno mephit" is six bodies: the warrior and shadow knight ones are unmezzable but
+  //     rootable, the rogue, wizard and magician ones mezzable but immune to root and snare; the union said both.)
+  const have = new Map();   // label → the candidate rows that carry it, in first-seen order
   for (const a of ordered) {
     for (const label of decodeSpecialLabels(a.row.special_abilities, a.row.npcspecialattks)) {
-      if (!specials.includes(label)) specials.push(label);
+      if (!have.has(label)) have.set(label, []);
+      have.get(label).push(a.row);
     }
+  }
+  const specials = [], specialsSome = [];
+  for (const [label, rowsWith] of have) {
+    if (LABEL_IS_DANGER.has(label) || rowsWith.length === ordered.length) specials.push(label);
+    else specialsSome.push({ label, classes: [...new Set(rowsWith.map((r) => className(r.class)))], n: rowsWith.length, of: ordered.length });
   }
 
   return {
@@ -368,6 +391,7 @@ function pickAndMergeMobRows(rows, opts) {
     // different) and say so instead of showing the winner's class as fact.
     candidates: ordered.map((a) => a.row),
     specials,
+    specials_some: specialsSome,
     scope,
     variants: ordered.length,
     total: annotated.length,

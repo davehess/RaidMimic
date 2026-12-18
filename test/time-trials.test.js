@@ -74,23 +74,21 @@ describe('kill counting (names are unique per trial)', () => {
     T.note(line('a flame mephit died.'), WHO, t0, true);
     expect(row('fire').kills).toBe(1);
   });
-  it('done only at the success count: fire 16, undead 14, water 7, air 9; earth never', () => {
+  it('done only when the zone\'s success line follows a trial\'s last kill, never from a count (Water 7 is a floor)', () => {
+    const wall = (now) => T.note(line('Ethereal mists gather at the far wall, causing it fade in and out of focus.'), WHO, now, true);
     standAt(900);
-    for (let i = 0; i < 15; i++) slain('a flame mephit');
-    expect(row('fire').done).toBeNull();
-    slain('Kazrok of Fire');
-    expect(row('fire').done).toBe(true);
-    for (let i = 0; i < 7; i++) slain('a deepwater triloun');
-    expect(row('water').done).toBe(true);
-    for (let i = 0; i < 14; i++) slain('an undead guardian');
-    expect(row('undead').done).toBe(true);
-    for (let i = 0; i < 8; i++) slain('Servitor of Xegony');
-    expect(row('air').done).toBeNull();
-    slain('Neimon of Air');
-    expect(row('air').done).toBe(true);
-    for (let i = 0; i < 30; i++) slain('a rock shaped assassin');
-    expect(row('earth').done).toBeNull();
-    expect(row('earth').need).toBeNull();
+    for (let i = 0; i < 7; i++) slain('a deepwater triloun', t0 + i);
+    expect(row('water').done).toBeNull();   // 7/7 with an add still up was the 2026-12-17 attempt-2 bug
+    slain('a deepwater triloun', t0 + 100);
+    wall(t0 + 1100);
+    expect(row('water', t0 + 1200)).toMatchObject({ done: true, kills: 8, need_min: true });
+    slain('a flame mephit', t0 + 2000);
+    wall(t0 + 2000 + 16000);   // too long after the last kill: not credited to anyone
+    expect(row('fire', t0 + 20000).done).toBeNull();
+    for (let i = 0; i < 30; i++) slain('a rock shaped assassin', t0 + 30000);
+    wall(t0 + 31000);
+    expect(row('earth', t0 + 32000).done).toBe(true);
+    expect(row('earth', t0 + 32000).need).toBeNull();
   });
   it('the wall message counts trials done, capped at 5, and not a pasted emote', () => {
     standAt(900);
@@ -177,7 +175,7 @@ describe('lifetime, reset', () => {
     standAt(900);
     const s = T.snap(WHO, t0);
     expect(s.rows.map(r => r.id)).toEqual(['earth', 'air', 'undead', 'water', 'fire']);
-    expect(Object.keys(s.rows[0]).sort()).toEqual(['boss', 'cap', 'done', 'here', 'id', 'kills', 'label', 'mimics', 'need', 'next', 'own_hp', 'players']);
+    expect(Object.keys(s.rows[0]).sort()).toEqual(['boss', 'cap', 'done', 'here', 'id', 'kills', 'label', 'mimics', 'need', 'need_min', 'next', 'own_done', 'own_hp', 'players']);
     expect(s.of).toBe(5);
   });
 });
@@ -273,7 +271,7 @@ describe('shared across the raid (ring-marks zone potimeb)', () => {
     expect(T.markId(0, 'Brackwyn')).not.toBe(T.markId(0, 'Corvale'));
     const tag = T.tag({ kills: 16, assassins: 12 }, 100, 5, t0);
     expect(tag.length).toBeLessThanOrEqual(32);
-    expect(tag).toBe('k16 a12 b100 w5 z' + Math.floor(t0 / 1000));
+    expect(tag).toBe('k16 a12 b100 w5 z' + Math.floor(t0 / 1000).toString(36));
   });
   it('takes the highest count per trial, the newest boss health, the most walls and the earliest arrival; stale reports drop out', () => {
     T.sync.marks = [mk(0, 'Brackwyn', 'k5 a3 b80 z' + Math.floor((t0 - 600000) / 1000), 30000, true),
@@ -295,13 +293,18 @@ describe('shared across the raid (ring-marks zone potimeb)', () => {
     const h = makeUi().html(T.snap(WHO, t0), t0);
     expect(h).toContain('· 7 kills · Terlok 64% · 1 Mimic here');
   });
-  it('the header counts the hour down from the earliest arrival, and drops it once it is past', () => {
+  it('the clock counts the hour from the earliest arrival, restarts for a new attempt, and takes the server deadline when known', () => {
     standAt(900);
     T.snap(WHO, t0 - 60000);   // arrived a minute ago
     const s = T.snap(WHO, t0);
     expect(s.ends_at).toBe(t0 - 60000 + T.HOUR);
     expect(makeUi().html(s, t0)).toContain('≈' + Math.floor((T.HOUR - 60000) / 60000) + ':');
-    expect(T.snap(WHO, t0 - 60000 + T.HOUR + 1).ends_at).toBeNull();
+    // past the hour a return to Time B is a new attempt: the hour starts again (attempt 2 showed no timer, 2026-12-17)
+    const later = t0 - 60000 + T.HOUR + 1;
+    expect(T.snap(WHO, later).ends_at).toBe(later + T.HOUR);
+    // the server's own deadline (the thirty-minute warning) beats the estimate
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', deadlineAt: later + 1800000 });
+    expect(T.snap(WHO, later + 1000)).toMatchObject({ ends_at: later + 1800000, ends_exact: true });
   });
 });
 
@@ -356,5 +359,69 @@ describe('sharing: who sends what', () => {
     zeal[WHO] = { zone: 219, loc: { x: 0, y: 0, z: 0 }, updatedAt: t0 };
     T.tick(t0 + 20000);
     expect(reqs.map(r => r.method)).toEqual(['GET']);
+  });
+});
+
+describe('shared tags across versions', () => {
+  it('reads the raid\'s done flag and the arrival in base 36 (4.1.39) or decimal (4.1.37-38), and ignores an arrival from a past hour', () => {
+    const z36 = Math.floor((t0 - 300000) / 1000).toString(36), z10 = String(Math.floor((t0 - 600000) / 1000));
+    const old = Math.floor((t0 - T.HOUR - 60000) / 1000).toString(36);
+    T.sync.marks = [{ id: T.markId(3, 'Corvale'), tag: 'k8 d z' + z36, seen_at: t0 - 1000 },
+      { id: T.markId(4, 'Rethlan'), tag: 'k3 z' + z10, seen_at: t0 - 1000 },
+      { id: T.markId(0, 'Brackwyn'), tag: 'k1 z' + old, seen_at: t0 - 1000 }];
+    const s = T.shared(t0);
+    expect(s.rows.water.done).toBe(true);
+    expect(s.rows.fire.done).toBeUndefined();
+    expect(s.zoneAt).toBe(Math.floor((t0 - 600000) / 1000) * 1000);   // the earliest of this hour; the past hour's is dropped
+    standAt(500);
+    expect(row('water')).toMatchObject({ done: true, own_done: false });
+    T.sync.marks = [{ id: T.markId(3, 'Corvale'), tag: 'k8 d z' + z36, seen_at: t0 - 1000 }];   // base 36 alone
+    expect(T.shared(t0).zoneAt).toBe(Math.floor((t0 - 300000) / 1000) * 1000);
+  });
+});
+
+describe('Phase 2: three lanes, caps 36 / 18 / 36 (223077.lua:73-78)', () => {
+  const member = (name, serverY, serverX = 40) => ({ name, loc_x: serverY, loc_y: serverX, loc_z: 0 });
+  const wallLine = (now) => T.note(line('Ethereal mists gather at the far wall, causing it fade in and out of focus.'), WHO, now, true);
+  it('after five trials the card is the three lanes, counted from the raid list, with their own caps', () => {
+    standAt(1700);
+    for (let i = 0; i < 5; i++) wallLine(t0 + i);
+    pipe.at = t0; pipe.members = [member('A', 1300), member('B', 1800), member('C', 1100), ...Array.from({ length: 22 }, (_, i) => member('F' + i, 600))];
+    const s = T.snap(WHO, t0);
+    expect(s.phase).toBe(2);
+    expect(s.lanes).toEqual([
+      { id: 'earthair', label: 'Earth + Air', cap: 36, here: true, players: 2 },
+      { id: 'undead', label: 'Undead', cap: 18, here: false, players: 1 },
+      { id: 'waterfire', label: 'Water + Fire', cap: 36, here: false, players: 22 },
+    ]);
+    const h = makeUi().html(s, t0);
+    expect(h).toContain('Phase 2 lanes');
+    expect(h).toContain('>22/36</span>');   // the 22 in water + fire is not "full" against 36
+    expect(h).not.toContain('tr-cap full');
+    expect(h).not.toContain('data-trial-toggle');   // the five rooms are gone
+  });
+  it('the attempt clock\'s phase wins, and the raid\'s lane counts reach a Mimic at the dials', () => {
+    zeal[WHO] = { zone: 219, loc: { x: 0, y: 0, z: 0 } };
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', phase: 2, deadlineAt: null });
+    T.sync.marks = [{ id: T.markId(5, 'Corvale'), tag: 'p30', seen_at: t0 - 5000 }, { id: T.markId(7, 'Corvale'), tag: 'p36', seen_at: t0 - 5000 }];
+    const s = T.snap(WHO, t0);
+    expect(s.lanes.map(l => l.players)).toEqual([30, null, 36]);
+    expect(makeUi().html(s, t0)).toContain('tr-cap full');
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', phase: 3, deadlineAt: null });
+    expect(makeUi().html(T.snap(WHO, t0), t0)).toContain('Plane of Time · phase 3');
+  });
+});
+
+describe('Phase 2 posts only the lanes', () => {
+  it('three lane marks and no room marks, so the zone stays under the store\'s 200-mark cap', () => {
+    const wall = (now) => T.note(line('Ethereal mists gather at the far wall, causing it fade in and out of focus.'), WHO, now, true);
+    zeal[WHO] = { zone: 223, loc: { x: 1700, y: 40, z: 0 }, updatedAt: t0 };
+    slain('a flame mephit');
+    for (let i = 0; i < 5; i++) wall(t0 + i);
+    pipe.at = t0; pipe.members = [{ name: 'A', loc_x: 1700, loc_y: 40, loc_z: 0 }];
+    T.tick(t0);
+    const post = reqs.find(r => r.method === 'POST');
+    expect(post.body.marks.map(m => Math.floor(m.id / 1e6) - 1)).toEqual([5, 6, 7]);
+    expect(post.body.marks.map(m => m.tag)).toEqual(['p1', 'p0', 'p0']);
   });
 });

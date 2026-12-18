@@ -47,6 +47,6 @@ describe('mob-info slow_mitigation', () => {
     expect(queries[0]).toMatch(/,slow_mitigation,aggroradius,assistradius,attack_delay,attack_count&limit=200/);
   });
   it('the zone pack shape moved so cached packs rebuild', () => {
-    expect(stripJs(SRC)).toMatch(/const _MOB_PACK_VERSION = 13;/);
+    expect(stripJs(SRC)).toMatch(/const _MOB_PACK_VERSION = 14;/);
   });
 });
