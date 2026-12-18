@@ -74,23 +74,21 @@ describe('kill counting (names are unique per trial)', () => {
     T.note(line('a flame mephit died.'), WHO, t0, true);
     expect(row('fire').kills).toBe(1);
   });
-  it('done only at the success count: fire 16, undead 14, water 7, air 9; earth never', () => {
+  it('done only when the zone\'s success line follows a trial\'s last kill, never from a count (Water 7 is a floor)', () => {
+    const wall = (now) => T.note(line('Ethereal mists gather at the far wall, causing it fade in and out of focus.'), WHO, now, true);
     standAt(900);
-    for (let i = 0; i < 15; i++) slain('a flame mephit');
-    expect(row('fire').done).toBeNull();
-    slain('Kazrok of Fire');
-    expect(row('fire').done).toBe(true);
-    for (let i = 0; i < 7; i++) slain('a deepwater triloun');
-    expect(row('water').done).toBe(true);
-    for (let i = 0; i < 14; i++) slain('an undead guardian');
-    expect(row('undead').done).toBe(true);
-    for (let i = 0; i < 8; i++) slain('Servitor of Xegony');
-    expect(row('air').done).toBeNull();
-    slain('Neimon of Air');
-    expect(row('air').done).toBe(true);
-    for (let i = 0; i < 30; i++) slain('a rock shaped assassin');
-    expect(row('earth').done).toBeNull();
-    expect(row('earth').need).toBeNull();
+    for (let i = 0; i < 7; i++) slain('a deepwater triloun', t0 + i);
+    expect(row('water').done).toBeNull();   // 7/7 with an add still up was the 2026-12-17 attempt-2 bug
+    slain('a deepwater triloun', t0 + 100);
+    wall(t0 + 1100);
+    expect(row('water', t0 + 1200)).toMatchObject({ done: true, kills: 8, need_min: true });
+    slain('a flame mephit', t0 + 2000);
+    wall(t0 + 2000 + 16000);   // too long after the last kill: not credited to anyone
+    expect(row('fire', t0 + 20000).done).toBeNull();
+    for (let i = 0; i < 30; i++) slain('a rock shaped assassin', t0 + 30000);
+    wall(t0 + 31000);
+    expect(row('earth', t0 + 32000).done).toBe(true);
+    expect(row('earth', t0 + 32000).need).toBeNull();
   });
   it('the wall message counts trials done, capped at 5, and not a pasted emote', () => {
     standAt(900);
@@ -177,7 +175,7 @@ describe('lifetime, reset', () => {
     standAt(900);
     const s = T.snap(WHO, t0);
     expect(s.rows.map(r => r.id)).toEqual(['earth', 'air', 'undead', 'water', 'fire']);
-    expect(Object.keys(s.rows[0]).sort()).toEqual(['boss', 'cap', 'done', 'here', 'id', 'kills', 'label', 'mimics', 'need', 'next', 'own_hp', 'players']);
+    expect(Object.keys(s.rows[0]).sort()).toEqual(['boss', 'cap', 'done', 'here', 'id', 'kills', 'label', 'mimics', 'need', 'need_min', 'next', 'own_done', 'own_hp', 'players']);
     expect(s.of).toBe(5);
   });
 });
@@ -273,7 +271,7 @@ describe('shared across the raid (ring-marks zone potimeb)', () => {
     expect(T.markId(0, 'Brackwyn')).not.toBe(T.markId(0, 'Corvale'));
     const tag = T.tag({ kills: 16, assassins: 12 }, 100, 5, t0);
     expect(tag.length).toBeLessThanOrEqual(32);
-    expect(tag).toBe('k16 a12 b100 w5 z' + Math.floor(t0 / 1000));
+    expect(tag).toBe('k16 a12 b100 w5 z' + Math.floor(t0 / 1000).toString(36));
   });
   it('takes the highest count per trial, the newest boss health, the most walls and the earliest arrival; stale reports drop out', () => {
     T.sync.marks = [mk(0, 'Brackwyn', 'k5 a3 b80 z' + Math.floor((t0 - 600000) / 1000), 30000, true),
@@ -295,13 +293,18 @@ describe('shared across the raid (ring-marks zone potimeb)', () => {
     const h = makeUi().html(T.snap(WHO, t0), t0);
     expect(h).toContain('· 7 kills · Terlok 64% · 1 Mimic here');
   });
-  it('the header counts the hour down from the earliest arrival, and drops it once it is past', () => {
+  it('the clock counts the hour from the earliest arrival, restarts for a new attempt, and takes the server deadline when known', () => {
     standAt(900);
     T.snap(WHO, t0 - 60000);   // arrived a minute ago
     const s = T.snap(WHO, t0);
     expect(s.ends_at).toBe(t0 - 60000 + T.HOUR);
     expect(makeUi().html(s, t0)).toContain('≈' + Math.floor((T.HOUR - 60000) / 60000) + ':');
-    expect(T.snap(WHO, t0 - 60000 + T.HOUR + 1).ends_at).toBeNull();
+    // past the hour a return to Time B is a new attempt: the hour starts again (attempt 2 showed no timer, 2026-12-17)
+    const later = t0 - 60000 + T.HOUR + 1;
+    expect(T.snap(WHO, later).ends_at).toBe(later + T.HOUR);
+    // the server's own deadline (the thirty-minute warning) beats the estimate
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', deadlineAt: later + 1800000 });
+    expect(T.snap(WHO, later + 1000)).toMatchObject({ ends_at: later + 1800000, ends_exact: true });
   });
 });
 
