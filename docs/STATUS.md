@@ -115,6 +115,12 @@ next touch one rather than assuming a missing row means a missing doc.
   raid's earliest arrival in Time B, since the script prints nothing at the start. Open: an in-game trial reset is not seen
   (press ↺ on each Mimic in that room); death lines out of range are missed unless a Mimic stands in that room; the store's
   200-mark zone cap allows about 40 raiders reporting all five trials (Flame note). `test/time-trials.test.js`.
+  **Players per room (agent 4.1.38, beta, the guild lead 2026-12-17: "track how many people are in each area so we don't
+  intrude"):** each section's header shows n/18 from the Zeal raid list (every raid member in Time B carries a position;
+  same box as the controller, `223077.lua:68-76, 516-528`), orange at 16, red at 18. Time B Mimics post the counts; a Mimic
+  at the dials in Time A reads them. Per the scripts: the dial refuses a full room ("The energy has been drained from this
+  portal", `potimea/219053.lua:199`, counting dials of the last minute too), and a room over 18 boots its LATEST arrivals,
+  not the first (`223077.lua:579-596`, sorted by zone-in time, removed from the end), checked every 20 s.
 - **🧪 2026-12-17 — Each Rathe Councilman gets his own parse (agent 4.1.33, beta; bot + database half pending).** The guild
   lead, after the 2026-12-16 win: *"we're missing a bunch of fights from tonight"*. Cause: all twelve councilmen are one NPC
   (id 222003), so the agent pooled them by name, the bot merged them by npc ± 30 min and each raider's upload overwrote the

@@ -15,13 +15,14 @@ const mapBlock = sliceBlock(agentSrc, 'function _mapServerXY(loc) {', '\n}\n');
 const chatRx = sliceBlock(agentSrc, 'const _ENC_PLAYER_CHAT_RX = ', '\n');
 const trialBlock = sliceBlock(agentSrc, 'const TRIALS_ZONE_ID', '// ── end Plane of Time trials');
 
-let zeal, selfT, encState, T;
+let zeal, selfT, encState, pipe, T;
 beforeEach(() => {
   zeal = {}; selfT = new Map(); encState = new Map();
   // eslint-disable-next-line no-new-func
-  T = new Function('_zealState', '_selfTargets', '_encState', deathBlock + '\n' + mapBlock + '\n' + chatRx + '\n' + trialBlock
+  pipe = { at: 0, members: [] };
+  T = new Function('_zealState', '_selfTargets', '_encState', '_lastRaidPipe', deathBlock + '\n' + mapBlock + '\n' + chatRx + '\n' + trialBlock
     + '\nreturn { note: _trialsNoteLine, rows: _trialsRows, snap: _trialsSnapshot, reset: _trialsReset, at: _trialIdAtY, trials: _trials, TRIALS,'
-    + ' sync: _trialsSync, shared: _trialsSharedFor, tag: _trialTag, markId: _trialMarkId, HOUR: TRIALS_HOUR_MS };')(zeal, selfT, encState);
+    + ' sync: _trialsSync, shared: _trialsSharedFor, tag: _trialTag, markId: _trialMarkId, HOUR: TRIALS_HOUR_MS, heads: _trialsHeadcount };')(zeal, selfT, encState, pipe);
 });
 
 const WHO = 'Aldenmar';
@@ -172,7 +173,7 @@ describe('lifetime, reset', () => {
     standAt(900);
     const s = T.snap(WHO, t0);
     expect(s.rows.map(r => r.id)).toEqual(['earth', 'air', 'undead', 'water', 'fire']);
-    expect(Object.keys(s.rows[0]).sort()).toEqual(['boss', 'done', 'here', 'id', 'kills', 'label', 'mimics', 'need', 'next', 'own_hp']);
+    expect(Object.keys(s.rows[0]).sort()).toEqual(['boss', 'cap', 'done', 'here', 'id', 'kills', 'label', 'mimics', 'need', 'next', 'own_hp', 'players']);
     expect(s.of).toBe(5);
   });
 });
@@ -297,5 +298,39 @@ describe('shared across the raid (ring-marks zone potimeb)', () => {
     expect(s.ends_at).toBe(t0 - 60000 + T.HOUR);
     expect(makeUi().html(s, t0)).toContain('≈' + Math.floor((T.HOUR - 60000) / 60000) + ':');
     expect(T.snap(WHO, t0 - 60000 + T.HOUR + 1).ends_at).toBeNull();
+  });
+});
+
+describe('players per room (cap 18: 223077.lua:78; the dial refuses a full room: potimea/219053.lua:199)', () => {
+  // A raid list member's loc is the PIPE frame: pipe x = server y. Members in another zone carry no loc.
+  const member = (name, serverY, serverX = 40) => ({ name, loc_x: serverY, loc_y: serverX, loc_z: 0 });
+  it('counts raid members by room from the Zeal raid list, skipping the graveyard, the lobby and other zones', () => {
+    pipe.at = t0 - 1000;
+    pipe.members = [member('A', 500), member('B', 600), member('C', 1700), member('D', -141, 851), { name: 'E', loc_x: null, loc_y: null }];
+    expect(T.heads(t0)).toEqual({ earth: 1, air: 0, undead: 0, water: 0, fire: 2 });
+    pipe.at = t0 - 60000;   // a stale raid list counts nothing
+    expect(T.heads(t0)).toBeNull();
+  });
+  it('in Time B the rows carry this Mimic\'s own count; at the dials (Time A) they carry the raid\'s newest one', () => {
+    pipe.at = t0; pipe.members = Array.from({ length: 18 }, (_, i) => member('P' + i, 900));
+    standAt(500);
+    expect(T.snap(WHO, t0).rows.find(r => r.id === 'water')).toMatchObject({ players: 18, cap: 18 });
+    zeal[WHO] = { zone: 219, loc: { x: 0, y: 0, z: 0 } };
+    T.sync.marks = [{ id: T.markId(3, 'Corvale'), tag: 'k0 p17', seen_at: t0 - 50000 }, { id: T.markId(3, 'Rethlan'), tag: 'k0 p12', seen_at: t0 - 5000 },
+      { id: T.markId(4, 'Corvale'), tag: 'k3 p9', seen_at: t0 - 120000 }];
+    const s = T.snap(WHO, t0);
+    expect(s.time_a).toBe(true);
+    expect(s.rows.find(r => r.id === 'water').players).toBe(12);   // the newest report, not the highest (people leave)
+    expect(s.rows.find(r => r.id === 'fire').players).toBeNull();   // older than 90 s: unknown, never 0
+  });
+  it('the header chip reads n/18, orange two short of full and red when full', () => {
+    const base = { done: 0, of: 5, rows: [] };
+    const r = (id, players, here = false) => ({ id, label: id, here, kills: 0, need: 9, next: '', boss: { name: 'Boss', hp_pct: null }, done: null, mimics: 0, players, cap: 18 });
+    const h = makeUi().html({ ...base, rows: [r('fire', 18, true), r('water', 16), r('air', 3), r('earth', null)] }, t0);
+    expect(h).toContain('<span class="tr-cap full"');
+    expect(h).toContain('>18/18</span>');
+    expect(h).toContain('<span class="tr-cap near"');
+    expect(h).toContain('>3/18</span>');
+    expect((h.match(/tr-cap/g) || []).length).toBe(3);   // no chip without a count
   });
 });
