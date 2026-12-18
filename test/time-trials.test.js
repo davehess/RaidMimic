@@ -361,3 +361,21 @@ describe('sharing: who sends what', () => {
     expect(reqs.map(r => r.method)).toEqual(['GET']);
   });
 });
+
+describe('shared tags across versions', () => {
+  it('reads the raid\'s done flag and the arrival in base 36 (4.1.39) or decimal (4.1.37-38), and ignores an arrival from a past hour', () => {
+    const z36 = Math.floor((t0 - 300000) / 1000).toString(36), z10 = String(Math.floor((t0 - 600000) / 1000));
+    const old = Math.floor((t0 - T.HOUR - 60000) / 1000).toString(36);
+    T.sync.marks = [{ id: T.markId(3, 'Corvale'), tag: 'k8 d z' + z36, seen_at: t0 - 1000 },
+      { id: T.markId(4, 'Rethlan'), tag: 'k3 z' + z10, seen_at: t0 - 1000 },
+      { id: T.markId(0, 'Brackwyn'), tag: 'k1 z' + old, seen_at: t0 - 1000 }];
+    const s = T.shared(t0);
+    expect(s.rows.water.done).toBe(true);
+    expect(s.rows.fire.done).toBeUndefined();
+    expect(s.zoneAt).toBe(Math.floor((t0 - 600000) / 1000) * 1000);   // the earliest of this hour; the past hour's is dropped
+    standAt(500);
+    expect(row('water')).toMatchObject({ done: true, own_done: false });
+    T.sync.marks = [{ id: T.markId(3, 'Corvale'), tag: 'k8 d z' + z36, seen_at: t0 - 1000 }];   // base 36 alone
+    expect(T.shared(t0).zoneAt).toBe(Math.floor((t0 - 300000) / 1000) * 1000);
+  });
+});
