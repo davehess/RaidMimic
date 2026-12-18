@@ -156,6 +156,8 @@ next touch one rather than assuming a missing row means a missing doc.
   face the room; the Mimic keeper re-seated with its shadow under the base. New painted art from the guild lead's sheets:
   the stair flight and its railing, the arch, each judge's approve (open hand) and condemn (pointing) pose held after its
   verdict, and the imp scribe, who writes each verdict, puffs away to read the ruling by the quest board, and comes back.
+  The monk now has two complete outfits (grey / white, and orange with a headband), each with its own standing and attack
+  frames, so a monk no longer changes clothes when it swings.
   `web/app/tribunal/TribunalRoom.tsx`, `paintedKit.tsx`, `officeThemes.tsx`. Not yet on main.
 
 - **✅ 2026-12-17 — the Tribunal is live (web 2.2.88).** The guild lead said put it live: everything in the Tribunal

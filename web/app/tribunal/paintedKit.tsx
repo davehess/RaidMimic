@@ -106,6 +106,8 @@ const FIG_W: Record<string, number> = {
   shamanS: 120, paladinS: 154, shadowknightS: 157,
   warriorFS: 114, clericFS: 113, wizardFS: 103, rogueFS: 127, rangerFS: 128, bardFS: 99, enchanterFS: 123, necromancerFS: 104,
   monkFS: 79, shamanFS: 108, paladinFS: 152, shadowknightFS: 148,
+  // the orange monk's standing set (front, back, walking back, side), male and female
+  monkO: 74, monkOR: 71, monkOB: 81, monkOS: 81, monkOF: 68, monkOFR: 62, monkOFB: 74, monkOFS: 81,
 };
 
 // Attack frames, one sheet per character (2026-12-17): `<figure>A1..3` facing down-left and `<figure>K1..3` facing up-right
@@ -130,8 +132,12 @@ const ATK: Record<string, [number, number, number]> = {
   // ground ring sits under the feet, so those frames stand a little high.
   rangerA1: [119, 162, 55], rangerA2: [150, 163, 76], rangerA3: [206, 160, 126], rangerK1: [127, 160, 61], rangerK2: [151, 182, 68], rangerK3: [195, 181, 73],
   rangerFA1: [114, 160, 68], rangerFA2: [125, 171, 78], rangerFA3: [216, 160, 143], rangerFK1: [121, 158, 60], rangerFK2: [133, 179, 54], rangerFK3: [219, 176, 73],
-  monkA1: [117, 161, 51], monkA2: [155, 160, 99], monkA3: [154, 167, 64], monkK1: [114, 160, 62], monkK2: [139, 161, 52], monkK3: [152, 163, 68],
-  monkFA1: [112, 160, 51], monkFA2: [141, 161, 87], monkFA3: [147, 166, 67], monkFK1: [105, 159, 62], monkFK2: [125, 162, 38], monkFK3: [148, 161, 64],
+  // the monk in two outfits (2026-12-18 sheets): grey / white like its standing figure, and orange with a headband (`monkO`)
+  // with its own standing set, so a monk no longer changes clothes when it swings
+  monkA1: [99, 156, 58], monkA2: [147, 152, 84], monkA3: [129, 160, 82], monkK1: [99, 155, 59], monkK2: [145, 152, 53], monkK3: [135, 157, 51],
+  monkFA1: [77, 155, 43], monkFA2: [115, 154, 68], monkFA3: [124, 160, 71], monkFK1: [83, 153, 40], monkFK2: [118, 157, 30], monkFK3: [120, 154, 51],
+  monkOA1: [112, 154, 49], monkOA2: [148, 153, 94], monkOA3: [147, 160, 61], monkOK1: [109, 153, 60], monkOK2: [134, 154, 50], monkOK3: [146, 156, 66],
+  monkOFA1: [108, 154, 49], monkOFA2: [136, 156, 84], monkOFA3: [142, 160, 65], monkOFK1: [102, 153, 60], monkOFK2: [121, 156, 37], monkOFK3: [143, 156, 62],
   bardA1: [125, 162, 64], bardA2: [183, 160, 64], bardA3: [161, 160, 66], bardK1: [115, 169, 56], bardK2: [170, 167, 68], bardK3: [137, 168, 103],
   bardFA1: [128, 164, 61], bardFA2: [174, 160, 110], bardFA3: [169, 164, 104], bardFK1: [117, 166, 56], bardFK2: [176, 163, 73], bardFK3: [152, 164, 65],
   clericA1: [151, 199, 69], clericA2: [188, 175, 128], clericA3: [164, 160, 104], clericK1: [139, 185, 68], clericK2: [199, 172, 62], clericK3: [152, 170, 50],
@@ -174,7 +180,12 @@ const SUFFIX = { front: '', back: 'R', walkBack: 'B', side: 'S' } as const;
 // the same day. A class missing from FIG_W's `<class>F` entries falls back to the male figure.
 /** A class figure, female for two in three `n`. Not `n % 2`: the callers pick the class with an odd multiplier mod 12, so
  *  parity followed the class and half the classes could never be drawn female. */
-export const classFigure = (cls: string, n: number) => (n % 3 !== 0 && `${cls}F` in FIG_W ? `${cls}F` : cls);
+export const classFigure = (cls: string, n: number) => {
+  // a monk wears one of its two outfits, by its place, so the same worker keeps its clothes. By n / 12, for the same reason
+  // as above: every monk a caller draws has the same n mod 12.
+  const base = cls === 'monk' && Math.floor(n / 12) % 2 === 0 ? 'monkO' : cls;
+  return n % 3 !== 0 && `${base}F` in FIG_W ? `${base}F` : base;
+};
 const MON_W: Record<string, number> = { golem: 253, automaton: 248, drake: 318, lich: 214, fireling: 225, beetle: 384, ogre: 335 };
 
 /** A character standing with its feet at (0, 0), `h` px tall. */
