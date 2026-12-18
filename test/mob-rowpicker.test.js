@@ -318,7 +318,9 @@ describe('#171 (d) placeholder flags NEVER leak into a real mob\'s union', () =>
     expect(picked.placeholder).toBe(false);
     expect(picked.real).toBe(4);   // 105021 has no 19/20 pair — it is NOT a placeholder
     expect(picked.specials).toContain('Rampage');    // only 105182 has it
-    expect(picked.specials).toContain('Unslowable'); // only 102021 / 105182 have it
+    // only 102021 / 105182 are unslowable: an immunity only some bodies carry is never stated as a fact (2026-12-17)
+    expect(picked.specials).not.toContain('Unslowable');
+    expect(picked.specials_some.find((s) => s.label === 'Unslowable')).toMatchObject({ n: 2, of: 4 });
   });
 
   it('the union is real-only by construction — a placeholder can only merge with placeholders', () => {
@@ -461,5 +463,23 @@ describe('#171 the shipped endpoint uses the shared picker (not a stale copy)', 
     const audit = fs.readFileSync(path.join(ROOT, 'scripts', 'audit-mob-specials.mjs'), 'utf8');
     expect(audit).toContain("'utils', 'mobSpecials.js'");
     expect(audit).toContain('mobSpecials.MOB_SPECIAL_CODES');
+  });
+});
+
+describe('same-name bodies: dangers are a union, immunities only when every body has them (2026-12-17, Plane of Time)', () => {
+  // The six "an inferno mephit" bodies of potimeb (catalog rows 223012-223017, special_abilities as stored).
+  const MEPHITS = [[223012, 1, '1,1^2,1^8,1^13,1^14,1^21,1^23,1^31,1^46,1'], [223013, 9, '1,1^2,1^8,1^14,1^16,1^21,1^23,1^31,1^46,1'],
+    [223014, 5, '1,1^8,1^13,1^14,1^21,1^23,1^31,1^46,1'], [223015, 12, '1,1^8,1^14,1^16,1^21,1^23,1^31,1^44,1^46,1'],
+    [223016, 13, '1,1^8,1^14,1^16,1^21,1^23,1^31,1^44,1^46,1'], [223017, 1, '1,1^2,1^8,1^13,1^14,1^21,1^23,1^31,1^46,1']]
+    .map(([id, cls, sa]) => ({ id, name: 'an_inferno_mephit', class: cls, level: 60, hp: 90000, special_abilities: sa }));
+  it('says neither "Unmezzable" nor "Unsnareable" for all of them, and names which classes carry each', () => {
+    const p = ms.pickAndMergeMobRows(MEPHITS, { zoneId: 223 });
+    expect(p.specials).not.toContain('Unmezzable');
+    expect(p.specials).not.toContain('Unsnareable');
+    expect(p.specials).toEqual(expect.arrayContaining(['Summon', 'Enrage', 'Uncharmable', 'Immune Pacify']));   // Enrage: a danger, some bodies
+    expect(p.specials_some).toEqual([
+      { label: 'Unmezzable', classes: ['warrior', 'shadow knight'], n: 3, of: 6 },
+      { label: 'Unsnareable', classes: ['rogue', 'wizard', 'magician'], n: 3, of: 6 },
+    ]);
   });
 });

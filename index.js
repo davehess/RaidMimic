@@ -18727,6 +18727,7 @@ async function _buildMobInfo(supabase, { name, norm, caseKey, reqZoneId, reqGend
         // set). Placeholder rows are excluded whenever a real row exists, so
         // their "immune to everything" can't fabricate a false warning.
         specials: silenceChip ? [...(picked.specials || []), silenceChip] : picked.specials,
+        specials_some: picked.specials_some || [],   // an immunity only some same-name bodies carry, with their classes
         // How far from this mob Area Rampage reaches, read off the PRIMARY body (utils/aeRampage.js).
         // Absent, not null, when the mob has no Area Rampage; the Mimic map draws the ring from it.
         ...(aeRampage ? { ae_rampage: aeRampage } : {}),
@@ -18790,7 +18791,9 @@ const _MOB_PACK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 //  11 (2026-11-04): slow_mitigation, percent of a slow the mob resists (partial slow, e.g. Obsidian Tree Spider Queen 80)
 //  12 (2026-11-15): aggroradius, assistradius (raw catalog values; Target Info shows the server's effective radii)
 //  13 (2026-12-03): attack_delay, hits_every_s, max_dps_est, slows, drains_mana, mem_blur, tank_history (utils/mobCombat.js)
-const _MOB_PACK_VERSION = 13;
+//  14 (2026-12-17): specials lists an immunity only when every same-name body has it; specials_some [{ label, classes, n, of }]
+//                   holds the ones only some carry (Plane of Time's mephits: "Unmezzable" was a union of six bodies)
+const _MOB_PACK_VERSION = 14;
 const _MOB_PACK_PINNED = Array.from({ length: 24 }, (_, i) => 200 + i);
 const _mobPacks = new Map();          // zoneId → { etag, builtAt, body, gz, version }
 const _mobPackQueue = [];             // zone ids waiting to build
