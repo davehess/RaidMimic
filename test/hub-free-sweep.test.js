@@ -61,6 +61,15 @@ describe('requireAgentAuth: a commons hub guild may upload parses', () => {
     expect(r.identity).toMatchObject({ hub_guild: HUB, hub_plan: 'commons', guild_id: HUB });
   });
 
+  it('the spell catalog (game data) is served to a commons guild and to a player with no guild, query string and all', async () => {
+    let r = await call('GET', '/api/agent/spell-catalog?since=abc');
+    expect(r.res.status).toBeNull();
+    expect(r.identity).toMatchObject({ hub_guild: HUB, hub_plan: 'commons' });
+    sessionRow = { user_id: 'u-1', discord_id: DISCORD, revoked_at: null, scope: 'player', guild_id: mimicLink.PLAYER_HUB };
+    r = await call('GET', '/api/agent/spell-catalog');
+    expect(r.res.status).toBeNull();
+  });
+
   it('every other paid route stays refused for commons', async () => {
     for (const [m, u] of STILL_PAID) {
       const r = await call(m, u);
