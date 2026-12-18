@@ -216,6 +216,6 @@ describe('bot hunk (cherry-pick to main)', () => {
     expect(bot).toMatch(/gender,slow_mitigation,aggroradius,assistradius,attack_delay,attack_count&limit=200/);
     expect(bot).toMatch(/aggroradius:\s+r\.aggroradius \?\? null,/);
     expect(bot).toMatch(/assistradius: r\.assistradius \?\? null,/);
-    expect(bot).toMatch(/const _MOB_PACK_VERSION = 13;/);
+    expect(bot).toMatch(/const _MOB_PACK_VERSION = 14;/);
   });
 });
