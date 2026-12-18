@@ -281,6 +281,8 @@
   .rng b.rd-assist{color:var(--wp-orange)}
   .rng b.rd-aggro{color:var(--wp-red)}
   .spec .chip.imm{background:#1d2a3d;color:#9ecbff;border-color:#2a3d57}
+  /* only some same-name bodies carry it: dashed, so it never reads as a fact about the one you target */
+  .spec .chip.imm.some{background:transparent;border-style:dashed}
   /* sight chips — "invis will not hide you". Amber rather than the red warn
      tone: it defeats a PLAN (a pull, a corpse run), it is not something the mob
      does to you in a fight, and the two must stay tellable apart at a glance. */
@@ -676,13 +678,30 @@
   // The label itself stays the data contract (the bot and tests key on it); only the chip text and its tooltip change.
   var SPEC_SHOW = {
     'Summon':      ['⚠ Summon', 'This mob can summon players to itself'],
-    'Unsnareable': ['Snare / run speed immune', 'Your target is immune to changes in its run speed: snares and run-speed debuffs will not land'],
+    // Root too: the server refuses any spell with a root OR a run-speed effect on this flag (EQMacEmu zone/spells.cpp,
+    // SnareImmunity, "immune to changes in its movement"); the old words left raiders thinking root would still hold.
+    'Unsnareable': ['Snare / root immune', 'Your target is immune to changes in its movement: roots, snares and run-speed debuffs will not land'],
     'Silences':       ['Silences', 'This mob casts a silence: casters it lands on cannot cast until it wears off'],
     'Silences (AoE)': ['Silences (AoE)', 'This mob casts an area silence: every caster in range can be silenced at once — spread out or stay back'],
   };
   function specChip(label){
     var s = SPEC_SHOW[label];
     return '<span class="'+specClass(label)+'"'+(s ? ' title="'+esc(s[1])+'"' : '')+'>'+esc(s ? s[0] : label)+'</span>';
+  }
+  // An immunity only SOME bodies of this name carry (the bot's specials_some, pack 14): never stated as a fact, named by
+  // class instead (the guild lead, 2026-12-17: "some of these time p1 adds are mezzable when it says they aren't or rootable
+  // when it says they aren't"). "an inferno mephit" is six bodies; the warrior and shadow knight ones are unmezzable.
+  function someChips(mob){
+    if (!mob || !Array.isArray(mob.specials_some)) return '';
+    var out = '';
+    for (var i = 0; i < mob.specials_some.length; i++) {
+      var x = mob.specials_some[i];
+      if (!x || !x.label) continue;
+      var s = SPEC_SHOW[x.label], cls = Array.isArray(x.classes) ? x.classes.join(', ') : '';
+      out += '<span class="chip imm some" title="'+esc('Same name, different bodies: only the '+cls+' type'+((x.classes||[]).length === 1 ? '' : 's')+' ('+x.n+' of '+x.of+'). '+(s ? s[1] : ''))+'">'
+        + esc((s ? s[0] : x.label)+': '+cls+' only')+'</span>';
+    }
+    return out;
   }
   // Partial slow resistance (the guild lead, 2026-11-04: Obsidian Tree Spider Queen "is only partially slowable").
   // npc_types.slow_mitigation is the percent of a slow the server takes off; the client is told nothing. Only 0 < N < 100:
@@ -2099,6 +2118,7 @@
           specChips += specChip(slab);
         }
       }
+      specChips += someChips(mob);
       specChips += slowMitChip(mob);
       var specBlock = '<div class="spec" style="padding-top:18px">' + (specChips || '<span class="empty" style="color:var(--wp-dim);font-style:italic">no abilities catalogued</span>') + '</div>';
       // PROCS above the spell lists (the guild lead, 2026-10-07: "Need to see mobs Procs as
@@ -2205,6 +2225,7 @@
         var orderedSpecs = specSort(mob.specials);
         for (var j=0;j<orderedSpecs.length;j++){ var lab=orderedSpecs[j]; chips += lab === 'Area Rampage' ? aeChip(mob) : specChip(lab); }
       }
+      chips += someChips(mob);
       chips += slowMitChip(mob);
       chips += socialChip(mob);
       chips += scriptChips(mi.script_mechanics);
