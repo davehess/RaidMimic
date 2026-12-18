@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.42": ["Plane of Time: after the gods finish speaking, the Command Center counts down to when the next phase opens."],
   "4.1.41": ["Plane of Time Phase 2: the trials card becomes the three lanes, Earth + Air, Undead and Water + Fire, each with its player count against the server's cap of 36, 18 and 36.", "From Phase 3 the card keeps only the clock: the raid is one group."],
   "4.1.40": ["Target Info refreshes its stored mob cards for the new same-name rule: an immunity only some bodies of a name have is no longer shown as true for all of them."],
   "4.1.39": ["Plane of Time trials: the Phase 1 hour has its own big line in the trials card, and it restarts for a new attempt.", "Once the zone warns at thirty minutes left, the time shown is exact.", "A trial gets its check only when the zone says it cleared, not from a kill count. Water can need more than 7 kills: a reset brings Anar's adds back."],
@@ -15668,6 +15669,7 @@ function _endpointForKind(kind, botUrl) {
     case 'quake':           return base + '/quake';
     case 'casting':         return base + '/casting';
     case 'ari_lead':        return base + '/ari-lead';
+    case 'timed_events':    return base + '/timed-events';
     case 'mgb':             return base + '/mgb';
     case 'crash_report':    return base + '/crash_report';
     case 'kite_loop':       return base + '/kite-loop';
@@ -39436,6 +39438,7 @@ const COMMAND_HTML = `<!doctype html>
   @keyframes flash{from{box-shadow:0 0 8px rgba(248,113,113,0.9)}to{box-shadow:0 0 16px rgba(248,113,113,0.4)}}
   .dt{display:flex;align-items:center;gap:6px;padding:4px 7px;background:rgba(107,33,168,0.5);
     border:1px solid #c084fc;border-radius:5px;margin-bottom:4px;font-size:11px}
+  .encclock span.crit{color:#f87171;font-weight:700}
   .dt.crit,.solro.crit,.coirnav.crit{background:rgba(220,38,38,0.5);border-color:#f87171;animation:flash 0.6s linear infinite alternate}
   .dt .sec{font-size:13px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
   .relv,.solro,.coirnav{display:flex;align-items:center;gap:6px;padding:4px 7px;background:rgba(180,83,9,0.5);
@@ -40470,8 +40473,10 @@ const COMMAND_HTML = `<!doctype html>
       var dl = v.deadline_at != null ? Math.round((Number(v.deadline_at) - nowMs) / 1000) : null;
       var hms = dl == null ? null : Math.floor(Math.max(0, dl) / 3600) + ':' + String(Math.floor(Math.max(0, dl) % 3600 / 60)).padStart(2, '0') + ':' + String(Math.max(0, dl) % 60).padStart(2, '0');
       var ph = v.phase != null ? ' · phase ' + Number(v.phase) : '';
+      var po = v.phase_open_at != null ? Math.round((Number(v.phase_open_at) - nowMs) / 1000) : null;
+      var opens = po == null ? '' : ' · <span' + (po <= 10 ? ' class="crit"' : '') + '>phase ' + Number(v.next_phase) + (po > 0 ? ' opens in <span class="n">' + mmss(po) + '</span>' : ' opening') + '</span>';
       return '<div class="coirnav encclock' + (dl != null && dl <= 1800 ? ' crit' : '') + '"><span>⏳ ' + label + ph + ' · '
-           + (hms ? 'closes in <span class="n">' + hms + '</span>' : 'time left shows at the next hourglass message') + '</span></div>';
+           + (hms ? 'closes in <span class="n">' + hms + '</span>' : 'time left shows at the next hourglass message') + opens + '</span></div>';
     }
     if (v.state === 'over') return '<div class="coirnav encclock done"><span>' + label + ' over · reached wave ' + (Number(v.wave) || 0) + '</span></div>';
     var parts = ['🔥 ' + label + ' · wave ' + (Number(v.wave) || 0)];
@@ -68175,6 +68180,10 @@ const ENCOUNTER_CLOCKS = [
         { rx: /Something is wrong\.\s+I feel Tallon and Vallon's spirits have weakened\./i, phase: 5 },
         { rx: /How could the races of Norrath have traveled this deep into the Planes\?!/i, phase: 6 },
       ],
+      // Seconds from the speech's FIRST line (the cleared regex) to the phase opening (the hourglass line). The gods speak one line
+      // every 3 s (eq.set_timer("dialog", 3000), 223077.lua:1275) and the phase starts on the last line (DIALOG_START_STOPS,
+      // 223077.lua:79 at b4b932f): phase 2 = 39, 3 = 30, 4 = 12, 5 = 18, 6 = 15. A saved-progress checkpoint has no speech.
+      speechLeadS: { 2: 39, 3: 30, 4: 12, 5: 18, 6: 15 },
       saved: /Your guild has already cleared Phases 1 through \d this cycle\. Your saved progress opens the way to Phase (\d)\./i,
       fail: /An hourglass appears in the distance, the few remaining sands trickling down\./i,
       // An officer closing the instance (223077.lua:1018-1021, op 2): the fail timer is set to 120 s with this line.
@@ -68227,29 +68236,48 @@ function _encResync(entry, st, now) {
 }
 // A deadline entry (Plane of Time): the warning emotes set the deadline, the extension emote adds to it, a renewal clears it
 // (the new length is not on the screen), the phase-clear speech names the next phase and the extension emote commits it.
-function _encNoteDeadline(entry, key, st, line, now) {
+// Timed-event uploads (POST /api/agent/timed-events): wired to the upload queue after this block; null in tests and backfill.
+let _timedEventsSink = null;
+function _encEmit(character, ev) {
+  if (typeof _timedEventsSink === 'function') { try { _timedEventsSink(character, ev); } catch { void 0; } }
+}
+const _encIso = (ms) => new Date(ms).toISOString();
+function _encEmitClose(character, st, now, endsAt) {
+  // instance_clock, not "close": from Phase 4 the fail timer renews the phase instead of closing (223077.lua:760-783, :1127)
+  _encEmit(character, { zone: 'potimeb', event: 'instance_clock', phase: st.phase != null ? st.phase : null, seen_at: _encIso(now), ends_at: _encIso(endsAt), cite: '223077.lua:633-685' });
+}
+function _encNoteDeadline(entry, key, st, line, now, character) {
   const d = entry.deadline;
   const running = !!st && st.state === 'running';
   const hit = (rx) => rx.exec(line);
   const warn = hit(d.warn), add = hit(d.add);
   if (!running) {
     if (!warn && !add) return;
-    const fresh = { state: 'running', startedAt: now, endedAt: 0, kills: 0, specialsDown: 0, endWave: 0, specialAt: null, deadlineAt: null, phase: null, pendingPhase: null };
+    const fresh = { state: 'running', startedAt: now, endedAt: 0, kills: 0, specialsDown: 0, endWave: 0, specialAt: null, deadlineAt: null, phase: null, pendingPhase: null, phaseOpenAt: null };
     _encState.set(key, fresh);
     st = fresh;
-  } else if (d.fail.test(line)) { st.state = 'over'; st.endedAt = now; return; }
-  else if (d.shutdown.test(line)) { st.deadlineAt = now + 120e3; return; }
-  if (warn) { st.deadlineAt = now + ENC_HOUR_WORDS[warn[1].toLowerCase()] * 3600e3; return; }
+  } else if (d.fail.test(line)) { st.state = 'over'; st.endedAt = now; st.phaseOpenAt = null; _encEmitClose(character, st, now, now); return; }
+  else if (d.shutdown.test(line)) { st.deadlineAt = now + 120e3; _encEmitClose(character, st, now, st.deadlineAt); return; }
+  if (warn) { st.deadlineAt = now + ENC_HOUR_WORDS[warn[1].toLowerCase()] * 3600e3; _encEmitClose(character, st, now, st.deadlineAt); return; }
   if (add) {
     if (st.deadlineAt != null) st.deadlineAt += ENC_HOUR_WORDS[add[1].toLowerCase()] * 3600e3;
     if (st.pendingPhase != null) { st.phase = st.pendingPhase; st.pendingPhase = null; }
+    st.phaseOpenAt = null;
+    if (st.deadlineAt != null) _encEmitClose(character, st, now, st.deadlineAt);
     return;
   }
   if (d.renew.some((rx) => rx.test(line))) { st.deadlineAt = null; return; }
   const saved = hit(d.saved);
   if (saved) { st.pendingPhase = Number(saved[1]); return; }
   const c = d.cleared.find((e) => e.rx.test(line));
-  if (c) st.pendingPhase = c.phase;
+  if (c) {
+    st.pendingPhase = c.phase;
+    const lead = d.speechLeadS && d.speechLeadS[c.phase];
+    if (lead != null) {
+      st.phaseOpenAt = now + lead * 1000;
+      _encEmit(character, { zone: 'potimeb', event: 'phase_open', phase: c.phase, seen_at: _encIso(now), ends_at: _encIso(st.phaseOpenAt), cite: '223077.lua:1275' });
+    }
+  }
 }
 // A player's own words never move a clock: "<Name> tells the raid, '...'", "You say, '...'" and every other say, tell, shout,
 // auction or channel line is a one-word speaker, a verb, then a comma and a quote. Pasting an emote into chat used to start or end
@@ -68265,7 +68293,7 @@ function _encNoteLine(line, character, now) {
     const key = cl + '|' + entry.id;
     const st = _encLive(key, entry, now);
     const running = !!st && st.state === 'running';
-    if (entry.deadline) { _encNoteDeadline(entry, key, st, line, now); continue; }
+    if (entry.deadline) { _encNoteDeadline(entry, key, st, line, now, character); continue; }
     if (!running) {
       if (entry.start && entry.start.test(line)) _encState.set(key, { state: 'running', startedAt: now, endedAt: 0, kills: 0, specialsDown: 0, endWave: 0, specialAt: null });
       continue;
@@ -68299,7 +68327,10 @@ function _encounterClocksSnapshot(character, now) {
     if (!st) continue;
     const over = st.state === 'over';
     if (entry.deadline) {
-      out.push({ id: entry.id, label: entry.label, kind: 'deadline', state: over ? 'over' : 'running', started_at: st.startedAt, phase: st.phase, deadline_at: over ? null : st.deadlineAt });
+      // The next phase's opening, from the speech's lead table; dropped once it is a minute past (the hourglass line never came).
+      if (st.phaseOpenAt != null && (over || now > st.phaseOpenAt + 60e3)) st.phaseOpenAt = null;
+      out.push({ id: entry.id, label: entry.label, kind: 'deadline', state: over ? 'over' : 'running', started_at: st.startedAt, phase: st.phase, deadline_at: over ? null : st.deadlineAt,
+        next_phase: st.phaseOpenAt != null ? st.pendingPhase : null, phase_open_at: st.phaseOpenAt != null ? st.phaseOpenAt : null });
       continue;
     }
     const wave = over ? st.endWave : _encWavesPassed(entry, now - st.startedAt);
@@ -68321,6 +68352,11 @@ function _encounterClocksSnapshot(character, now) {
   return out.length ? out : null;
 }
 // ── end encounter clocks ─────────────────────────────────────────────────────────────────────────────────────
+// Live tail only (_encNoteLine is never called by a --since backfill): send the timed events to the bot through the durable queue.
+// An older bot answers 404, which the queue drops as permanent.
+_timedEventsSink = (character, ev) => {
+  enqueueUpload('timed_events', { character, agent_version: AGENT_VERSION, events: [ev] });
+};
 // ── Plane of Time Phase 1 trials (the guild lead, 2026-12-17: "each of the trials in the command center collapsible ... and be
 // able to focus in on them. We're going to end up splitting out groups") ─────────────────────────────────────────────────────
 // Quest scripts SecretsOTheP/quests @ b4b932f, potimeb/encounters/Phase1{Earth,Air,Undead,Water,Fire}.lua and potimeb/223077.lua.
