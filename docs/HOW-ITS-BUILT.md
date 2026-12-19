@@ -6773,6 +6773,8 @@ on the site at **wolfpack.quest/roadmap** (source: `web/lib/roadmapData.ts`).*
   (Window and Full); `/api/map-state` carries `blind`; `map.html` `noteBlind` / `blindZoom` / `blindNearestWall`: Follow me, your
   floor ±25 bright and the floors above and below faint, radius 3x the nearest wall on your floor (60 to 250 units), the Engaged
   list slid out, all put back after; the wheel stops the auto zoom. Tests: `test/map-blind.test.js`.
+- **Zeal map rings** (2026-12-19, Mimic beta, agent 4.1.42): Zeal's `map_rings` (pipe player message, the `/map ring` radii; needs the
+  fork's `pr/pipe-map-ring`) → `main.js` `_pipeRings` → agent `_mapRingsOf` → `/api/map-state` `map_rings` → `map.html` `zealRingsDraw`.
 - **Targeter lines** (2026-11-25, Mimic beta, agent 4.0.110, bot 4.1.13): the bot's map-sync targets carry `by` (who is on each
   NPC, scoped as the count), the agent pairs them (`_mapAims` → `/api/map-state` `aims`, kind engaged / friendly / idle), and
   `map.html` draws a dashed line from each raider's drawn spot to the mob (red hurt, faint green cons better than threatening,
