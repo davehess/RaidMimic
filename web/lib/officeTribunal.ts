@@ -33,7 +33,9 @@ export type TribunalCase = {
    * verdict it belongs to (an index into that trial's list) when the ruling says so; leave it out when the ruling lists the
    * fixes for a trial without saying which round each answered. Never fill a round in by guessing.
    */
-  findings?: Partial<Record<number, { round?: number; text: string }[]>>;
+  findings?: Partial<Record<number, { round?: number; text: string; fix?: string; after?: string }[]>>;
+  // `fix` = what changed in answer to a guilty round, `after` = what the passing round showed. Both optional: most rulings
+  // wrote them into `text` ("Fixed: ...") and were not split; /tribunal says "not written down" where they are missing.
   /** Why the trials marked 'n' had nothing to judge, in one line. */
   skipped?: string;
 };
@@ -148,5 +150,22 @@ export const TRIBUNAL_CASES: TribunalCase[] = [
     verdicts: [['?'], ['?'], ['?'], ['?'], ['?'], ['?']],
     end: 'queued',
     why: 'The first scripted encounter clock. Its six trials run at the stable cut.',
+  },
+  // Ruling of 2026-12-20: two independent reviewers on commit 170a077e (pull request #140); the Flame note was answered in 1b012dcc.
+  {
+    title: 'Engaged card and trial wall line (agent 4.1.47)',
+    big: false,
+    release: 'Mimic 3.3.3',
+    verdicts: [['p'], ['p'], ['?'], ['?'], ['?'], ['?']],
+    end: 'ship',
+    why: 'Going to main tonight, so Execution and Flame sat on it: both not guilty. The other four run at the stable cut.',
+    findings: {
+      0: [{ round: 0, text: 'Tests, lint and the dashboard check pass; four of the reviewer’s own mutations were caught.',
+        fix: 'One gap: reading your own target from Zeal had no test. Three tests were added.',
+        after: 'The new tests catch both mutations they target.' }],
+      1: [{ round: 0, text: 'Cost per poll is small, nothing can crash the poll, and Zeal-only kills still mark a trial done.',
+        fix: 'Note: if the Zeal pipe dropped mid-fight, the card would keep a frozen health as live. Your own target now counts only while Zeal updated in the last 15 s.',
+        after: 'A stale pipe gives no target; the test fails if the 15 s rule is removed.' }],
+    },
   },
 ];

@@ -24,6 +24,7 @@ import {
 import { TRIBUNAL_CASES } from '@/lib/officeTribunal';
 import { loadViewer } from '../feedback/[ref]/access';
 import OfficeSceneIso from './OfficeSceneIso';
+import CaseFiles from './CaseFiles';
 
 export const metadata = {
   title: '[beta] Tribunal',
@@ -64,7 +65,7 @@ async function loadTexts(refs: number[], viewer: { discordId: string | null; off
   } catch { return new Map(); }
 }
 
-export default async function TribunalPage() {
+export default async function TribunalPage({ searchParams }: { searchParams?: { v?: string } }) {
   // The membership gate runs before any read (test/web-member-gate.test.js); the viewer's officer flag and Discord id after.
   const { data: { user } } = await supabaseServer().auth.getUser();
   if (!user) redirect('/auth/signin?next=/tribunal');
@@ -113,6 +114,7 @@ export default async function TribunalPage() {
       <div>
         <OfficeSceneIso workers={workers} parcels={parcels} board={board} cases={TRIBUNAL_CASES} />
       </div>
+      {(searchParams?.v === 'b' || searchParams?.v === 'c') && <CaseFiles cases={TRIBUNAL_CASES} variant={searchParams.v} />}
       <p className="text-xs text-dim">
         Verdicts are typed in by hand (snapshot of 2026-12-17). Reports, versions and releases are live.
         {viewer.officer ? ' As an officer you see each report’s words.' : ' You see the words of reports you filed.'}
