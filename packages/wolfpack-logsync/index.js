@@ -70924,6 +70924,18 @@ function _engagedElsewhere(zs, zoneId, character) {
     };
   } catch { return null; }
 }
+// Your own target from Zeal: an NPC only (type 1, or unknown on an older Zeal), with the health Zeal shows you. Only while the
+// pipe is live (Flame note on 4.1.47: a pipe that drops mid-fight leaves the last state behind, which would keep a frozen
+// health on the card as live and stop it ever letting go). null otherwise.
+const ENGAGED_OWN_FRESH_MS = 15_000;
+function _engagedOwnTarget(zs, nowMs) {
+  if (!zs || !zs.target_name || !(nowMs - (Number(zs.updatedAt) || 0) <= ENGAGED_OWN_FRESH_MS)) return null;
+  if (zs.target_type != null && Number(zs.target_type) !== 1) return null;
+  const name = String(zs.target_name).replace(/^#/, '').replace(/_/g, ' ').replace(/\d+$/, '').trim();
+  if (!name) return null;
+  const hp = zs.target_hp_pct == null ? NaN : Number(zs.target_hp_pct);
+  return { name, hp_pct: Number.isFinite(hp) ? hp : null };
+}
 function _engagedSnapshot(character, nowMs) {
   if (!character || _isGuestChar(character)) { if (_engaged.key) { const f = _engagedFresh(); for (const k of Object.keys(f)) _engaged[k] = f[k]; } return null; }
   fetchExtendedTarget(character);
@@ -70933,13 +70945,8 @@ function _engagedSnapshot(character, nowMs) {
   const zoneId = zk && _zealState[zk] && Number.isFinite(Number(_zealState[zk].zone)) ? Number(_zealState[zk].zone) : null;
   const at = cached ? cached.at : nowMs;
   const zs = zk ? _zealState[zk] : null;
-  // Your own target, an NPC only (type 1, or unknown on an older Zeal), with the health Zeal shows you.
-  const own = zs && zs.target_name && (zs.target_type == null || Number(zs.target_type) === 1)
-    ? { name: String(zs.target_name).replace(/^#/, '').replace(/_/g, ' ').replace(/\d+$/, '').trim(),
-        hp_pct: Number.isFinite(Number(zs.target_hp_pct)) ? Number(zs.target_hp_pct) : null }
-    : null;
   return engagedUpdate(_engaged, {
-    rows, at, own: own && own.name ? own : null, elsewhere: _engagedElsewhere(zs, zoneId, character),
+    rows, at, own: _engagedOwnTarget(zs, nowMs), elsewhere: _engagedElsewhere(zs, zoneId, character),
     isBoss: (n) => { try { return _myFightIsBoss(n, zoneId) || _isEnrageBoss(n); } catch { return false; } },
     localTank: (key) => {
       let best = null;

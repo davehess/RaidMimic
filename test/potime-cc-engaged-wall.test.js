@@ -70,6 +70,24 @@ describe('bug 6: the Engaged card follows your own boss target', () => {
   });
 });
 
+describe('bug 6: _engagedOwnTarget reads your own target from Zeal', () => {
+  const own = new Function(sliceBlock(src, 'const ENGAGED_OWN_FRESH_MS', '  return { name, hp_pct: Number.isFinite(hp) ? hp : null };\n}\n')
+    + '\nreturn _engagedOwnTarget;')();
+  const zs = (over) => ({ target_name: 'Terlok_of_Earth00', target_type: 1, target_hp_pct: 63, updatedAt: T0, ...over });
+  it('cleans the Zeal name and keeps the health', () => {
+    expect(own(zs(), T0 + 1000)).toEqual({ name: 'Terlok of Earth', hp_pct: 63 });
+    expect(own(zs({ target_name: '#Terlok_of_Earth', target_hp_pct: null }), T0)).toEqual({ name: 'Terlok of Earth', hp_pct: null });
+  });
+  it('a player or pet target is not yours to pin; an unknown type (older Zeal) is', () => {
+    expect(own(zs({ target_type: 0 }), T0)).toBeNull();
+    expect(own(zs({ target_type: undefined }), T0)).not.toBeNull();
+  });
+  it('a dropped pipe (no update for 15 s) gives nothing, so a frozen health never reads as live', () => {
+    expect(own(zs(), T0 + 16_000)).toBeNull();
+    expect(own(zs({ updatedAt: undefined }), T0)).toBeNull();
+  });
+});
+
 describe('bug 6: _engagedElsewhere places raiders by trial room', () => {
   const sliceEls = sliceBlock(src, 'function _engagedElsewhere(', '  } catch { return null; }\n}\n');
   // Server y = the pipe's x (the FRAMES note above _mapServerXY): Earth 1500-2000, Air 1230-1500.
