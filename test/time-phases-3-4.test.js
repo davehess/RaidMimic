@@ -67,10 +67,10 @@ describe('Phase 3 waves (Phase3.lua :233-241)', () => {
   });
   it('ignores names that are not Phase 3\'s, and counts nothing outside Phase 3', () => {
     phase(3);
-    slain('a flame mephit'); slain('Saryrn');
+    slain('a flame mephit'); slain('an undead guardian');
     expect(p3().seen).toBe(false);
-    phase(2);
-    adds(5);
+    phase(5);
+    adds(5);   // a late Phase 3 line in Phase 5 does not move the clock back or count
     phase(3);
     expect(p3()).toMatchObject({ wave: 1, kills: 0, seen: false });
   });
@@ -163,5 +163,41 @@ describe('trialsHtml in Phases 3 and 4', () => {
     const h = ui(T.snap(WHO, t0), t0);
     expect(h).toContain('⚔ Plane of Time · phase 5');
     expect(h).not.toContain('gods');
+  });
+});
+
+// 4.1.44: a Mimic that missed the phase's opening lines (started late, restarted, or died and came back after the speech) finds its
+// phase from the first Phase 3 or Phase 4 death; these names spawn in no other phase (Phase1-6.lua spawn ids vs npc_types).
+describe('the phase from a death (4.1.44)', () => {
+  const enc = () => encState.get(WHO.toLowerCase() + '|potimeb');
+  it('no clock yet: a Phase 3 add starts one at Phase 3 and counts', () => {
+    slain('a deceiver of zek');
+    expect(enc()).toMatchObject({ state: 'running', phase: 3, deadlineAt: null });
+    expect(p3()).toMatchObject({ wave: 1, kills: 1, seen: true });
+  });
+  it('a shadow of a later wave starts it at that wave', () => {
+    slain('Shadow of Dreamwarp');
+    expect(p3()).toMatchObject({ wave: 8, kills: 1 });
+  });
+  it('a clock still at Phase 2 moves to 3, then a god moves it to 4', () => {
+    phase(2);
+    slain('A Dark Guardian of the Warlord');
+    expect(enc().phase).toBe(3);
+    expect(enc().deadlineAt).toBe(t0 + 7200e3);   // the clock's deadline is kept
+    slain('Saryrn');
+    expect(enc().phase).toBe(4);
+    expect(p4().gods.find(g => g.id === 'saryrn').dead).toBe(true);
+  });
+  it('never moves back, and Phase 5 is left alone', () => {
+    phase(4);
+    slain('a deceiver of zek');
+    expect(enc().phase).toBe(4);
+    phase(5);
+    slain('Vallon Zek');
+    expect(enc().phase).toBe(5);
+  });
+  it('a death that is not Phase 3 or 4 starts nothing', () => {
+    slain('an undead guardian');
+    expect(enc()).toBeUndefined();
   });
 });

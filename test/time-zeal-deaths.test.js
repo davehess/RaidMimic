@@ -86,3 +86,18 @@ describe('Phase 2 undead do not count into the Phase 1 Undead trial', () => {
     expect(undeadKills()).toBe(1);
   });
 });
+
+// 4.1.45: a Phase 3 or Phase 4 name proves the phase, from Zeal too (a Mimic that missed the phase's opening lines).
+describe('a Zeal-only death sets the phase (4.1.45)', () => {
+  it('no clock: a Phase 3 add from Zeal starts the clock at Phase 3 and counts', () => {
+    zdied('a_deceiver_of_zek00');
+    expect(encState.get(WHO.toLowerCase() + '|potimeb')).toMatchObject({ state: 'running', phase: 3 });
+    expect(p3()).toMatchObject({ wave: 1, kills: 1 });
+  });
+  it('a clock left at Phase 1 moves to Phase 3 and counts the kill', () => {
+    phase(1);
+    zdied('Undead_Pawn_of_Terris00');
+    expect(encState.get(WHO.toLowerCase() + '|potimeb').phase).toBe(3);
+    expect(p3().kills).toBe(1);
+  });
+});

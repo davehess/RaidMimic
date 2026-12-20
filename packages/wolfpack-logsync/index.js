@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.45": ["Plane of Time: an attempt that starts at saved progress (Phase 3 or later) now shows its phase and the full time from the start, 2:15 for Phase 3.", "If your Mimic missed a phase's opening (started late, or you died and came back), the first Phase 3 or Phase 4 kill you see sets the phase."],
   "4.1.44": ["Plane of Time: kills that print no death line in your log now count toward the trials and the Phase 3 waves, using Zeal's own death message. A kill seen both ways counts once.", "Phase 2 kills no longer add to the Phase 1 trial rows."],
   "4.1.43": ["Plane of Time Phase 3: the Command Center shows the wave (of 9), how many of its 10 are dead, the bosses up now and the pair that comes next.", "Phase 4: the four gods, which are down, how many were up at the start, and what each does (adds at set health, Vallon's two copies at 50%)."],
   "4.1.42": ["Plane of Time: after the gods finish speaking, the Command Center counts down to when the next phase opens."],
@@ -68284,6 +68285,16 @@ function _encNoteDeadline(entry, key, st, line, now, character) {
   const running = !!st && st.state === 'running';
   const hit = (rx) => rx.exec(line);
   const warn = hit(d.warn), add = hit(d.add);
+  // A checkpoint start (the guild lead, 2026-12-20: "we'll be starting in phase 3"): 45 s after the dial click SetupPhaseOne sets the
+  // fail timer to now + 3601 s (223077.lua:1362-1373), then PhaseDialog prints the saved-progress line and PhaseStart the extension
+  // emote in the same second (:1268-1271, :1222), which adds 1.25 h for Phase 3: 2:15:01 in all. The saved line is the first line
+  // of a new attempt, so it starts a fresh clock even over a stale one; the extension line that follows commits the phase.
+  const saved = d.saved ? hit(d.saved) : null;
+  if (saved) {
+    _encState.set(key, { state: 'running', startedAt: now, endedAt: 0, kills: 0, specialsDown: 0, endWave: 0, specialAt: null,
+      deadlineAt: now + 3601e3, phase: null, pendingPhase: Number(saved[1]), phaseOpenAt: null });
+    return;
+  }
   if (!running) {
     if (!warn && !add) return;
     const fresh = { state: 'running', startedAt: now, endedAt: 0, kills: 0, specialsDown: 0, endWave: 0, specialAt: null, deadlineAt: null, phase: null, pendingPhase: null, phaseOpenAt: null };
@@ -68300,8 +68311,6 @@ function _encNoteDeadline(entry, key, st, line, now, character) {
     return;
   }
   if (d.renew.some((rx) => rx.test(line))) { st.deadlineAt = null; return; }
-  const saved = hit(d.saved);
-  if (saved) { st.pendingPhase = Number(saved[1]); return; }
   const c = d.cleared.find((e) => e.rx.test(line));
   if (c) {
     st.pendingPhase = c.phase;
@@ -68818,6 +68827,28 @@ function _p34Rec(cl, clock, now) {
   if (!r || r.attempt !== clock.attempt) { r = { attempt: clock.attempt, p3: null, p4: null, last: now }; _p34.set(cl, r); }
   return r;
 }
+// The phase a death proves: a Phase 3 boss, shadow or add, or a Phase 4 god, spawns in no other phase (checked against the local
+// server's Phase1-6.lua spawn ids and npc_types, 2026-12-20). Lets a Mimic that missed the phase's opening lines (started late,
+// restarted, or died and came back after the speech) find its phase from the first death it sees.
+function _p34PhaseFromName(dead) {
+  const n = String(dead).toLowerCase();
+  if (_P3_BOSS_WAVE.has(n) || P3_ADDS.has(n)) return 3;
+  if (_P4_GOD_BY_NAME.has(n)) return 4;
+  return 0;
+}
+// Forward only. No clock yet: start one with no deadline (the next hourglass warning sets it). Called from _p34NoteDeath, so a
+// death from the log or from Zeal both count, and it runs before the Phase 1 trial step sees the kill.
+function _p34PhaseFromDeath(dead, cl, now) {
+  const clock = _p34Clock(cl);
+  const proven = (!clock || clock.phase < 4) ? _p34PhaseFromName(dead) : 0;
+  if (!proven || (clock && proven <= clock.phase) || typeof _encState === 'undefined') return;
+  let enc = _encState.get(cl + '|potimeb');
+  if (!enc || enc.state !== 'running') {
+    enc = { state: 'running', startedAt: now, endedAt: 0, kills: 0, specialsDown: 0, endWave: 0, specialAt: null, deadlineAt: null, phase: null, pendingPhase: null, phaseOpenAt: null };
+    _encState.set(cl + '|potimeb', enc);
+  }
+  enc.phase = proven; enc.pendingPhase = null;
+}
 function _p34NoteLine(line, cl, now) {
   const clock = _p34Clock(cl);
   if (!clock || (clock.phase !== 3 && clock.phase !== 4)) return;
@@ -68834,6 +68865,7 @@ function _p34NoteLine(line, cl, now) {
   // Deaths come in through _trialsNoteLine / _trialsNoteZealDeath → _p34NoteDeath, paired once across log and Zeal.
 }
 function _p34NoteDeath(dead, cl, now) {
+  _p34PhaseFromDeath(dead, cl, now);
   const clock = _p34Clock(cl);
   if (!clock || (clock.phase !== 3 && clock.phase !== 4)) return;
   const name = dead.toLowerCase();
