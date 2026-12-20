@@ -24,16 +24,24 @@ export type TribunalCase = {
   verdicts: [Verdict[], Verdict[], Verdict[], Verdict[], Verdict[], Verdict[]];
   /**
    * 'ship' = passed, waits in the beta queue for its release; 'held' = stays in the tribunal room;
-   * 'queued' = a change on the beta channel whose six trials run at the stable cut (every verdict '?').
+   * 'queued' = in the next stable's party: on the beta channel, all six trials sit at the stable cut. A trial already run
+   * on the way shows its verdict (a buff the change carries into the fight); the rest are '?'.
    */
   end: 'ship' | 'held' | 'queued';
   why: string;
+  /**
+   * For a queued change: the Mimic beta build (the N of `vX.Y.Z-beta.N`) that first carried the change's LAST agent version, or
+   * 'next' while it is on no beta yet. The party's number plates and roster show it.
+   */
+  beta?: number | 'next';
   /**
    * What each trial found, by trial index (TRIALS order), copied from the ruling (pull request, commit body). `round` is the
    * verdict it belongs to (an index into that trial's list) when the ruling says so; leave it out when the ruling lists the
    * fixes for a trial without saying which round each answered. Never fill a round in by guessing.
    */
-  findings?: Partial<Record<number, { round?: number; text: string }[]>>;
+  findings?: Partial<Record<number, { round?: number; text: string; fix?: string; after?: string }[]>>;
+  // `fix` = what changed in answer to a guilty round, `after` = what the passing round showed. Both optional: most rulings
+  // wrote them into `text` ("Fixed: ...") and were not split; /tribunal says "not written down" where they are missing.
   /** Why the trials marked 'n' had nothing to judge, in one line. */
   skipped?: string;
 };
@@ -124,29 +132,82 @@ export const TRIBUNAL_CASES: TribunalCase[] = [
     why: 'Guide and bot wording for the server patch: Execution and Flame, both not guilty.',
     skipped: 'A fix to main that is not a Mimic cut or a database change: only Execution and Flame sit on it.',
   },
-  // The Mimic beta queue: on the beta channel, shipping in the next stable. Trials run at the stable cut, so nothing is judged yet.
+  // Ruling: commit 91c42fa9 (the 3.3.2 stable cut, 2026-12-17). One entry for the cut: the six trials sat on the whole cut.
   {
-    title: 'Councilman spawn ids (agent 4.1.33)',
+    title: 'Mimic 3.3.2 stable cut (agent 4.1.25 to 4.1.35)',
     big: false,
     release: 'Mimic 3.3.2',
+    verdicts: [['p'], ['p'], ['p'], ['p'], ['g', 'p'], ['p']],
+    end: 'ship',
+    why: 'The Ring of Fire clock, the 25-minute Coirnav clock and a parse per councilman reached every player. Five trials not guilty; Torture held the cut once.',
+    findings: {
+      4: [{ round: 0, text: 'A note told watchers they could see the Command Center on the Live page before the website could show it.',
+        fix: 'The website view shipped in the same push (web 2.2.89), so the note is true.' }],
+    },
+  },
+  // The next stable's party: on the beta channel (or about to be), shipping in Mimic 3.3.3. A trial already run on the way
+  // shows its verdict; the rest are '?' until the stable cut, when all six sit.
+  {
+    title: 'Plane of Time trials card (agent 4.1.36 to 4.1.39)',
+    big: false,
+    release: 'Mimic 3.3.3',
     verdicts: [['?'], ['?'], ['?'], ['?'], ['?'], ['?']],
     end: 'queued',
-    why: 'Mimic notes which councilman you fought, so each can get his own parse. Its six trials run at the stable cut.',
+    beta: 5,
+    why: 'The five trial rooms in the Command Center: an attempt clock, kills shared across the raid and players per room.',
   },
   {
-    title: 'Coirnav 25-minute clock (agent 4.1.34)',
+    title: 'Same-name mob immunities (agent 4.1.40)',
     big: false,
-    release: 'Mimic 3.3.2',
+    release: 'Mimic 3.3.3',
     verdicts: [['?'], ['?'], ['?'], ['?'], ['?'], ['?']],
     end: 'queued',
-    why: 'The beta half of the Coirnav fix. Its six trials run at the stable cut.',
+    beta: 6,
+    why: 'When several mobs share a name, an immunity shows only if every one of them has it.',
   },
   {
-    title: 'Ring of Fire clock (agent 4.1.35)',
+    title: 'Time Phase 2 lanes (agent 4.1.41)',
     big: false,
-    release: 'Mimic 3.3.2',
+    release: 'Mimic 3.3.3',
     verdicts: [['?'], ['?'], ['?'], ['?'], ['?'], ['?']],
     end: 'queued',
-    why: 'The first scripted encounter clock. Its six trials run at the stable cut.',
+    beta: 8,
+    why: 'Phase 2 of the Plane of Time as three lanes with their player caps.',
+  },
+  {
+    title: 'Phase countdown (agent 4.1.42)',
+    big: false,
+    release: 'Mimic 3.3.3',
+    verdicts: [['?'], ['?'], ['?'], ['?'], ['?'], ['?']],
+    end: 'queued',
+    beta: 10,
+    why: 'A countdown to the next Plane of Time phase, and timed events sent to the bot.',
+  },
+  {
+    title: 'Time Phases 3 and 4 (agent 4.1.43 to 4.1.45)',
+    big: false,
+    release: 'Mimic 3.3.3',
+    verdicts: [['?'], ['?'], ['?'], ['?'], ['?'], ['?']],
+    end: 'queued',
+    beta: 12,
+    why: 'Phases 3 and 4 in the trials card, kills that leave no death line, and starting from a checkpoint.',
+  },
+  // Ruling of 2026-12-20: two independent reviewers on commit 170a077e (pull request #140); the Flame note was answered in 1b012dcc.
+  {
+    title: 'Engaged card and trial wall line (agent 4.1.47)',
+    big: false,
+    release: 'Mimic 3.3.3',
+    verdicts: [['p'], ['p'], ['?'], ['?'], ['?'], ['?']],
+    end: 'queued',
+    beta: 'next',
+    why: 'Engaged follows your own boss target, and a trial wall line credits the right room. Execution and Flame sat on it early: both not guilty.',
+    findings: {
+      0: [{ round: 0, text: 'Tests, lint and the dashboard check pass; four of the reviewer’s own mutations were caught.',
+        fix: 'One gap: reading your own target from Zeal had no test. Three tests were added.',
+        after: 'The new tests catch both mutations they target.' }],
+      1: [{ round: 0, text: 'Cost per poll is small, nothing can crash the poll, and Zeal-only kills still mark a trial done.',
+        fix: 'Note: if the Zeal pipe dropped mid-fight, the card would keep a frozen health as live. Your own target now counts only while Zeal updated in the last 15 s.',
+        after: 'A stale pipe gives no target; the test fails if the 15 s rule is removed.' }],
+    },
   },
 ];

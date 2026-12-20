@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.46": ["Plane of Time: a kill seen in your log and by Zeal counts once even when your log is read late (a slow PC in a big fight), so the Phase 3 wave and Vallon's deaths no longer run ahead."],
   "4.1.45": ["Plane of Time: an attempt that starts at saved progress (Phase 3 or later) now shows its phase and the full time from the start, 2:15 for Phase 3.", "If your Mimic missed a phase's opening (started late, or you died and came back), the first Phase 3 or Phase 4 kill you see sets the phase."],
   "4.1.44": ["Plane of Time: kills that print no death line in your log now count toward the trials and the Phase 3 waves, using Zeal's own death message. A kill seen both ways counts once.", "Phase 2 kills no longer add to the Phase 1 trial rows."],
   "4.1.43": ["Plane of Time Phase 3: the Command Center shows the wave (of 9), how many of its 10 are dead, the bosses up now and the pair that comes next.", "Phase 4: the four gods, which are down, how many were up at the start, and what each does (adds at set health, Vallon's two copies at 50%)."],
@@ -68465,18 +68466,33 @@ function _trialsNoteLine(line, character, now, inZone) {
     return;
   }
   const dead = _deadMobNameFromLine(line);
-  if (!dead || _trialsDeathSeenTwice(cl, dead, now, 'log')) return;
+  if (!dead || _trialsDeathSeenTwice(cl, dead, _trialsLineAt(line, now), 'log')) return;
   _p34NoteDeath(dead, cl, now);
   _trialsNoteKill(dead, cl, now);
 }
+// When a log death happened: the line's own stamp, not when the tail read it. Zeal reports a death with its own time
+// (_zealDeathsFromState `at`), and a tail behind by more than TRIALS_DEATH_PAIR_MS on a slow PC in a big fight (the stall
+// watchdog only steps in at 15 s) counted every kill twice (4.1.46, Tribunal Flame finding on 4.1.44). A stamp in the future
+// or more than 10 minutes old (a log clock off by hours, a backfill) is not trusted: the read time is used instead.
+const TRIALS_LOG_STAMP_RX = /^\[(\w{3} \w{3} +\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\]/;
+const TRIALS_LOG_STAMP_MAX_LAG_MS = 10 * 60 * 1000;
+function _trialsLineAt(line, now) {
+  const m = TRIALS_LOG_STAMP_RX.exec(line);
+  if (!m) return now;
+  const t = new Date(m[1]).getTime();
+  if (!Number.isFinite(t) || t > now + 2000 || now - t > TRIALS_LOG_STAMP_MAX_LAG_MS) return now;
+  return t;
+}
 // One Time kill reached this Mimic two ways: the log's death line, and Zeal's death message (2026-12-17: 11 of 40 Phase 2
 // kills printed no death line; Zeal saw all of them). The first to arrive counts; the other way's report of the same name
-// within TRIALS_DEATH_PAIR_MS is the same kill. Several same-name kills pair off one for one.
+// within TRIALS_DEATH_PAIR_MS is the same kill. Several same-name kills pair off one for one. `at` is when the death
+// happened (both sources), so how late either one arrives does not matter; entries are kept 10 minutes either side.
 const TRIALS_DEATH_PAIR_MS = 6 * 1000;
+const TRIALS_DEATH_PAIR_KEEP_MS = 10 * 60 * 1000;
 const _trialsDeathPairs = new Map();   // character (lower) → [{ name, at, src, paired }]
 function _trialsDeathSeenTwice(cl, name, now, src) {
   const nm = String(name).toLowerCase();
-  const list = (_trialsDeathPairs.get(cl) || []).filter(e => now - e.at <= 30 * 1000);
+  const list = (_trialsDeathPairs.get(cl) || []).filter(e => Math.abs(now - e.at) <= TRIALS_DEATH_PAIR_KEEP_MS);
   const twin = list.find(e => !e.paired && e.src !== src && e.name === nm && Math.abs(now - e.at) <= TRIALS_DEATH_PAIR_MS);
   if (twin) twin.paired = true;
   else list.push({ name: nm, at: now, src, paired: false });

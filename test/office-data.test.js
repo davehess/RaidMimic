@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { feedbackWorkers, releaseParcels, releaseKeepers, zealBuilds, reportTexts, mimicHeads } from '../web/lib/officeData.ts';
 import { canOpenReport } from '../web/lib/feedbackReport.ts';
+import { stripJs } from './_source-slice.js';
 
 describe('tribunal desks show what runs there', () => {
   it('beta, main · live, Tower and fork each get their running versions; a missing or odd version is skipped', () => {
@@ -58,6 +59,19 @@ describe('a report\'s words reach only a viewer who may open it', () => {
     const src = readFileSync(new URL('../web/app/tribunal/page.tsx', import.meta.url), 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
     expect(src).toMatch(/canOpenReport\(viewer\.discordId, submitter, viewer\.officer\)/);
     expect(src).not.toMatch(/submitter_discord_id[^\n]*OfficeSceneIso|w\.submitter/);
+  });
+});
+
+describe('the picked party and case views are the only ones left', () => {
+  const code = f => stripJs(readFileSync(new URL(`../web/app/tribunal/${f}`, import.meta.url), 'utf8'));
+  it('no ?party or ?v search param, no timeline, no plain-chip or name-plate party', () => {
+    expect(code('page.tsx')).not.toMatch(/searchParams|party=|variant=/);
+    expect(code('CaseFiles.tsx')).not.toMatch(/Timeline|variant/);
+    expect(code('OfficeSceneIso.tsx')).not.toMatch(/party\?:|party ===/);
+    expect(code('TribunalRoom.tsx')).not.toMatch(/PartyMode|mode === '[ab]'|agentVer|trunc\(/);
+  });
+  it('a case with a guilty verdict and no written finding gets the short "failed, no notes kept" row', () => {
+    expect(code('CaseFiles.tsx')).toMatch(/failed, no notes kept/);
   });
 });
 
@@ -150,12 +164,25 @@ describe('tribunal data', () => {
     expect(partyOf([a, q1, q2], q1).map(x => x.title)).toEqual(['q1', 'q2']);
     expect(partyOf([a, q1, q2], a)).toEqual([a]);
   });
-  it('a queued change has had no trial run: every verdict is "?", and the Mimic 3.3.2 beta queue is one party of three', () => {
-    for (const c of TRIBUNAL_CASES.filter(x => x.end === 'queued')) for (const l of c.verdicts) expect(l).toEqual(['?']);
+  it('the queued changes are one party for the next stable; none is guilty, and none has passed all six yet', () => {
     const q = TRIBUNAL_CASES.filter(x => x.end === 'queued');
-    expect(q).toHaveLength(3);
+    expect(q.length).toBeGreaterThan(1);
+    for (const c of q) {
+      for (const l of c.verdicts) expect(['p', '?', 'n']).toContain(l[l.length - 1]);
+      expect(c.verdicts.some(l => l[l.length - 1] === '?'), `${c.title} is fully judged: it is not queued`).toBe(true);
+    }
     expect(partyOf(TRIBUNAL_CASES, q[0]).map(x => x.title)).toEqual(q.map(x => x.title));
-    expect(q.every(x => x.release === 'Mimic 3.3.2' && !x.big)).toBe(true);
+    expect(new Set(q.map(x => x.release)).size).toBe(1);
+    expect(q.every(x => !x.big)).toBe(true);
+    // the party's release has not shipped: nothing with that release stands in the victors' hall
+    expect(TRIBUNAL_CASES.some(x => x.end === 'ship' && x.release === q[0].release)).toBe(false);
+  });
+  it('every queued change names the Mimic beta build that carries it, or is marked next; builds never go backwards with the agent version', () => {
+    const q = TRIBUNAL_CASES.filter(x => x.end === 'queued');
+    for (const c of q) expect(c.beta === 'next' || Number.isInteger(c.beta), `${c.title} has no beta number`).toBe(true);
+    const nums = q.map(c => c.beta).filter(b => typeof b === 'number');
+    expect(nums).toEqual([...nums].sort((a, b) => a - b));
+    expect(q.filter(c => c.beta === 'next').length).toBeLessThan(q.length);
   });
   it('a finding sits on a trial that ran, and a named round is a verdict that trial has', () => {
     let seen = 0;

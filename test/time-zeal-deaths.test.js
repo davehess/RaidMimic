@@ -23,7 +23,10 @@ beforeEach(() => {
     { [WHO]: { zone: 223, loc: { x: 1100, y: 1250, z: 359 } } }, new Map(), encState, { at: 0, members: [] }, () => false, () => {}, () => false);
 });
 const phase = (p) => encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', phase: p, startedAt: t0, deadlineAt: t0 + 7200e3 });
-const slain = (mob, now = t0) => T.note(`[Sun Dec 20 20:00:00 2026] ${mob} has been slain by Brackwyn!`, WHO, now, true);
+// The log line carries its own stamp (local time, to the second), as EverQuest writes it; `at` defaults to when it is read.
+const stamp = (ms) => { const d = new Date(ms); const p = (n) => String(n).padStart(2, '0');
+  return `[${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()]} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]} ${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())} ${d.getFullYear()}]`; };
+const slain = (mob, now = t0, at = now) => T.note(`${stamp(at)} ${mob} has been slain by Brackwyn!`, WHO, now, true);
 const zdied = (raw, now = t0) => T.zeal(WHO, raw, now);
 const p3 = (now = t0) => T.snap(WHO, now).p3;
 const undeadKills = () => { const r = T.trials.get(WHO.toLowerCase()); return r && r.t.undead ? r.t.undead.kills : 0; };
@@ -98,6 +101,35 @@ describe('a Zeal-only death sets the phase (4.1.45)', () => {
     phase(1);
     zdied('Undead_Pawn_of_Terris00');
     expect(encState.get(WHO.toLowerCase() + '|potimeb').phase).toBe(3);
+    expect(p3().kills).toBe(1);
+  });
+});
+
+// 4.1.46 (Tribunal Flame on 4.1.44): the log is paired with Zeal by when the death happened, not when the tail read the line.
+describe('a late log line still pairs with Zeal (4.1.46)', () => {
+  it('five kills, Zeal live and the log 15 s behind (a stalled tail), count five', () => {
+    phase(3);
+    for (let i = 0; i < 5; i++) zdied('a_deceiver_of_zek0' + i, t0 + i * 1000);
+    for (let i = 0; i < 5; i++) slain('a deceiver of zek', t0 + 15000 + i * 1000, t0 + i * 1000);
+    expect(p3()).toMatchObject({ wave: 1, kills: 5 });
+  });
+  it('a full wave seen both ways with the log 7 s behind is one wave', () => {
+    phase(3);
+    const names = ['A Ferocious Warboar', 'Deathbringer Blackheart', ...Array(8).fill('a deceiver of zek')];
+    names.forEach((n, i) => zdied(n.replace(/ /g, '_') + '0' + i, t0 + i * 1000));
+    names.forEach((n, i) => slain(n, t0 + 7000 + i * 1000, t0 + i * 1000));
+    expect(p3()).toMatchObject({ wave: 2, kills: 0 });
+  });
+  it('a Vallon Zek copy seen both ways, late, is one death', () => {
+    phase(4);
+    zdied('Vallon_Zek00', t0);
+    slain('Vallon Zek', t0 + 12000, t0);
+    expect(T.snap(WHO, t0 + 12000).p4.gods.find(g => g.id === 'vallon').deaths).toBe(1);
+  });
+  it('a stamp hours off (a log clock off) falls back to the read time', () => {
+    phase(3);
+    zdied('a_deceiver_of_zek00', t0);
+    slain('a deceiver of zek', t0 + 1000, t0 - 3 * 3600e3);
     expect(p3().kills).toBe(1);
   });
 });

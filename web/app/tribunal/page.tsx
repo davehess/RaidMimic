@@ -24,6 +24,7 @@ import {
 import { TRIBUNAL_CASES } from '@/lib/officeTribunal';
 import { loadViewer } from '../feedback/[ref]/access';
 import OfficeSceneIso from './OfficeSceneIso';
+import CaseFiles from './CaseFiles';
 
 export const metadata = {
   title: '[beta] Tribunal',
@@ -113,8 +114,9 @@ export default async function TribunalPage() {
       <div>
         <OfficeSceneIso workers={workers} parcels={parcels} board={board} cases={TRIBUNAL_CASES} />
       </div>
+      <CaseFiles cases={TRIBUNAL_CASES} />
       <p className="text-xs text-dim">
-        Verdicts are typed in by hand (snapshot of 2026-12-17). Reports, versions and releases are live.
+        Verdicts are typed in by hand (snapshot of 2026-12-20). Reports, versions and releases are live.
         {viewer.officer ? ' As an officer you see each report’s words.' : ' You see the words of reports you filed.'}
       </p>
     </div>
