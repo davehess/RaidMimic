@@ -164,4 +164,18 @@ describe('bug 4: the wall line credits the right trial', () => {
     T.note(`${stamp(T0 + 1000)} Ethereal mists gather at the far wall, causing it fade in and out of focus.`, WHO, T0 + 20_000, true);
     expect(doneOf('earth')).toBe(true);
   });
+  // Flame round two: the wall prints in the same second as the death, and the log stamp has no milliseconds.
+  it('a wall line stamped in the same second as a kill timed to the millisecond is still credited when read late', () => {
+    for (const ms of [50, 400, 700, 999]) {
+      T.trials.clear();
+      slain('a rock shaped assassin', T0 + ms);
+      T.note(`${stamp(T0)} Ethereal mists gather at the far wall, causing it fade in and out of focus.`, WHO, T0 + 20_000, true);
+      expect(doneOf('earth'), `${ms} ms`).toBe(true);
+    }
+  });
+  it('a wall line stamped more than a second before the kill is not that kill\'s', () => {
+    slain('a rock shaped assassin', T0 + 3000);
+    T.note(`${stamp(T0)} Ethereal mists gather at the far wall, causing it fade in and out of focus.`, WHO, T0 + 23_000, true);
+    expect(doneOf('earth')).toBe(false);
+  });
 });
