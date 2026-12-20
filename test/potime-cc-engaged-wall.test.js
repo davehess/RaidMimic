@@ -55,6 +55,18 @@ describe('bug 6: the Engaged card follows your own boss target', () => {
     expect(card.name).toBe('Neimon of Air');
     expect(card.hp).toBe(40);
   });
+  // Tribunal Flame, 2026-12-20: one click on an off-tanked boss held the card there for the rest of the fight.
+  it('a boss you clicked once is let go 10 s after you leave it, back to the raid\'s boss; a short tab away keeps it', () => {
+    const st = E._engagedFresh();
+    const rows = [npc('Neimon of Air', { raider_count: 40, hp_pct: 55 }), npc('Terlok of Earth', { raider_count: 1, hp_pct: 100 })];
+    expect(E.engagedUpdate(st, { rows, at: T0, isBoss, own: { name: 'Terlok of Earth', hp_pct: 100 } }, T0).name).toBe('Terlok of Earth');
+    expect(E.engagedUpdate(st, { rows, at: T0, isBoss, own: { name: 'an air phoenix noble', hp_pct: 30 } }, T0 + 4000).name).toBe('Terlok of Earth');
+    expect(E.engagedUpdate(st, { rows, at: T0, isBoss, own: { name: 'Terlok of Earth', hp_pct: 99 } }, T0 + 8000).name).toBe('Terlok of Earth');
+    expect(E.engagedUpdate(st, { rows, at: T0, isBoss }, T0 + 17_000).name).toBe('Terlok of Earth');   // 9 s off it
+    const card = E.engagedUpdate(st, { rows, at: T0, isBoss }, T0 + 19_000);                            // 11 s off it
+    expect(card.name).toBe('Neimon of Air');
+    expect(card.hp).toBe(55);
+  });
   it('a plain named target never takes over from a catalog boss', () => {
     const st = E._engagedFresh();
     E.engagedUpdate(st, { rows: [npc('Neimon of Air')], at: T0, isBoss }, T0);
@@ -145,5 +157,11 @@ describe('bug 4: the wall line credits the right trial', () => {
     slain('a rock shaped assassin', T0);
     wall(T0 + 20_000);
     expect(doneOf('earth')).toBe(false);
+  });
+  // Tribunal Flame, 2026-12-20: Zeal reports the kill on time, the slow log reads the wall line 20 s late.
+  it('a wall line read late still credits the kill it followed, by the line\'s own stamp', () => {
+    slain('a rock shaped assassin', T0);
+    T.note(`${stamp(T0 + 1000)} Ethereal mists gather at the far wall, causing it fade in and out of focus.`, WHO, T0 + 20_000, true);
+    expect(doneOf('earth')).toBe(true);
   });
 });
