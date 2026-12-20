@@ -675,10 +675,39 @@
       clock = '<div class="tr-clock' + (ls <= 600 ? ' crit' : ls <= 1800 ? ' warn' : '') + '" title="' + (t.ends_exact ? 'From the server warning at thirty minutes left' :'Estimated from the first raider to reach Time B: 45 s plus one hour') + '">⏳ '
         + (t.ends_exact ? '' : '≈') + mm + ':' + (ls % 60 < 10 ? '0' : '') + (ls % 60) + ' left · ends ' + hh + ':' + (mi < 10 ? '0' : '') + mi + '</div>';
     } else {
-      clock = '<div class="tr-clock unk">⏳ time left shows once a Mimic sees the raid arrive in Time B</div>';
+      clock = '<div class="tr-clock unk">⏳ ' + (t.phase >= 2 ? 'time left shows at the next hourglass message' : 'time left shows once a Mimic sees the raid arrive in Time B') + '</div>';
     }
     // After the trials the rooms are gone: Phase 2 is three lanes with caps 36 / 18 / 36 (the guild lead, 2026-12-17: "its 36
     // 18 36 afterwards"), and from Phase 3 the raid is one group, so only the clock stays.
+    // Phase 3: the nine waves, ten deaths each (two bosses, eight adds), the last wave two bosses (Phase3.lua). Phase 4: the four
+    // gods and what each one does (Phase4.lua). Both from this Mimic's own death lines; a boss death puts the wave right.
+    if (t.phase === 3 && t.p3) {
+      var w = t.p3, pct3 = Math.max(0, Math.min(100, Math.round(w.kills * 100 / (w.need || 10))));
+      var armed3 = typeof visArmed === 'function' && visArmed('trial-reset-p3', nowMs);
+      var h3 = '<div class="card cn-card tr-card"><div class="head">⚔ Phase 3 · wave ' + esc(w.wave) + '/' + esc(w.of) + (w.done ? ' ✓' : '') + '</div>' + clock;
+      h3 += '<div class="cn-row"><b>' + esc(w.kills) + '/' + esc(w.need) + ' dead</b><span class="cn-bar"><i style="width:' + pct3 + '%"></i></span>'
+        + '<span class="cn-reset' + (armed3 ? ' armed' : '') + '" role="button" data-wp-interact data-trial-reset="p3" title="Forget the Phase 3 count">' + (armed3 ? 'press again to reset' : '↺ reset') + '</span></div>';
+      for (i = 0; i < w.bosses.length; i++) {
+        var b3 = w.bosses[i];
+        h3 += '<div class="cn-line">' + esc(b3.name) + ' · ' + (b3.hp_pct != null ? esc(b3.hp_pct) + '%' : '?') + '</div>';
+      }
+      h3 += '<div class="cn-line">' + (w.done ? 'Phase 3 cleared' : w.next ? 'Next: ' + esc(w.next.join(' + ')) + ' with eight adds' : 'Last pair: both down clears the phase') + '</div>';
+      if (!w.seen) h3 += '<div class="cn-line tr-note">No Phase 3 death seen yet: the count starts at the first one in range</div>';
+      return h3 + '</div>';
+    }
+    if (t.phase === 4 && t.p4) {
+      var g4 = t.p4, armed4 = typeof visArmed === 'function' && visArmed('trial-reset-p4', nowMs);
+      var h4 = '<div class="card cn-card tr-card"><div class="head">⚔ Phase 4 · gods ' + esc(g4.dead) + '/' + esc(g4.gods.length) + ' down'
+        + (g4.up != null ? ' <span class="tr-note">· ' + esc(g4.up) + ' up at the start</span>' : '') + '</div>' + clock;
+      h4 += '<div class="cn-row"><span class="cn-reset' + (armed4 ? ' armed' : '') + '" role="button" data-wp-interact data-trial-reset="p4" title="Forget the Phase 4 deaths">' + (armed4 ? 'press again to reset' : '↺ reset') + '</span></div>';
+      for (i = 0; i < g4.gods.length; i++) {
+        var gd = g4.gods[i];
+        h4 += '<div class="tr-sec"><div class="tr-lane">' + esc(gd.name) + (gd.dead ? ' ✓' : (gd.hp_pct != null ? ' · ' + esc(gd.hp_pct) + '%' : ''))
+          + (gd.need > 1 && !gd.dead && gd.deaths ? ' <span class="tr-note">· ' + esc(gd.deaths) + '/' + esc(gd.need) + ' deaths</span>' : '') + '</div>'
+          + (gd.dead ? '' : '<div class="cn-line">' + esc(gd.hint) + '</div>') + '</div>';
+      }
+      return h4 + '</div>';
+    }
     if (t.phase >= 3) return '<div class="card cn-card tr-card"><div class="head">⚔ Plane of Time · phase ' + esc(t.phase) + '</div>' + clock + '</div>';
     if (t.phase === 2 && t.lanes && t.lanes.length) {
       var hl = '<div class="card cn-card tr-card"><div class="head">⚔ Phase 2 lanes · trials ' + t.done + '/' + t.of + ' done</div>' + clock;

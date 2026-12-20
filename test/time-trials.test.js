@@ -408,7 +408,9 @@ describe('Phase 2: three lanes, caps 36 / 18 / 36 (223077.lua:73-78)', () => {
     expect(s.lanes.map(l => l.players)).toEqual([30, null, 36]);
     expect(makeUi().html(s, t0)).toContain('tr-cap full');
     encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', phase: 3, deadlineAt: null });
-    expect(makeUi().html(T.snap(WHO, t0), t0)).toContain('Plane of Time · phase 3');
+    expect(makeUi().html(T.snap(WHO, t0), t0)).toContain('⚔ Phase 3 · wave 1/9');   // Phase 3 has its own view since 4.1.43
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', phase: 5, deadlineAt: null });
+    expect(makeUi().html(T.snap(WHO, t0), t0)).toContain('Plane of Time · phase 5');
   });
 });
 
