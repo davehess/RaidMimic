@@ -9337,3 +9337,11 @@ Mithaniel's notes (:37) and the second reading needs zeks **7** (:57), not 6. Th
   older bot (two answers without `map` → 10 min on the GET), and never again for 10 min after a 403. A death is posted to the guild only when its spawn id
   was pinned to the point (a geometric guess still starts the local timer). Tests: `test/map-board.test.js`, `test/map-sync-dedup.test.js` (main),
   `test/map-stream.test.js` (beta).
+
+### 🧾 2026-12-20 — Plane of Time: kills with no death line count; Phase 2 kills leave the Phase 1 rows (agent 4.1.44, beta)
+From the 2026-12-17 raid (Command Center bugs 1 and 2 in the brain handoff note): 11 of 40 Phase 2 kills printed no death
+line, and Zeal's death message caught all 11; Phase 2's undead names counted into the Phase 1 Undead row (23/14). Now
+`_zealDeathsFromState` sends each NPC death in zone 223 to `_trialsNoteZealDeath`, and both it and the log path go through
+`_trialsDeathSeenTwice` (same name, other source, within 6 s = the same kill; same-name kills pair one for one) before
+`_p34NoteDeath` (Phase 3 waves, Phase 4 gods) and `_trialsNoteKill` (Phase 1 rows, skipped once the attempt clock is past
+Phase 1). Test: `test/time-zeal-deaths.test.js` (mutation-checked). Not tried in a raid yet; bug 6 (ENGAGED card) still open.
