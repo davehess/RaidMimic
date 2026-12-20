@@ -73,7 +73,8 @@
       "mcp__github__get_file_contents",
       "mcp__github__pull_request_read",
       "mcp__github__issue_read",
-      "mcp__Railway__get-logs"
+      "mcp__Railway__get-logs",
+      "mcp__brain"
     ]
   }
 }
