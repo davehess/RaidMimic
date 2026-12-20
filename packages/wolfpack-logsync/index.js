@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.43": ["Plane of Time Phase 3: the Command Center shows the wave (of 9), how many of its 10 are dead, the bosses up now and the pair that comes next.", "Phase 4: the four gods, which are down, how many were up at the start, and what each does (adds at set health, Vallon's two copies at 50%)."],
   "4.1.42": ["Plane of Time: after the gods finish speaking, the Command Center counts down to when the next phase opens."],
   "4.1.41": ["Plane of Time Phase 2: the trials card becomes the three lanes, Earth + Air, Undead and Water + Fire, each with its player count against the server's cap of 36, 18 and 36.", "From Phase 3 the card keeps only the clock: the raid is one group."],
   "4.1.40": ["Target Info refreshes its stored mob cards for the new same-name rule: an immunity only some bodies of a name have is no longer shown as true for all of them."],
@@ -43335,7 +43336,7 @@ function startWebDashboard(port) {
         let payload;
         try { payload = JSON.parse(body || '{}'); }
         catch { res.writeHead(400); return res.end('invalid json'); }
-        const id = payload && typeof payload.id === 'string' && TRIALS.some(t => t.id === payload.id) ? payload.id : null;
+        const id = payload && typeof payload.id === 'string' && (TRIALS.some(t => t.id === payload.id) || payload.id === 'p3' || payload.id === 'p4') ? payload.id : null;
         if (payload && payload.id != null && !id) { res.writeHead(400); return res.end('unknown trial'); }
         const cleared = _trialsReset(id);
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -68408,6 +68409,7 @@ function _trialIdAtY(y) {
 function _trialsNoteLine(line, character, now, inZone) {
   if (!line || !character || !inZone) return;
   const cl = String(character).toLowerCase();
+  _p34NoteLine(line, cl, now);   // Phases 3 and 4: waves and gods (below)
   if (TRIALS_WALL_RX.test(line)) {
     if (_ENC_PLAYER_CHAT_RX.test(line)) return;   // a pasted emote is not the zone's
     const r = _trialRec(cl, now);
@@ -68489,12 +68491,13 @@ function _trialsSnapshot(character, now, ownOnly) {
   // The pipe's x is the server's y (the FRAMES note above _mapServerXY).
   const sv = inZone ? _mapServerXY(st.loc) : null;
   const here = sv ? _trialIdAtY(sv.y) : null;
-  const bossHp = {};
+  const bossHp = {}, bossHpByName = {};
   const m = _selfTargets.get(cl);
   if (m) for (const e of m.values()) {
     if (now - e.seen_at > TRIALS_BOSS_KEEP_MS) continue;
     const hit = _TRIAL_BY_MOB.get(String(e.name).toLowerCase());
     if (hit && hit.boss && e.hp_pct != null) bossHp[hit.id] = Math.round(e.hp_pct);
+    if (e.hp_pct != null) bossHpByName[String(e.name).toLowerCase()] = Math.round(e.hp_pct);
   }
   const shared = ownOnly ? null : _trialsSharedFor(now);
   // ≈ the Phase 1 deadline from the earliest arrival this Mimic knows (its own or the raid's); null once it is past.
@@ -68523,7 +68526,9 @@ function _trialsSnapshot(character, now, ownOnly) {
         players: ownL ? ownL[l.id] : sp };
     });
   }
+  const p34 = _p34Snapshot(cl, phase, bossHpByName);
   return { done, of: TRIALS.length, shared: !!(shared && Object.keys(shared.rows).length), phase, lanes,
+    p3: phase === 3 ? p34 : null, p4: phase === 4 ? p34 : null,
     zone_at: zoneAt, ends_at: endsAt != null && endsAt > now ? endsAt : null, ends_exact: exact != null, time_a: inTimeA, counted: own ? 'here' : 'raid',
     rows };
 }
@@ -68553,6 +68558,11 @@ const TRIAL_LANES = [
 // ↺ on one trial's section: forget its kills (id), or every trial's (no id). The zone's wall count stays: the zone did that.
 function _trialsReset(id) {
   let n = 0;
+  if (id === 'p3' || id === 'p4') {
+    for (const r of _p34.values()) if (r[id]) { r[id] = null; n++; }
+    return n;
+  }
+  if (!id) for (const r of _p34.values()) if (r.p3 || r.p4) { r.p3 = null; r.p4 = null; n++; }
   for (const rec of _trials.values()) {
     if (id) { if (rec.t[id]) { delete rec.t[id]; n++; } }
     else if (Object.keys(rec.t).length) { rec.t = {}; n++; }
@@ -68689,6 +68699,122 @@ function trialsSyncTick(now) {
     else if (!err && (status === 404 || status === 400)) S.backoffUntil = Date.now() + 5 * 60 * 1000;
   }, '/ring-marks');
   return ch;
+}
+// ── Plane of Time Phases 3 and 4 (the guild lead, 2026-12-20: ready the Command Center for tonight's Phases 3 and 4) ──────────
+// Quest scripts SecretsOTheP/quests @ b4b932f; NPC names from npc_types (a local Quarm server's database, ids 223000-223144).
+// Phase 3 (potimeb/encounters/Phase3.lua): nine waves. In waves 1-8 the wave's two bosses (spawned at the start but unattackable
+// until their wave, :105-139) come down with eight adds, and the next wave starts when all ten are dead (DeathComplete :233-241).
+// Wave 9 is the last pair, Avatar of the Elements and Supernatural Guardian; both dead clears the phase (:236-237, then
+// 223077.lua signal 10). A boss already killed this cycle comes back as "Shadow of <X>" (SHADOW_NAMES :2-9) and counts the same.
+// Phase 4 (Phase4.lua): four gods (BOSS_NUMS :16), each spawned only if still alive this cycle (SpawnPhase :51-58). The phase adds
+// one hour per god still up (223077.lua GetAdditionalHours), so the hourglass line at the start of Phase 4 says how many are up.
+// Vallon Zek at 50% spawns two copies that are also named Vallon Zek (npc 223144, VallonHP), so his third death is the real one.
+// Local only, from this client's own death lines: a death out of range does not print, and a boss death re-syncs the wave.
+const P3_WAVE_KILLS = 10;
+const P3_WAVES = [   // [boss 1, boss 2, shadow 1, shadow 2]; Phase3.lua WAVES / SHADOW_NAMES in order
+  ['A Ferocious Warboar', 'Deathbringer Blackheart', 'Shadow of the Ferocious Warboar', 'Shadow of Blackheart'],
+  ['Xeroan Xi`Geruonask', 'Kraksmaal Fir`Dethsin', 'Shadow of Xeroan', 'Shadow of Kraksmaal'],
+  ['A Deadly Warboar', 'Deathbringer Skullsmash', 'Shadow of the Deadly Warboar', 'Shadow of Skullsmash'],
+  ['Herlsoakian', 'Sinrunal Gorgedreal', 'Shadow of Herlsoakian', 'Shadow of Sinrunal'],
+  ['Deathbringer Rianit', 'A Needletusk Warboar', 'Shadow of Rianit', 'Shadow of a Needletusk Warboar'],
+  ['Xerskel Gerodnsal', 'Dersool Fal`Giersnaol', 'Shadow of Xerskel', 'Shadow of Dersool'],
+  ['Undead Squad Leader', 'Dark Knight of Terris', 'Shadow of the Squad Leader', 'Shadow of the Dark Knight'],
+  ['Champion of Torment', 'Dreamwarp', 'Shadow of the Champion', 'Shadow of Dreamwarp'],
+  ['Avatar of the Elements', 'Supernatural Guardian', 'Shadow of the Avatar', 'Shadow of the Guardian'],
+];
+const P3_ADDS = new Set([
+  'a deceiver of zek', 'a dark guardian of the warlord', 'a pig of war', 'champion of war',
+  'revenant of the plaguebringer', 'incantator of the plaguebringer', 'footman of the plaguebringer', 'archon of the plaguebringer',
+  'a zek bloodtusk', 'a warlord of zek',
+  'a ferocious cube phantasmist', 'vanquisher of the faceless', 'a ferocious cube formation', 'battlemaster of the faceless', 'an arcane cube formation',
+  'a warboar of suffering', 'a minion of the warlord',
+  'dark priest of innoruuk', 'nightwalker of hate', 'assassin of hate',
+  'knight of nightmare', 'a hobgoblin servant', 'undead pawn of terris',
+  'templar of saryrn', 'cutthroat of saryrn', 'thaumathurgist of saryrn', 'warbeast of saryrn', 'dark knight of saryrn', 'doombringer of saryrn',
+]);
+const _P3_BOSS_WAVE = new Map();
+P3_WAVES.forEach((w, i) => { for (const n of w) _P3_BOSS_WAVE.set(n.toLowerCase(), i + 1); });
+const P4_GODS = [   // Phase4.lua BOSS_NUMS order; the hint is what the script does to the fight
+  { id: 'saryrn', name: 'Saryrn',       hint: 'Adds at 95%, 50% and 10%; four more each time',  deaths: 1 },   // SaryrnHP
+  { id: 'terris', name: 'Terris Thule', hint: 'Adds at 90%, 50% and 10%; four more each time',  deaths: 1 },   // TerrisHP
+  { id: 'tallon', name: 'Tallon Zek',   hint: 'Warps home and wipes hate if dragged off his side', deaths: 1 }, // BrotherTimer
+  { id: 'vallon', name: 'Vallon Zek',   hint: 'Two copies named Vallon Zek at 50%: his third death is the real one', deaths: 3 },   // VallonHP
+];
+const _P4_GOD_BY_NAME = new Map(P4_GODS.map(g => [g.name.toLowerCase(), g]));
+const P4_UP_RX = /the faded image of an hourglass appears\. You have (one additional hour|two additional hours|three additional hours|four additional hours)\./i;
+const P4_UP_WORDS = { 'one additional hour': 1, 'two additional hours': 2, 'three additional hours': 3, 'four additional hours': 4 };
+const _p34 = new Map();   // character (lower) → { attempt, p3: { wave, kills, done }, p4: { up, deaths: { id → n } }, last }
+// The phase and the attempt from the attempt clock (it reads each line before this does, so a phase's opening line already counts).
+function _p34Clock(cl) {
+  const enc = typeof _encState !== 'undefined' ? _encState.get(cl + '|potimeb') : null;
+  if (!enc || enc.state !== 'running') return null;
+  return { phase: Number(enc.phase) || 0, attempt: enc.startedAt };
+}
+function _p34Rec(cl, clock, now) {
+  let r = _p34.get(cl);
+  if (!r || r.attempt !== clock.attempt) { r = { attempt: clock.attempt, p3: null, p4: null, last: now }; _p34.set(cl, r); }
+  return r;
+}
+function _p34NoteLine(line, cl, now) {
+  const clock = _p34Clock(cl);
+  if (!clock || (clock.phase !== 3 && clock.phase !== 4)) return;
+  if (clock.phase === 4) {
+    const up = P4_UP_RX.exec(line);
+    if (up && !_ENC_PLAYER_CHAT_RX.test(line)) {
+      const r = _p34Rec(cl, clock, now);
+      r.p4 = r.p4 || { up: null, deaths: {} };
+      r.p4.up = P4_UP_WORDS[up[1].toLowerCase()];
+      r.last = now;
+      return;
+    }
+  }
+  const dead = _deadMobNameFromLine(line);
+  if (!dead) return;
+  const name = dead.toLowerCase();
+  if (clock.phase === 3) {
+    const w = _P3_BOSS_WAVE.get(name);
+    if (w == null && !P3_ADDS.has(name)) return;
+    const r = _p34Rec(cl, clock, now);
+    const s = r.p3 || (r.p3 = { wave: 1, kills: 0, done: false });
+    r.last = now;
+    if (s.done) return;
+    // A boss dies only in its own wave, so a boss of a later wave means kills were missed: move up to it.
+    if (w != null && w > s.wave) { s.wave = w; s.kills = 0; }
+    if (w != null && w < s.wave) return;   // a late line from a wave already counted
+    s.kills++;
+    if (s.wave < P3_WAVES.length && s.kills >= P3_WAVE_KILLS) { s.wave++; s.kills = 0; }
+    else if (s.wave === P3_WAVES.length && s.kills >= 2) s.done = true;
+    return;
+  }
+  const g = _P4_GOD_BY_NAME.get(name);
+  if (!g) return;
+  const r = _p34Rec(cl, clock, now);
+  r.p4 = r.p4 || { up: null, deaths: {} };
+  r.p4.deaths[g.id] = (r.p4.deaths[g.id] || 0) + 1;
+  r.last = now;
+}
+// The Phase 3 / Phase 4 block of the trials card, or null in any other phase. `bossHp` = { lower name → hp_pct } from your target.
+function _p34Snapshot(cl, phase, bossHp) {
+  const clock = _p34Clock(cl);
+  const r = _p34.get(cl);
+  const rec = r && clock && r.attempt === clock.attempt ? r : null;
+  if (phase === 3) {
+    const s = rec && rec.p3 ? rec.p3 : { wave: 1, kills: 0, done: false };
+    const cur = P3_WAVES[s.wave - 1], nxt = s.wave < P3_WAVES.length ? P3_WAVES[s.wave] : null;
+    const hp = n => (bossHp[n.toLowerCase()] != null ? bossHp[n.toLowerCase()] : null);
+    return { wave: s.wave, of: P3_WAVES.length, kills: s.kills, need: s.wave < P3_WAVES.length ? P3_WAVE_KILLS : 2, done: s.done, seen: !!(rec && rec.p3),
+      bosses: [cur[0], cur[1]].map(n => ({ name: n, hp_pct: hp(n) != null ? hp(n) : null })), next: nxt ? [nxt[0], nxt[1]] : null };
+  }
+  if (phase === 4) {
+    const p4 = rec && rec.p4 ? rec.p4 : { up: null, deaths: {} };
+    const gods = P4_GODS.map(g => {
+      const n = p4.deaths[g.id] || 0;
+      const hp = bossHp[g.name.toLowerCase()];
+      return { id: g.id, name: g.name, dead: n >= g.deaths, deaths: n, need: g.deaths, hp_pct: hp != null ? hp : null, hint: g.hint };
+    });
+    return { up: p4.up, dead: gods.filter(g => g.dead).length, gods };
+  }
+  return null;
 }
 // ── end Plane of Time trials ─────────────────────────────────────────────────────────────────────────────────────────────────
 // ── Tower of Solusek Ro cauldrons (the guild lead, 2026-11-02: "add in for the command center timers the clicks for
