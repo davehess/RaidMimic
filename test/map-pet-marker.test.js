@@ -95,3 +95,25 @@ describe('pet marker wiring', () => {
     expect(html).toMatch(/' \(last seen ' \+ P\.pet\.age_s \+ 's\)'/);
   });
 });
+
+describe('Zeal map rings (map_rings)', () => {
+  const RINGS = sliceBlock(AGENT, 'const _mapRingsOf = ', '\n');
+  // eslint-disable-next-line no-new-func
+  const _mapRingsOf = new Function(RINGS + '\nreturn _mapRingsOf;')();
+  it('keeps finite positive radii, clamps to 10..10000, caps at 4', () => {
+    expect(_mapRingsOf([1000])).toEqual([1000]);
+    expect(_mapRingsOf([1, 99999, -5, 0, NaN, '300', null, 200, 300, 400, 500])).toEqual([10, 10000, 200, 300]);
+  });
+  it('absent or malformed means none', () => {
+    expect(_mapRingsOf(undefined)).toEqual([]);
+    expect(_mapRingsOf({ 0: 100 })).toEqual([]);
+  });
+  it('is wired: Mimic nulls it when absent, the payload carries it, the Map draws it scaled', () => {
+    const main = stripJs(readSource(path.join(ROOT, 'apps', 'mimic', 'main.js')));
+    expect(main).toMatch(/s\.map_rings\s*=\s*_pipeRings\(inner\.map_rings\)/);
+    expect(stripJs(AGENT)).toMatch(/out\.map_rings = _mapRingsOf\(st\.map_rings\)/);
+    const html = stripJs(readSource(path.join(ROOT, 'apps', 'mimic', 'map.html')));
+    expect(html).toMatch(/Number\(rs\[i\]\) \* S\.view\.scale/);
+    expect(html).toMatch(/zealRingsDraw\(P, rt, w, h\)/);
+  });
+});

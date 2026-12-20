@@ -2338,6 +2338,18 @@ function _pipeLoc(v) {
   const x = Number(v.x), y = Number(v.y), z = Number(v.z);
   return (Number.isFinite(x) && Number.isFinite(y)) ? { x, y, z: Number.isFinite(z) ? z : 0 } : null;
 }
+// Zeal's map rings (`/map ring`, incl. the tracking-distance ring): game-unit radii, omitted when no ring is on. At most 4 finite
+// positive numbers, each clamped to 10..10000; null when there are none. Feeds the Map's rings round you.
+function _pipeRings(v) {
+  if (!Array.isArray(v)) return null;
+  const out = [];
+  for (const x of v) {
+    if (typeof x !== 'number' || !Number.isFinite(x) || x <= 0) continue;
+    out.push(Math.min(10000, Math.max(10, x)));
+    if (out.length >= 4) break;
+  }
+  return out.length ? out : null;
+}
 // Zeal 1.5 appearance readers: a finite number or null, and the worn-equipment list (<= 9 entries: 7 material slots,
 // then the primary and secondary item types) or null when any entry is not a finite integer.
 function _pipeNum(v) { return (typeof v === 'number' && Number.isFinite(v)) ? v : null; }
@@ -2525,6 +2537,8 @@ function _zealAbsorb(obj, pid) {
       // The pet's own position and facing, same shape as target_loc (a Zeal that sends them; null otherwise). Feeds the Map's pet marker.
       s.pet_loc     = _pipeLoc(inner.pet_loc);
       s.pet_heading = (typeof inner.pet_heading === 'number' && Number.isFinite(inner.pet_heading)) ? inner.pet_heading : null;
+      // Rings /map ring draws on Zeal's own map (omitted when none): nulled when absent so a switched-off ring clears.
+      s.map_rings   = _pipeRings(inner.map_rings);
       s.target_type = (typeof inner.target_type === 'number' && Number.isFinite(inner.target_type)) ? inner.target_type : null;
       // The target's level, from the same Zeal build (named_pipe.cpp: "same-name spawns can be backed by different
       // database rows with different levels ... Level, class, race and position are what actually separate them").

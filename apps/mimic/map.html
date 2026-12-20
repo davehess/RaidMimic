@@ -4342,6 +4342,20 @@
     }
     ctx.restore();
   }
+  // Zeal's /map ring circles (P.map_rings, game-unit radii the agent sends only while Zeal has one on): a thin outline round you.
+  function zealRingsDraw(P, rt, w, h) {
+    var rs = P && P.map_rings;
+    if (!Array.isArray(rs) || !rs.length || !P.self || P.self.x == null) return;
+    var I = inkStyle(S.cfg.ink), d = drawn('self', P.self, rt), q = wpt(d.x, d.y), i, R;
+    ctx.save();
+    ctx.lineWidth = Math.max(1, I.ringW * 0.6); ctx.strokeStyle = hexA(S.cfg.col.room, 0.55);
+    for (i = 0; i < rs.length && i < 4; i++) {
+      R = Number(rs[i]) * S.view.scale;
+      if (!(R >= 3) || q[0] < -R || q[0] > w + R || q[1] < -R || q[1] > h + R) continue;
+      ctx.beginPath(); ctx.arc(q[0], q[1], R, 0, 6.2832); ctx.stroke();
+    }
+    ctx.restore();
+  }
   function aeRampageDraw(x, y, ring) {
     var R = ring.r * S.view.scale;
     if (R < 4) return;
@@ -4874,6 +4888,7 @@
           for (j = 0; j < vis.length; j += 4) halo(vis[j].name, vis[j + 2] + nameGap, vis[j + 3], fontSmall, color);
         }
       };
+      try { zealRingsDraw(P, rt, w, h); } catch (e) { void e; }   // Zeal's /map ring, under the dots; nothing unless Zeal sends one
       try { spreadRingsDraw(P, rt, w, h); } catch (e) { void e; }   // under the dots; nothing unless the agent sent p.spread
       if (SH.raid) dotsOf(P.raid, CO.raid, 3 * I.dot, 'r:', SH.raidNames);
       if (SH.group) dotsOf(P.group, CO.group, 4 * I.dot, 'g:', SH.groupNames);

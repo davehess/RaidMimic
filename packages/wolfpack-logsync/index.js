@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.46": ["The Map draws the rings Zeal's /map ring puts round you, including your tracking-distance ring, once your Zeal sends them."],
   "4.1.45": ["Plane of Time: an attempt that starts at saved progress (Phase 3 or later) now shows its phase and the full time from the start, 2:15 for Phase 3.", "If your Mimic missed a phase's opening (started late, or you died and came back), the first Phase 3 or Phase 4 kill you see sets the phase."],
   "4.1.44": ["Plane of Time: kills that print no death line in your log now count toward the trials and the Phase 3 waves, using Zeal's own death message. A kill seen both ways counts once.", "Phase 2 kills no longer add to the Phase 1 trial rows."],
   "4.1.43": ["Plane of Time Phase 3: the Command Center shows the wave (of 9), how many of its 10 are dead, the bosses up now and the pair that comes next.", "Phase 4: the four gods, which are down, how many were up at the start, and what each does (adds at set health, Vallon's two copies at 50%)."],
@@ -61813,6 +61814,8 @@ function _mapActiveCharacter(now) {
   }
   return best;
 }
+// Zeal's /map ring radii off the pipe, in game units: at most 4 finite positive numbers, each clamped to 10..10000.
+const _mapRingsOf = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'number' && Number.isFinite(x) && x > 0).slice(0, 4).map((x) => Math.min(10000, Math.max(10, x)));
 const _mapPos = (loc, heading) => { const s = _mapServerXY(loc); return s ? { x: s.x, y: s.y, z: s.z, heading: Number.isFinite(Number(heading)) ? Number(heading) : null } : null; };
 // `have` is the "<zone>@<generated_at>" the caller already holds: when it still matches, the (large) map and
 // points come back null and the overlay keeps what it has.
@@ -62602,6 +62605,7 @@ function _mapStatePayload(have, now, haveLocal, haveRoute) {
   try { out.cc = _mapCcStates(now); } catch { out.cc = []; }   // mezzes and lulls standing on mobs, for the aggro rings
   const self = _mapPos(st.loc, st.heading);
   if (self) out.self = Object.assign({ name: character }, self);
+  out.map_rings = _mapRingsOf(st.map_rings);   // Zeal's /map ring radii (game units), drawn round you by the Map; [] = none
   const me = String(character).toLowerCase();
   const seen = new Set([me]);
   for (const m of (Array.isArray(st.group_members) ? st.group_members : [])) {
