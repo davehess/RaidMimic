@@ -3,7 +3,8 @@
 // "As a melee dps I wasn't near the fight, but I should have seen her on the command center the ENTIRE time, and her
 // tank (and Ramp if applicable). When is slow falling off? debuffs?" Runs the agent's real engagedPick / engagedUpdate /
 // engagedCard / _engagedSnapshot and the overlay's real engagedHtml. Names are invented.
-// Rules guarded: the pin comes from the RAID's rows (never your own target); it holds while nobody reports the boss and
+// Rules guarded: the pin comes from the RAID's rows (your own boss target wins since 4.1.47, guarded in
+// test/potime-cc-engaged-wall.test.js); it holds while nobody reports the boss and
 // lets go on a kill or after 150 s of silence; a tank is never invented; a recast moves a debuff end later, never
 // earlier; an ended slow stays as OFF; "none seen" is said instead of "none".
 // Run: npx vitest run test/command-engaged-boss.test.js
