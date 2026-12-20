@@ -9322,7 +9322,7 @@ Mithaniel's notes (:37) and the second reading needs zeks **7** (:57), not 6. Th
   was pinned to the point (a geometric guess still starts the local timer). Tests: `test/map-board.test.js`, `test/map-sync-dedup.test.js` (main),
   `test/map-stream.test.js` (beta).
 
-### 🧾 2026-12-19 — Map: Zeal's `/map ring` circles drawn round you (agent 4.1.42, Mimic beta)
+### 🧾 2026-12-19 — Map: Zeal's `/map ring` circles drawn round you (agent 4.1.45, Mimic beta)
 The guild lead: "make a /map ring auto … can we read that command and show tracking on mimic map". A typed `/map ring` never reaches the
 log, so Mimic reads the ring instead: a Zeal change (fork branch `pr/pipe-map-ring`, not upstream yet) adds `map_rings` to the pipe's
 player message (radii in game units, omitted when no ring is on), and a second (`pr/map-ring-auto`) adds `/map ring auto`, which keeps
@@ -9330,3 +9330,10 @@ the ring at your tracking distance in every zone. Mimic keeps it (`_pipeRings`, 
 `/api/map-state` (`_mapRingsOf` → `out.map_rings`), and `apps/mimic/map.html` `zealRingsDraw` draws thin circles under the dots,
 scaled with the map. No setting: the in-game ring is the switch. Local only. Test: `test/map-pet-marker.test.js` (mutation-checked).
 ⚠ Inert until a Zeal with `map_rings` is installed. Not tried in game yet.
+### 🧾 2026-12-20 — Plane of Time: kills with no death line count; Phase 2 kills leave the Phase 1 rows (agent 4.1.44, beta)
+From the 2026-12-17 raid (Command Center bugs 1 and 2 in the brain handoff note): 11 of 40 Phase 2 kills printed no death
+line, and Zeal's death message caught all 11; Phase 2's undead names counted into the Phase 1 Undead row (23/14). Now
+`_zealDeathsFromState` sends each NPC death in zone 223 to `_trialsNoteZealDeath`, and both it and the log path go through
+`_trialsDeathSeenTwice` (same name, other source, within 6 s = the same kill; same-name kills pair one for one) before
+`_p34NoteDeath` (Phase 3 waves, Phase 4 gods) and `_trialsNoteKill` (Phase 1 rows, skipped once the attempt clock is past
+Phase 1). Test: `test/time-zeal-deaths.test.js` (mutation-checked). Not tried in a raid yet; bug 6 (ENGAGED card) still open.
