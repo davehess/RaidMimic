@@ -306,6 +306,14 @@ describe('shared across the raid (ring-marks zone potimeb)', () => {
     encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', deadlineAt: later + 1800000 });
     expect(T.snap(WHO, later + 1000)).toMatchObject({ ends_at: later + 1800000, ends_exact: true });
   });
+  // Tribunal Flame, 2026-12-20: a raider who arrived after the hourglass lines saw "≈59 left" on the Phase 3 card.
+  it('past Phase 1 with no deadline read yet, the arrival hour is not shown', () => {
+    standAt(900);
+    T.snap(WHO, t0 - 60000);
+    expect(T.snap(WHO, t0).ends_at).toBe(t0 - 60000 + T.HOUR);
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', deadlineAt: null, phase: 3 });
+    expect(T.snap(WHO, t0 + 1000).ends_at).toBeNull();
+  });
 });
 
 describe('players per room (cap 18: 223077.lua:78; the dial refuses a full room: potimea/219053.lua:199)', () => {
@@ -408,7 +416,9 @@ describe('Phase 2: three lanes, caps 36 / 18 / 36 (223077.lua:73-78)', () => {
     expect(s.lanes.map(l => l.players)).toEqual([30, null, 36]);
     expect(makeUi().html(s, t0)).toContain('tr-cap full');
     encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', phase: 3, deadlineAt: null });
-    expect(makeUi().html(T.snap(WHO, t0), t0)).toContain('Plane of Time · phase 3');
+    expect(makeUi().html(T.snap(WHO, t0), t0)).toContain('⚔ Phase 3 · wave 1/9');   // Phase 3 has its own view since 4.1.43
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', phase: 5, deadlineAt: null });
+    expect(makeUi().html(T.snap(WHO, t0), t0)).toContain('Plane of Time · phase 5');
   });
 });
 
