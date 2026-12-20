@@ -306,6 +306,14 @@ describe('shared across the raid (ring-marks zone potimeb)', () => {
     encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', deadlineAt: later + 1800000 });
     expect(T.snap(WHO, later + 1000)).toMatchObject({ ends_at: later + 1800000, ends_exact: true });
   });
+  // Tribunal Flame, 2026-12-20: a raider who arrived after the hourglass lines saw "≈59 left" on the Phase 3 card.
+  it('past Phase 1 with no deadline read yet, the arrival hour is not shown', () => {
+    standAt(900);
+    T.snap(WHO, t0 - 60000);
+    expect(T.snap(WHO, t0).ends_at).toBe(t0 - 60000 + T.HOUR);
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', deadlineAt: null, phase: 3 });
+    expect(T.snap(WHO, t0 + 1000).ends_at).toBeNull();
+  });
 });
 
 describe('players per room (cap 18: 223077.lua:78; the dial refuses a full room: potimea/219053.lua:199)', () => {

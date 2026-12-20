@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.48": ["Plane of Time: a Phase 2 kill of A Ferocious Warboar no longer flips the card to Phase 3.", "Command Center: a boss you clicked once is let go 10 seconds after you leave it, and the card returns to the raid's boss.", "Arriving late in Phase 3 no longer shows a one-hour countdown; the time appears at the next hourglass message.", "A trial's done mark is kept when your log is read late."],
   "4.1.47": ["Command Center: when you target a boss, the Engaged card follows it and shows its health as your own screen does, with no lag.", "Plane of Time trials: the Engaged card no longer shows a fight in another room.", "Plane of Time trials: when two rooms clear within seconds of each other, the done mark goes to the right one, or waits rather than guess."],
   "4.1.46": ["Plane of Time: a kill seen in your log and by Zeal counts once even when your log is read late (a slow PC in a big fight), so the Phase 3 wave and Vallon's deaths no longer run ahead."],
   "4.1.45": ["Plane of Time: an attempt that starts at saved progress (Phase 3 or later) now shows its phase and the full time from the start, 2:15 for Phase 3.", "If your Mimic missed a phase's opening (started late, or you died and came back), the first Phase 3 or Phase 4 kill you see sets the phase."],
@@ -68463,7 +68464,10 @@ function _trialsNoteLine(line, character, now, inZone) {
     // The wall line prints zone-wide, so two rooms clearing inside the window would credit whichever kill came last (bug 4).
     // Every trial with a kill in the window is a candidate: one alone is credited; of several, the room you stand in; else
     // none (unknown beats wrong: the raid's share still marks the right one).
-    const cands = TRIALS.filter(t => { const s = r.t[t.id]; return s && !s.done_at && s.last_at != null && now - s.last_at <= TRIALS_WALL_MATCH_MS; });
+    // A kill Zeal reported carries when it happened, and a slow log reads the wall line late, so the line's own stamp is
+    // compared as well as the read time (Tribunal Flame, 2026-12-20: a 20 s log lag lost the done mark).
+    const at = _trialsLineAt(line, now);
+    const cands = TRIALS.filter(t => { const s = r.t[t.id]; return s && !s.done_at && s.last_at != null && (now - s.last_at <= TRIALS_WALL_MATCH_MS || (at >= s.last_at && at - s.last_at <= TRIALS_WALL_MATCH_MS)); });
     let id = cands.length === 1 ? cands[0].id : null;
     if (cands.length > 1) {
       const zk = Object.keys(_zealState || {}).find(c => c.toLowerCase() === cl);
@@ -68603,7 +68607,10 @@ function _trialsSnapshot(character, now, ownOnly) {
   const first = [zoneAt, shared ? shared.zoneAt : null].filter(v => v != null && now - v < TRIALS_HOUR_MS);
   // The server's own deadline (from its thirty-minute warning, read by the attempt clock) beats the estimate.
   const exact = enc && enc.state === 'running' && enc.deadlineAt != null && enc.deadlineAt > now ? enc.deadlineAt : null;
-  const endsAt = exact != null ? exact : (first.length ? Math.min(...first) + TRIALS_HOUR_MS : null);
+  // The arrival estimate is Phase 1's hour only: past Phase 1 with no deadline read yet (a late arrival, a restart), show none
+  // rather than an hour that is wrong by more than an hour (Tribunal Flame, 2026-12-20).
+  const pastP1 = !!(enc && enc.state === 'running' && Number(enc.phase) >= 2);
+  const endsAt = exact != null ? exact : (first.length && !pastP1 ? Math.min(...first) + TRIALS_HOUR_MS : null);
   // Players per room: counted here from the Zeal raid list while in Time B, else the raid's newest count (Time A, the dials).
   const own = inZone ? _trialsHeadcount(now) : null;
   const rows = _trialsRows(rec, here, bossHp, shared ? shared.rows : null);
@@ -68856,8 +68863,12 @@ function _p34Rec(cl, clock, now) {
 // The phase a death proves: a Phase 3 boss, shadow or add, or a Phase 4 god, spawns in no other phase (checked against the local
 // server's Phase1-6.lua spawn ids and npc_types, 2026-12-20). Lets a Mimic that missed the phase's opening lines (started late,
 // restarted, or died and came back after the speech) find its phase from the first death it sees.
+// Except A Ferocious Warboar: Phase 2 spawns two of that name too (npc 223064 / 223065, Phase2.lua:50-51 and :139; the Phase 3
+// boss is 223084), so its death proves nothing (Tribunal Flame, 2026-12-20: a Phase 2 kill flipped the card to Phase 3).
+const _P34_NO_PROOF = new Set(['a ferocious warboar']);
 function _p34PhaseFromName(dead) {
   const n = String(dead).toLowerCase();
+  if (_P34_NO_PROOF.has(n)) return 0;
   if (_P3_BOSS_WAVE.has(n) || P3_ADDS.has(n)) return 3;
   if (_P4_GOD_BY_NAME.has(n)) return 4;
   return 0;
@@ -70741,9 +70752,10 @@ const ENGAGED_RAMP_SINCE_MS = 30_000;   // a rampage this long before the pin st
 const ENGAGED_OFF_KEEP_MS = 60_000; // an ended non-slow debuff stays listed this long (a slow stays until the fight ends)
 const ENGAGED_DEBUFF_MAX = 8;
 function _engagedFresh() {
-  return { key: null, name: null, since: 0, seen_at: 0, hp: null, hp_at: 0, stale: false, boss: false,
+  return { key: null, name: null, since: 0, seen_at: 0, hp: null, hp_at: 0, stale: false, boss: false, own: false, own_at: 0,
     tank: null, ramps: new Map(), debuffs: new Map() };
 }
+const ENGAGED_OWN_RELEASE_MS = 10000;
 const _engaged = _engagedFresh();
 const _remoteRampages = new Map();   // victim (lower) → { target, boss (label lower | null), at } from relayed "New Rampage" fires
 function _engagedKey(name) { return String(name || '').toLowerCase().replace(/^#/, '').replace(/_/g, ' ').trim(); }
@@ -70779,7 +70791,10 @@ function engagedUpdate(st, inp, nowMs) {
   const pick = engagedPick(rows, inp.isBoss, inp.elsewhere);
   if (pick && !(st.key && ownKey === st.key)) {   // the boss you are targeting is never swapped for the raid's pick
     const pk = _engagedKey(pick.row.name);
-    if (!st.key || (!fresh && pk !== st.key) || (fresh && pk !== st.key && pick.boss && !st.boss)) {
+    // A boss pinned by your own target is let go once you have been off it for ENGAGED_OWN_RELEASE_MS and the raid is on a
+    // different boss (Tribunal Flame, 2026-12-20: one click on an off-tanked god held the card there all fight).
+    const ownGone = st.own && pick.boss && nowMs - st.own_at > ENGAGED_OWN_RELEASE_MS;
+    if (!st.key || (!fresh && pk !== st.key) || (fresh && pk !== st.key && pick.boss && (!st.boss || ownGone))) {
       reset();
       st.key = pk; st.name = pick.row.name; st.since = nowMs; st.boss = pick.boss;
       fresh = pick.row;
@@ -70796,8 +70811,10 @@ function engagedUpdate(st, inp, nowMs) {
     if (ownOk && ownKey !== st.key && (ownBoss || !st.boss)) {
       reset();
       st.key = ownKey; st.name = ownRow ? ownRow.name : own.name; st.since = nowMs; st.boss = ownBoss;
+      st.own = true;
       fresh = ownRow;
     }
+    if (st.own && ownKey === st.key) st.own_at = nowMs;
   }
   if (!st.key) return null;
   const staleRow = fresh ? null : rowsOf(st.key)[0] || null;

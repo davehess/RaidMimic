@@ -196,6 +196,20 @@ describe('the phase from a death (4.1.44)', () => {
     slain('Vallon Zek');
     expect(enc().phase).toBe(5);
   });
+  // Tribunal Flame, 2026-12-20: Phase 2 spawns two mobs of this name (Phase2.lua:50-51, npc 223064 / 223065).
+  it('A Ferocious Warboar proves no phase: a Phase 2 kill leaves the clock at Phase 2, and it starts no clock', () => {
+    phase(2);
+    slain('A Ferocious Warboar');
+    expect(enc().phase).toBe(2);
+    encState.clear();
+    slain('A Ferocious Warboar');
+    expect(enc()).toBeUndefined();
+  });
+  it('in Phase 3 the Warboar still counts as wave 1\'s boss', () => {
+    phase(3);
+    slain('A Ferocious Warboar');
+    expect(p3()).toMatchObject({ wave: 1, kills: 1 });
+  });
   it('a death that is not Phase 3 or 4 starts nothing', () => {
     slain('an undead guardian');
     expect(enc()).toBeUndefined();
