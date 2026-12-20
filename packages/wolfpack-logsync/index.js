@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.49": ["Plane of Time trials: a trial's done mark is kept when your log is read late, also when the kill and the wall message land in the same second."],
   "4.1.48": ["Plane of Time: a Phase 2 kill of A Ferocious Warboar no longer flips the card to Phase 3.", "Command Center: a boss you clicked once is let go 10 seconds after you leave it, and the card returns to the raid's boss.", "Arriving late in Phase 3 no longer shows a one-hour countdown; the time appears at the next hourglass message.", "A trial's done mark is kept when your log is read late."],
   "4.1.47": ["Command Center: when you target a boss, the Engaged card follows it and shows its health as your own screen does, with no lag.", "Plane of Time trials: the Engaged card no longer shows a fight in another room.", "Plane of Time trials: when two rooms clear within seconds of each other, the done mark goes to the right one, or waits rather than guess."],
   "4.1.46": ["Plane of Time: a kill seen in your log and by Zeal counts once even when your log is read late (a slow PC in a big fight), so the Phase 3 wave and Vallon's deaths no longer run ahead."],
@@ -68467,7 +68468,7 @@ function _trialsNoteLine(line, character, now, inZone) {
     // A kill Zeal reported carries when it happened, and a slow log reads the wall line late, so the line's own stamp is
     // compared as well as the read time (Tribunal Flame, 2026-12-20: a 20 s log lag lost the done mark).
     const at = _trialsLineAt(line, now);
-    const cands = TRIALS.filter(t => { const s = r.t[t.id]; return s && !s.done_at && s.last_at != null && (now - s.last_at <= TRIALS_WALL_MATCH_MS || (at >= s.last_at && at - s.last_at <= TRIALS_WALL_MATCH_MS)); });
+    const cands = TRIALS.filter(t => { const s = r.t[t.id]; return s && !s.done_at && s.last_at != null && (now - s.last_at <= TRIALS_WALL_MATCH_MS || (at >= s.last_at - 1000 && at - s.last_at <= TRIALS_WALL_MATCH_MS)); });   // the log stamp is cut to the second; Zeal's time is not
     let id = cands.length === 1 ? cands[0].id : null;
     if (cands.length > 1) {
       const zk = Object.keys(_zealState || {}).find(c => c.toLowerCase() === cl);
