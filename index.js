@@ -3664,6 +3664,18 @@ function scheduleMidnightSummary(readyClient) {
         console.warn('[midnight] threat snapshot retention skipped:', err?.message);
       }
 
+      // ── Free-guild sweep (DECISIONS §733): commons guilds' fights older than hub_free_keep_days (9) ──
+      // Dry-run (log only) until tuning flag_hub_free_sweep=1. Never touches a guild not on 'commons'.
+      try {
+        const supabase = require('./utils/supabase');
+        if (supabase.isEnabled()) {
+          const tune = await _overlayTuningMap();
+          await require('./utils/hubFreeSweep').run(supabase, tune, { processGuildId: process.env.SUPABASE_GUILD_ID || 'wolfpack' });
+        }
+      } catch (err) {
+        console.log('[midnight] hub free sweep skipped:', err?.message);
+      }
+
       // ── Retention sweep: target_observations ──────────────────────────────
       // Append-on-change, so volume is proportional to target SWITCHES (~5k a
       // raid night), not to time — an order of magnitude below the threat
@@ -11079,6 +11091,12 @@ async function _handleAgentSpellbook(req, res) {
 // rows already in the table.
 const _JUNK_SPELL_RX = /^(kneel test)$/i;
 function _isJunkSpellName(n) { return !!n && _JUNK_SPELL_RX.test(String(n).trim()); }
+// The guild a buff-landing request belongs to: a hub session's own guild (identity.hub_guild, another guild on Raid Mimic),
+// else this process's. Every buff_casts write, read, cache key and in-memory pool below takes it from here, so a hub
+// request never sees Wolf Pack's rows (nor the reverse). DECISIONS §733.
+function _buffGuildId(identity) {
+  return (identity && identity.hub_guild) || process.env.SUPABASE_GUILD_ID || 'wolfpack';
+}
 
 // Observed buff landings on other players (see migration 20260605120000). The
 // agent reverse-matches a spell's cast_on_other message in the log and reports
@@ -11151,7 +11169,7 @@ async function _handleAgentBuffCasts(req, res) {
     res.writeHead(200); return res.end(JSON.stringify({ ok: true, written: 0, note: 'supabase disabled' }));
   }
 
-  const guildId = process.env.SUPABASE_GUILD_ID || 'wolfpack';
+  const guildId = _buffGuildId(identity);
   // Resolved (spell_id) and ambiguous (spell_id = 0) casts dedup on different
   // partial unique indexes, so upsert them in two passes with the matching
   // on_conflict target — mixing them in one call would violate one index.
@@ -11164,7 +11182,9 @@ async function _handleAgentBuffCasts(req, res) {
     const needy = [...new Set(casts
       .filter(c => c && c.spell_name && !(Number(c.spell_id) > 0))
       .map(c => String(c.spell_name).trim()))];
-    for (const nm of needy) await _resolveSpellIdByName(nm);
+    // A hub session uses only names already resolved: the memo has no cap, and a hub agent sending made-up names would
+    // grow it for good and spend a read on each. Its agent has the spell catalog, so it normally sends the id itself.
+    if (!identity.hub_guild) for (const nm of needy) await _resolveSpellIdByName(nm);
     for (const c of casts) {
       if (!c || !c.spell_name || Number(c.spell_id) > 0) continue;
       const id = _spellIdByName.get(String(c.spell_name).trim().toLowerCase()) || 0;
@@ -11255,7 +11275,8 @@ async function _handleAgentBuffCasts(req, res) {
   _recordBuffCoverage(guildId, identity.discord_id,
     [...resolved, ...ambiguous].filter(r => !r.is_charm_spell));
   // In memory only: the MGB board's detector (utils/mgbBoard.js). Guarded: a detector fault must never fail the upload.
-  try { _mgbService().noteLandings(resolved); } catch (err) { console.log('[mgb-board] detector skipped:', err && err.message); }
+  // The detector is one bot-wide pool, so a hub guild's landings stay out of it.
+  if (!identity.hub_guild) try { _mgbService().noteLandings(resolved); } catch (err) { console.log('[mgb-board] detector skipped:', err && err.message); }
   _trackUpload({ endpoint: 'buff_cast', character: payload?.character, agentVersion: payload?.agent_version, payloadBytes: total, agentState: payload?.agent_state || null, uploadedBy: identity.discord_id });
   res.writeHead(200);
   res.end(JSON.stringify({ ok: true, written }));
@@ -12992,6 +13013,9 @@ const _CURE_RANK = { curse: 0, blind: 1, poison: 2, disease: 3 };
 // never Supabase.)
 const TARGET_BUFFS_CACHE_MS = 5_000;
 const _targetBuffsRelayCache = new Map();   // cacheKey → ttlCache entry (the payload string)
+// Hub guilds' entries live in their own map: the cache trims every idle entry once it passes its cap, so a hub
+// session sending many distinct names would otherwise push Wolf Pack's hot mob keys out mid-raid.
+const _targetBuffsRelayCacheHub = new Map();
 async function _handleAgentTargetBuffs(req, res) {
   const identity = await mimicLink.requireAgentAuth(req, res);
   if (!identity) return;
@@ -13016,22 +13040,27 @@ async function _handleAgentTargetBuffs(req, res) {
   // #141 — resolve the requester's zone (fail-open to null → unfiltered) and
   // key the relay cache by it, so two raiders on same-name mobs in DIFFERENT
   // zones don't share (and cross-contaminate) one cached debuff list.
-  const zoneMap = await _liveZoneMap();
+  // A hub guild sends no live state yet, and the zone map is Wolf Pack's: it gets none (requester and observer zones
+  // unknown, which the scope filters keep), never a same-named Wolf Pack character's zone.
+  const zoneMap = identity.hub_guild ? new Map() : await _liveZoneMap();
   const requesterZone = selfChar ? ((zoneMap.get(selfChar.toLowerCase()) || {}).zone_name || null) : null;
-  const _nameZones = await _nameZoneCount(name);   // 6h-cached column read
+  // A hub request skips the name-zone lookup: its zones are unknown, so the answer would be "keep" either way, and
+  // its memo has no cap (a hub session sending made-up names would grow it and spend a read on each).
+  const _nameZones = identity.hub_guild ? 1 : await _nameZoneCount(name);   // 6h-cached column read
+  const guildId = _buffGuildId(identity);
   // ⚠ The spawn id belongs in the cache key for the same reason the zone does:
   // without it two raiders targeting DIFFERENT same-name mobs in one zone share
   // a cached list, and the cache silently undoes the filtering below.
-  const cacheKey = name.trim().toLowerCase() + '|' + (requesterZone || '*')
+  // ⚠ So does the guild: the relay cache is bot-wide, and two guilds' same-named mobs must never share an entry.
+  const cacheKey = guildId + '|' + name.trim().toLowerCase() + '|' + (requesterZone || '*')
                  + '|' + (targetId != null ? targetId : '*') + (perSpawn ? '|ps' : '');
   const supabase = require('./utils/supabase');
   if (!supabase.isEnabled()) {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ buffs: [], note: 'supabase disabled' }));
   }
-  const guildId = process.env.SUPABASE_GUILD_ID || 'wolfpack';
   try {
-    const payload = await require('./utils/ttlCache').cached(_targetBuffsRelayCache, cacheKey, TARGET_BUFFS_CACHE_MS, async () => {
+    const payload = await require('./utils/ttlCache').cached(identity.hub_guild ? _targetBuffsRelayCacheHub : _targetBuffsRelayCache, cacheKey, TARGET_BUFFS_CACHE_MS, async () => {
   // 3h window covers the longest reasonable charm/buff lifetime; per-row
   // filter below drops anything past its catalog duration.
   const since = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
@@ -17005,6 +17034,13 @@ async function _handleAgentRaidBuffQueue(req, res) {
   if (!supabase.isEnabled()) {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ buff_queue: [], debuff_queue: [], note: 'supabase disabled' }));
+  }
+  // A hub guild cannot send the raid roster or live state the queue is built from yet, and the handler's bundle cache,
+  // raid split, damage cache and casting relay are bot-wide, so it gets an empty queue instead of Wolf Pack's.
+  // TODO: key those by guild (and open raid-roster / live-state) before serving a hub guild a real queue.
+  if (identity.hub_guild) {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ buff_queue: [], debuff_queue: [], note: 'hub guild: no roster yet' }));
   }
   const rb = require('./utils/raidBuffs');
   const rng = require('./utils/range');
@@ -24816,10 +24852,14 @@ async function _handleAgentUpload(req, res) {
   // damage correctly going forward — even across encounters and across uploads
   // from different characters. The persistent map is cleared at midnight.
   const uploadedPetLeaders = encounter.pet_leaders || {};
-  try { addPetOwners(uploadedPetLeaders); } catch {}
+  // The pet-owner map is THIS process's guild's: a hub-guild upload (another guild on Raid Mimic) neither writes its
+  // claims into it nor reads ours, or two guilds charming the same mob type within the hour would split each other's
+  // pet damage and put each other's character names on the parse (found by the test bench, 2026-12-18).
+  const _petMapShared = !identity.hub_guild;
+  if (_petMapShared) { try { addPetOwners(uploadedPetLeaders); } catch {} }
   // Each pet row may carry the spawn id the OWNER's Mimic read off its own Zeal
   // (pet_id). Pooled beside the owner so every DPS HUD's +pet line can show it.
-  try {
+  if (_petMapShared) try {
     const petIds = {};
     for (const p of Array.isArray(encounter.pets) ? encounter.pets : []) {
       const id = Number(p && p.spawn_id);
@@ -24834,7 +24874,7 @@ async function _handleAgentUpload(req, res) {
   // "now" (they're from THIS fight by construction). Never spread the two maps
   // together — that would drop previously-accumulated declarations.
   const petLeaders = {};  // petNameLower → [{o, at}, …]
-  for (const [pet, val] of Object.entries(getPetOwners())) {
+  for (const [pet, val] of Object.entries(_petMapShared ? getPetOwners() : {})) {
     const owners = petOwnerEntries(val);
     if (owners.length) petLeaders[pet.toLowerCase()] = owners;
   }

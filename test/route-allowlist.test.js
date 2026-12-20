@@ -79,10 +79,12 @@ describe('route allowlists are deny by default', () => {
     }
   });
 
-  it('the free hub list is a subset of the hub list, and the hub list adds only the parse upload', () => {
+  it('the free hub list is a subset of the hub list, and the hub list adds only the parse upload and the buff-landing routes', () => {
     const free = new Set(mimicLink.FREE_ROUTES.map(([m, p]) => `${m} ${p}`));
     for (const r of free) expect(HUB.has(r)).toBe(true);
-    expect([...HUB].filter((r) => !free.has(r))).toEqual(['POST /api/agent/encounter']);
+    expect([...HUB].filter((r) => !free.has(r))).toEqual([
+      'POST /api/agent/encounter', 'POST /api/agent/buff_casts', 'GET /api/agent/target-buffs', 'GET /api/agent/raid-buff-queue',
+    ]);
   });
 
   it('every listed route still exists in the router (no stale entries)', () => {
@@ -103,6 +105,10 @@ describe('route allowlists are deny by default', () => {
     expect([...HUB].sort()).toEqual([
       'GET /api/agent/latest-version',
       'GET /api/agent/poll',
+      'GET /api/agent/raid-buff-queue',   // buff landings, sealed to the session's guild (2026-12-18)
+      'GET /api/agent/spell-catalog',   // game data, open to every hub session (2026-12-18)
+      'GET /api/agent/target-buffs',
+      'POST /api/agent/buff_casts',
       'POST /api/agent/encounter',
       'POST /api/agent/map-sync',
       'POST /api/agent/pop_flags',

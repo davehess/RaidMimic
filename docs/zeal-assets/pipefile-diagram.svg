@@ -1,0 +1,69 @@
+<svg id="d" xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e8c26a"></path></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a94a8"></path></marker>
+  </defs>
+  <rect width="1200" height="700" fill="#10151f"></rect>
+  <text x="40" y="52" fill="#ffffff" font-size="28" font-weight="700">/pipefile: the pipe's data in a file Windows keeps in memory</text>
+  <text x="40" y="84" fill="#b9c3d6" font-size="17">So a web page overlay can read Zeal's live data without a helper program, and without a steady stream of disk writes.</text>
+
+  <!-- source -->
+  <rect x="40" y="250" width="190" height="150" rx="14" fill="#23314a" stroke="#7f95c2"></rect>
+  <text x="135" y="305" text-anchor="middle" fill="#fff" font-size="21" font-weight="700">EverQuest</text>
+  <text x="135" y="333" text-anchor="middle" fill="#fff" font-size="21" font-weight="700">+ Zeal</text>
+  <text x="135" y="365" text-anchor="middle" fill="#b9c3d6" font-size="14">player, raid, group,</text>
+  <text x="135" y="384" text-anchor="middle" fill="#b9c3d6" font-size="14">gauges, labels, events</text>
+
+  <!-- today: named pipe -->
+  <text x="290" y="150" fill="#8a94a8" font-size="15" font-weight="700" letter-spacing="1">TODAY</text>
+  <path d="M230 290 C 260 290, 260 190, 300 190" fill="none" stroke="#8a94a8" stroke-width="3" marker-end="url(#ag)"></path>
+  <rect x="300" y="160" width="220" height="62" rx="12" fill="#1a2232" stroke="#59647a"></rect>
+  <text x="410" y="188" text-anchor="middle" fill="#dfe5f0" font-size="18" font-weight="700">Named pipe</text>
+  <text x="410" y="209" text-anchor="middle" fill="#9aa5ba" font-size="14">memory only, no file</text>
+  <path d="M520 191 L 590 191" stroke="#8a94a8" stroke-width="3" marker-end="url(#ag)"></path>
+  <rect x="595" y="160" width="250" height="62" rx="12" fill="#1a2232" stroke="#59647a"></rect>
+  <text x="720" y="188" text-anchor="middle" fill="#dfe5f0" font-size="18" font-weight="700">A helper program</text>
+  <text x="720" y="209" text-anchor="middle" fill="#9aa5ba" font-size="14">has to run beside the game</text>
+  <text x="870" y="188" fill="#ff9c8a" font-size="15">A web page cannot</text>
+  <text x="870" y="208" fill="#ff9c8a" font-size="15">open a named pipe.</text>
+
+  <!-- new: pipefile -->
+  <text x="290" y="282" fill="#e8c26a" font-size="15" font-weight="700" letter-spacing="1">WITH /pipefile on</text>
+  <path d="M230 345 L 296 345" stroke="#e8c26a" stroke-width="3.5" marker-end="url(#ar)"></path>
+  <rect x="300" y="300" width="560" height="200" rx="16" fill="#1d3326" stroke="#5fae7a" stroke-width="2"></rect>
+  <text x="320" y="330" fill="#9fe0b3" font-size="16" font-weight="700">RAM: Windows file cache</text>
+  <rect x="330" y="350" width="250" height="122" rx="10" fill="#f4ecd8" stroke="#c9b37a"></rect>
+  <text x="455" y="380" text-anchor="middle" fill="#1d1d1d" font-size="15" font-weight="700">Logs/zeal_live_&lt;name&gt;.json</text>
+  <text x="455" y="405" text-anchor="middle" fill="#3b3b3b" font-size="14">about 6 KB</text>
+  <text x="455" y="428" text-anchor="middle" fill="#3b3b3b" font-size="14">rewritten in place</text>
+  <text x="455" y="451" text-anchor="middle" fill="#3b3b3b" font-size="14">no chat or log lines</text>
+  <text x="600" y="372" fill="#dff3e5" font-size="15">• held open the whole time</text>
+  <text x="600" y="397" fill="#dff3e5" font-size="15">• marked <tspan font-weight="700">temporary</tspan></text>
+  <text x="600" y="422" fill="#dff3e5" font-size="15">• never flushed to disk</text>
+  <text x="600" y="447" fill="#dff3e5" font-size="15">• written only when something</text>
+  <text x="614" y="467" fill="#dff3e5" font-size="15">changed, at most once a second</text>
+
+  <path d="M860 400 L 936 400" stroke="#e8c26a" stroke-width="3.5" marker-end="url(#ar)"></path>
+  <rect x="940" y="345" width="220" height="110" rx="14" fill="#23314a" stroke="#7f95c2"></rect>
+  <text x="1050" y="383" text-anchor="middle" fill="#fff" font-size="18" font-weight="700">Web page overlay</text>
+  <text x="1050" y="408" text-anchor="middle" fill="#b9c3d6" font-size="14">reads the file through</text>
+  <text x="1050" y="427" text-anchor="middle" fill="#b9c3d6" font-size="14">a folder the player picks</text>
+
+  <!-- disk -->
+  <path d="M580 500 L 580 566" stroke="#8a94a8" stroke-width="2.5" stroke-dasharray="7 6" marker-end="url(#ag)"></path>
+  <rect x="460" y="570" width="240" height="70" rx="12" fill="#1a2232" stroke="#59647a"></rect>
+  <text x="580" y="600" text-anchor="middle" fill="#dfe5f0" font-size="18" font-weight="700">Disk</text>
+  <text x="580" y="622" text-anchor="middle" fill="#9aa5ba" font-size="14">only if Windows needs the memory</text>
+  <text x="720" y="560" fill="#ffd27a" font-size="15" font-weight="700">Hard disk: a normal file saved every second means a seek every</text>
+  <text x="720" y="581" fill="#ffd27a" font-size="15" font-weight="700">second, on the drive EverQuest loads zones from: stutter.</text>
+  <text x="720" y="609" fill="#b9c3d6" font-size="15">SSD: up to ~16 MB an hour of writes, for nothing.</text>
+  <text x="720" y="637" fill="#b9c3d6" font-size="15">An open temporary file is the kind Windows keeps in memory</text>
+  <text x="720" y="658" fill="#b9c3d6" font-size="15">instead of saving each version, so neither drive does the work.</text>
+
+  <!-- footer facts -->
+  <text x="40" y="560" fill="#e8c26a" font-size="15" font-weight="700">Off by default.</text>
+  <text x="40" y="582" fill="#b9c3d6" font-size="15">Turning it off, or camping,</text>
+  <text x="40" y="602" fill="#b9c3d6" font-size="15">deletes the file.</text>
+  <text x="40" y="632" fill="#b9c3d6" font-size="15">On a hard disk, Zeal warns</text>
+  <text x="40" y="652" fill="#b9c3d6" font-size="15">when you turn it on.</text>
+</svg>

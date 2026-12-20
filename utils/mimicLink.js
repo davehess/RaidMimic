@@ -147,6 +147,8 @@ const FREE_ROUTES = [
   ['GET',  '/api/agent/latest-version'],  // update prompts
   ['POST', '/api/agent/pop_flags'],       // flag syncing: the free product (utils/hubSync.js)
   ['POST', '/api/agent/map-sync'],        // spawn-point events, instance copies only for a non-member (utils/mapBoard.js, §718)
+  ['GET',  '/api/agent/spell-catalog'],   // game data (eqemu_spells), bot-cached 1 h, no guild rows: the agent names and
+                                          // matches spells with it (the guild lead, 2026-12-18: free guilds get the product)
   ['POST', '/api/mimic-link/start'],
   ['POST', '/api/mimic-link/poll'],
   ['POST', '/api/mimic-link/revoke'],
@@ -154,6 +156,12 @@ const FREE_ROUTES = [
 const PAID_HUB_ROUTES = [
   ...FREE_ROUTES,
   ['POST', '/api/agent/encounter'],       // the parse upload: a Pro guild's
+  // Buff landings (the guild lead, 2026-12-18, DECISIONS §733): the write and the two reads Target Info and the buff queue
+  // need. Each handler seals itself to the session's guild (index.js _buffGuildId); target-casts stays closed because
+  // it reads the bot-wide casting relay, which is Wolf Pack's alone until the cast stream opens to hub guilds.
+  ['POST', '/api/agent/buff_casts'],
+  ['GET',  '/api/agent/target-buffs'],
+  ['GET',  '/api/agent/raid-buff-queue'],
 ];
 const _routeIn = (list, method, url) => {
   const path = String(url || '').split(/[?#]/)[0];
@@ -170,8 +178,11 @@ const PIPE_ROUTES = [
 function pipeRouteMatch(method, url) { return _routeIn(PIPE_ROUTES, method, url); }
 function hubRouteAllowed(method, url)     { return _routeIn(PAID_HUB_ROUTES, method, url); }   // any hub route at all
 function hubFreeRouteAllowed(method, url) { return _routeIn(FREE_ROUTES, method, url); }
-// Paid = the session's guild is on the managed plan. Everything else (commons, self_hosted, a player with no guild) is free.
-function hubPlanPaid(identity) { return !!identity && identity.hub_plan === 'managed'; }
+// "Paid" routes (parse uploads) are open to a guild on the managed or the free commons plan; self_hosted and a player with
+// no guild get the free routes only. 2026-12-18 (DECISIONS §733): a guild on raidmimic.com gets the whole product, so the free 'commons' plan may upload
+// parses too; its storage-heavy rows are swept after 9 days (utils/hubFreeSweep.js). self_hosted stays refused, and a
+// player with no guild carries no hub_plan, so it stays refused.
+function hubPlanPaid(identity) { return !!identity && (identity.hub_plan === 'managed' || identity.hub_plan === 'commons'); }
 // A player with no guild (the free flag-sync link): the code's hub value and the session's guild_id. '~' cannot appear in
 // a real slug (HUB_SLUG_RE below), so it never collides with a guild.
 const PLAYER_HUB = '~player';
@@ -608,7 +619,7 @@ async function _hubMembership(guildId, discordId) {
   const role = String(members[0].role || 'member');
   return {
     player_id: player.player_id, display_name: player.display_name || null, role, is_officer: role === 'owner' || role === 'officer',
-    plan: String(guild[0].plan || 'commons'),   // 'managed' is the paid plan (hubPlanPaid); anything else is free
+    plan: String(guild[0].plan || 'commons'),   // managed and commons may upload parses (hubPlanPaid); self_hosted may not
   };
 }
 // A hub account by Discord id, with no guild: { player_id, display_name } for a live account, null for none or a deleted one,

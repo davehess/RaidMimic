@@ -7,8 +7,8 @@
 //   b. utils/hubSync.js cannot reach a Wolf Pack surface (comment-stripped text: no kill, lockout, flag table, stats, card)
 //      and touches exactly four tables.
 //   c. the claim rule, as a pure function.
-//   d. the free/paid gate in requireAgentAuth, run for real over a fake store: a free hub session is refused the parse
-//      upload, a managed one is not, a player session may sync flags and nothing else.
+//   d. the plan gate in requireAgentAuth, run for real over a fake store: a managed or free (commons) hub session may
+//      upload parses (DECISIONS §733), a self_hosted one may not, a player session may sync flags and nothing else.
 //   e. the migration's shape: RLS on, no policy, revoked from anon and authenticated, no guild_id.
 //   f. the upload end to end over a fake store, and the parity of its flag reading with the Wolf Pack handler's.
 // Characters named here (Aldenmar, Brackwyn, Corvale) are invented.
@@ -193,7 +193,7 @@ describe('requireAgentAuth: free routes for every hub session, the parse upload 
   }
   const FREE = [['POST', '/api/agent/pop_flags'], ['GET', '/api/agent/poll?streams=tuning'], ['GET', '/api/agent/latest-version?channel=beta']];
   const NOT_LISTED = [
-    ['POST', '/api/agent/chat'], ['POST', '/api/agent/live-state'], ['POST', '/api/agent/buff_casts'], ['POST', '/api/agent/place-bid'],
+    ['POST', '/api/agent/chat'], ['POST', '/api/agent/live-state'], ['GET', '/api/agent/target-casts'], ['POST', '/api/agent/place-bid'],
     ['POST', '/api/agent/bosskill'], ['POST', '/api/agent/lockout'], ['POST', '/api/agent/tells'], ['POST', '/api/agent/quarmy'],
     ['POST', '/api/agent/trigger'], ['POST', '/api/agent/who-override'], ['POST', '/api/agent/hail-mark'], ['POST', '/api/agent/rescan-done'],
     ['GET', '/api/agent/guild-triggers'], ['GET', '/api/agent/recent-fires'], ['GET', '/api/agent/reporter-poll'], ['GET', '/api/agent/hail-board'],
@@ -201,16 +201,12 @@ describe('requireAgentAuth: free routes for every hub session, the parse upload 
     ['POST', '/api/agent/encounter/extra'], ['POST', '/api/agent/pop_flags/extra'], ['GET', '/api/me'], ['POST', '/api/admin/anything'],
   ];
 
-  it('a FREE guild (commons) session: the free routes pass, the parse upload is 403 plan_required, every other stream is 403 hub_scope', async () => {
-    for (const [m, u] of FREE) {
+  it('a FREE guild (commons) session: the free routes and the parse upload pass (DECISIONS §733), every other stream is 403 hub_scope', async () => {
+    for (const [m, u] of [...FREE, ['POST', '/api/agent/encounter']]) {
       const r = await call(m, u);
       expect(r.identity, `${m} ${u}`).toMatchObject({ hub_guild: HUB, hub_plan: 'commons' });
       expect(r.res.status).toBeNull();
     }
-    const enc = await call('POST', '/api/agent/encounter');
-    expect(enc.identity).toBeNull();
-    expect(enc.res.status).toBe(403);
-    expect(enc.body.error).toBe('plan_required');
     for (const [m, u] of NOT_LISTED) {
       const r = await call(m, u);
       expect(r.identity, `${m} ${u}`).toBeNull();
@@ -237,7 +233,8 @@ describe('requireAgentAuth: free routes for every hub session, the parse upload 
     }
   });
 
-  it('a hub role never buys a paid route: a free guild\'s owner is still refused the parse upload', async () => {
+  it('a hub role never buys a paid route: a self-hosted guild\'s owner is still refused the parse upload', async () => {
+    tables.hub_guilds[0].plan = 'self_hosted';
     tables.hub_memberships[0].role = 'owner';
     const r = await call('POST', '/api/agent/encounter');
     expect(r.identity).toBeNull();

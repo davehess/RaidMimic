@@ -109,27 +109,47 @@ const FIG_W: Record<string, number> = {
   monkFS: 79, shamanFS: 108, paladinFS: 152, shadowknightFS: 148,
   // the orange monk's standing set (front, back, walking back, side), male and female
   monkO: 74, monkOR: 71, monkOB: 81, monkOS: 81, monkOF: 68, monkOFR: 62, monkOFB: 74, monkOFS: 81,
-  // the other races (2026-12-18 sheets), front and back, each in one class it can play (RACES below); sized by FIG_SCALE
-  barbarian: 96, barbarianR: 107, erudite: 89, eruditeR: 95, woodelf: 97, woodelfR: 112, highelf: 97, highelfR: 101,
-  darkelf: 94, darkelfR: 99, halfelf: 78, halfelfR: 74, dwarf: 145, dwarfR: 147, troll: 111, trollR: 117, ogreW: 116,
-  ogreWR: 116, halfling: 122, halflingR: 148, gnome: 140, gnomeR: 138, iksar: 111, iksarR: 120, vahshir: 124, vahshirR: 126,
+  // the thirteen races (full sets, 2026-12-18), male and female: front, standing back (R), walking back (B), side (S); each
+  // in the classes it can play (RACES below), sized by FIG_SCALE
+  barbarian: 100, barbarianR: 101, barbarianS: 67, barbarianB: 107, barbarianF: 95, barbarianFR: 100, barbarianFS: 69, barbarianFB: 103,
+  erudite: 90, eruditeR: 95, eruditeS: 73, eruditeB: 105, eruditeF: 89, eruditeFR: 96, eruditeFS: 72, eruditeFB: 104,
+  woodelf: 94, woodelfR: 110, woodelfS: 110, woodelfB: 98, woodelfF: 92, woodelfFR: 110, woodelfFS: 110, woodelfFB: 99,
+  highelf: 97, highelfR: 97, highelfS: 77, highelfB: 108, highelfF: 94, highelfFR: 97, highelfFS: 75, highelfFB: 108,
+  darkelf: 97, darkelfR: 96, darkelfS: 74, darkelfB: 112, darkelfF: 98, darkelfFR: 98, darkelfFS: 76, darkelfFB: 111,
+  halfelf: 78, halfelfR: 66, halfelfS: 57, halfelfB: 83, halfelfF: 76, halfelfFR: 64, halfelfFS: 58, halfelfFB: 82,
+  dwarf: 123, dwarfR: 123, dwarfS: 57, dwarfB: 132, dwarfF: 124, dwarfFR: 125, dwarfFS: 58, dwarfFB: 133,
+  troll: 110, trollR: 106, trollS: 89, trollB: 121, trollF: 102, trollFR: 107, trollFS: 81, trollFB: 115,
+  ogreW: 113, ogreWR: 113, ogreWS: 105, ogreWB: 121, ogreWF: 104, ogreWFR: 112, ogreWFS: 103, ogreWFB: 113,
+  halfling: 107, halflingR: 106, halflingS: 100, halflingB: 126, halflingF: 107, halflingFR: 106, halflingFS: 99, halflingFB: 126,
+  gnome: 116, gnomeR: 117, gnomeS: 100, gnomeB: 114, gnomeF: 112, gnomeFR: 114, gnomeFS: 99, gnomeFB: 116,
+  iksar: 96, iksarR: 77, iksarS: 91, iksarB: 107, iksarF: 88, iksarFR: 92, iksarFS: 85, iksarFB: 97,
+  vahshir: 116, vahshirR: 119, vahshirS: 102, vahshirB: 124, vahshirF: 112, vahshirFR: 112, vahshirFS: 100, vahshirFB: 125,
 };
 // How tall a figure stands next to a human (1): the big races bigger, the small ones smaller. Cut at one scale per sheet,
 // the halfling, gnome and dwarf brought down to their size in the game.
 const FIG_SCALE: Record<string, number> = {
-  barbarian: 1.12, barbarianR: 1.07, erudite: 0.99, eruditeR: 0.94, woodelf: 0.94, woodelfR: 0.9, highelf: 0.99, highelfR: 0.94,
-  darkelf: 1.01, darkelfR: 0.94, halfelf: 0.99, halfelfR: 0.96, dwarf: 0.76, dwarfR: 0.72, troll: 1.19, trollR: 1.16,
-  ogreW: 1.23, ogreWR: 1.19, halfling: 0.62, halflingR: 0.59, gnome: 0.59, gnomeR: 0.59, iksar: 1, iksarR: 0.96,
-  vahshir: 1.04, vahshirR: 1.02,
+  barbarian: 1.12, barbarianR: 1.09, barbarianS: 1.1, barbarianB: 1.05, barbarianF: 1.09, barbarianFR: 1.07, barbarianFS: 1.06, barbarianFB: 1.03,
+  erudite: 0.99, eruditeR: 0.96, eruditeS: 0.97, eruditeB: 0.94, eruditeF: 0.96, eruditeFR: 0.94, eruditeFS: 0.94, eruditeFB: 0.91,
+  woodelf: 0.94, woodelfR: 0.93, woodelfS: 0.93, woodelfB: 0.89, woodelfF: 0.91, woodelfFR: 0.89, woodelfFS: 0.9, woodelfFB: 0.86,
+  highelf: 0.99, highelfR: 0.97, highelfS: 0.97, highelfB: 0.94, highelfF: 0.97, highelfFR: 0.95, highelfFS: 0.96, highelfFB: 0.91,
+  darkelf: 1.01, darkelfR: 0.97, darkelfS: 1.0, darkelfB: 0.96, darkelfF: 0.97, darkelfFR: 0.95, darkelfFS: 0.96, darkelfFB: 0.93,
+  halfelf: 0.99, halfelfR: 0.97, halfelfS: 0.97, halfelfB: 0.94, halfelfF: 0.96, halfelfFR: 0.93, halfelfFS: 0.94, halfelfFB: 0.9,
+  dwarf: 0.76, dwarfR: 0.75, dwarfS: 0.75, dwarfB: 0.71, dwarfF: 0.72, dwarfFR: 0.71, dwarfFS: 0.72, dwarfFB: 0.67,
+  troll: 1.19, trollR: 1.18, trollS: 1.08, trollB: 1.13, trollF: 1.2, trollFR: 1.17, trollFS: 1.09, trollFB: 1.12,
+  ogreW: 1.23, ogreWR: 1.18, ogreWS: 1.19, ogreWB: 1.12, ogreWF: 1.21, ogreWFR: 1.15, ogreWFS: 1.18, ogreWFB: 1.09,
+  halfling: 0.62, halflingR: 0.61, halflingS: 0.63, halflingB: 0.59, halflingF: 0.62, halflingFR: 0.61, halflingFS: 0.62, halflingFB: 0.58,
+  gnome: 0.59, gnomeR: 0.58, gnomeS: 0.59, gnomeB: 0.57, gnomeF: 0.59, gnomeFR: 0.58, gnomeFS: 0.59, gnomeFB: 0.56,
+  iksar: 1.0, iksarR: 0.97, iksarS: 0.98, iksarB: 0.96, iksarF: 0.99, iksarFR: 0.96, iksarFS: 0.97, iksarFB: 0.94,
+  vahshir: 1.04, vahshirR: 1.04, vahshirS: 1.04, vahshirB: 0.97, vahshirF: 1.01, vahshirFR: 0.99, vahshirFS: 1.01, vahshirFB: 0.93,
 };
 // The races each class may be drawn as besides human, from the server's race / class table (classic through Planes of
 // Power) and the race sheets so far (the guild lead, 2026-12-18: "more races from EQ ... different classes that make sense
 // for each one"). The druid and the magician have no human figure yet, so they are always their race. The ogre warrior is
 // `ogreW`: `ogre` is the boss a big change fights.
 const RACES: Record<string, string[]> = {
-  warrior: ['ogreW', 'vahshir'], cleric: ['highelf'], ranger: ['woodelf'], bard: ['halfelf'], enchanter: ['erudite'],
-  necromancer: ['darkelf'], monk: ['iksar'], shaman: ['barbarian'], paladin: ['dwarf'], shadowknight: ['troll'],
-  druid: ['halfling'], magician: ['gnome'],
+  warrior: ['ogreW', 'vahshir', 'dwarf'], cleric: ['highelf'], ranger: ['woodelf'], bard: ['halfelf'],
+  enchanter: ['erudite'], wizard: ['erudite'], necromancer: ['darkelf'], monk: ['iksar'], shaman: ['barbarian'],
+  paladin: ['dwarf', 'highelf'], shadowknight: ['troll'], druid: ['halfling'], magician: ['gnome'],
 };
 
 // Attack frames, one sheet per character (2026-12-17): `<figure>A1..3` facing down-left and `<figure>K1..3` facing up-right
@@ -208,7 +228,11 @@ export const classFigure = (cls: string, n: number) => {
   // about three in seven are one of the class's other races (a spread hash of n, since a caller's n for one class shares
   // its residue mod 14)
   const races = RACES[cls] ?? [], h = mix(n);
-  if (races.length && (!(cls in FIG_W) || h % 7 < 3)) return races[(h >>> 3) % races.length];
+  // a race is female on the same rule as a class (every race set has its `<race>F` row)
+  if (races.length && (!(cls in FIG_W) || h % 7 < 3)) {
+    const race = races[(h >>> 3) % races.length];
+    return n % 3 !== 0 && `${race}F` in FIG_W ? `${race}F` : race;
+  }
   // a monk wears one of its two outfits, by its place, so the same worker keeps its clothes. By n / 14, for the same reason
   // as above.
   const base = cls === 'monk' && Math.floor(n / 14) % 2 === 0 ? 'monkO' : cls;

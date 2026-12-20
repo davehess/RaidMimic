@@ -83,8 +83,8 @@ const legs = (pts: Pt[], msPerPx = 3.2): [Pt, number][] =>
 const BOSS_AT: Pt = la(1.5, 3.9);
 const FIGHT: [number, number][] = [[3.6, 3.3], [3.9, 4.4], [2.9, 2.6], [3.0, 4.7]];
 const fightAt = (k: number): Pt => la(...FIGHT[k % FIGHT.length]);
-const chestAt = (i: number): [number, number] => [3.4 + i * 1.05, 0.7];
-const queueAt = (k: number): Pt => la(4.4 + Math.min(k, 3) * 0.9, 1.9);
+const chestAt = (i: number): [number, number] => [3.3 + i * 1.45, 0.7];
+const queueAt = (k: number): Pt => la(4.4 + Math.min(k, 3) * 0.9, 2.7);   // a step in front of the chests' tags
 // From the Tribunal through the arch into the boss room, and on into the victors' hall, never back through the hall.
 const TO_BOSS: Pt[] = [STAND, at(1.4, 3.9), at(-0.6, 3.9), la(9, 2.8), queueAt(0)];
 // Through the release door: its middle, then the victors' side of it, then into the hall.
@@ -124,14 +124,15 @@ function Title({ p, text }: { p: Pt; text: string }) {
 // room's; its left side is open onto the boss room. The stone face under its front edge is the stairwell's back wall.
 function Room() {
   const back = at(TRIB.w / 2, 0, WALL);
-  // The left wall: plain stone at the back, then the painted arch (its own perspective already runs up-right along a left
-  // wall), its front foot on the wall's front end.
+  // The left wall: plain stone at the back, then the painted arch, its front foot on the wall's front end. The arch is
+  // painted for a back wall (its top falls to the right), so it is mirrored to run up-right along this left wall (the
+  // guild lead, 2026-12-18: "door is rotated in the tribunal area").
   const [fx, fy] = at(0, TRIB.h), aw = ARCH * 40, ah = aw * (PROP_SIZE.arch[1] / PROP_SIZE.arch[0]);
   return (
     <>
       <PaintedFloor id="trib" at={at} w={TRIB.w} h={TRIB.h} />
       <PaintedWall side="left" at={at} len={TRIB.h - ARCH + 0.2} height={WALL} />
-      <image href="/tribunal/arch.webp" x={fx} y={fy - ah} width={aw} height={ah} preserveAspectRatio="none" />
+      <image href="/tribunal/arch.webp" x={-fx - aw} y={fy - ah} width={aw} height={ah} preserveAspectRatio="none" transform="scale(-1 1)" />
       <PaintedWall side="right" at={at} len={TRIB.w} height={WALL} />
       <Torch x={at(1.4, 0)[0]} y={at(1.4, 0, WALL - 60)[1]} />
       <Torch x={at(5.6, 0)[0]} y={at(5.6, 0, WALL - 60)[1]} />
@@ -251,11 +252,18 @@ function Lair({ open, fighting, release, parcels }: { open: boolean; fighting: b
           <ellipse cy="-6" rx="34" ry="13" fill="rgba(0,0,0,.35)" />
           <Figure name={fighting ? 'mimicOpen' : 'mimicSmile'} h={72} />
         </g>); })()}
-      {/* tags after every chest, so a nearer chest never covers a farther chest's tag */}
+    </>
+  );
+}
+// The chests' tags, drawn over everything but speech, so neither the arch nor a figure covers one: each on the floor in front of its
+// own chest. Chests stand 1.45 cells apart, so a tag sits 29 px below its neighbour's, more than a tag is tall (the guild
+// lead, 2026-12-18: "hard to read which releases are which in the boss room").
+function LairTags({ parcels }: { parcels: OfficeParcel[] }) {
+  return (
+    <>
       {parcels.slice(0, 4).map((q, i) => {
-        const [cx, cy] = chestAt(i), [x, y] = la(cx, cy + 0.3, 44);
-        // each chest sits 21 px lower than the one before it, so alternate rows 44 px apart keep neighbours clear
-        return <Chip key={`tag-${q.tag}`} x={x} y={y - 14 - (i % 2) * 44} text={q.tag} />;
+        const [cx, cy] = chestAt(i), [x, y] = la(cx, cy + 0.3);
+        return <Chip key={`tag-${q.tag}`} x={x} y={y + 6} text={q.tag} />;
       })}
     </>
   );
@@ -538,6 +546,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
           </g>}
         </>
       )}
+      <LairTags parcels={parcels} />
       {say && <Bubble say={say} />}
     </>
   );

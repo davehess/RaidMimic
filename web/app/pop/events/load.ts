@@ -9,7 +9,7 @@
 import { unstable_cache } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase';
 import { selectInChunks } from '@/lib/selectInChunks';
-import { loadItems } from '@/lib/gearUpgradesLoad';
+import { loadItems, loadSpellNames } from '@/lib/gearUpgradesLoad';
 import type { ItemStats } from '@/lib/gearUpgrades';
 import { eventNpcIds, eventRewardIds } from '@/lib/popEvents';
 import { dkpByName, isWearable, type DropRow } from '@/lib/popEventsScore';
@@ -22,6 +22,8 @@ export type EventsData = {
   /** [lower-cased item name, average DKP paid, awards]. Empty when that read failed (`dkpOk` false). */
   dkp: [string, number, number][];
   dkpOk: boolean;
+  /** [spell id, name] for the focus/proc/click/worn effects of the items (the ?v=b loot tables). Empty when that read failed. */
+  spells: [number, string][];
   fetchedAt: string;
 };
 
@@ -51,8 +53,13 @@ async function read(): Promise<EventsData> {
     dkp = [];
     dkpOk = false;   // the page says so; scores and drops do not depend on it
   }
-  return { drops, items, dkp, dkpOk, fetchedAt: new Date().toISOString() };
+  let spells: EventsData['spells'] = [];
+  try {
+    const sids = items.flatMap(i => [i.focus_effect, i.proc_effect, i.clickeffect, i.worneffect]).filter((x): x is number => !!x && x > 0);
+    spells = [...(await loadSpellNames(sb, sids))];
+  } catch { spells = []; }   // the variant shows "spell <id>" instead; the default page never reads this
+  return { drops, items, dkp, dkpOk, spells, fetchedAt: new Date().toISOString() };
 }
 
 /** Drops, items and DKP, served from the data cache for six hours. */
-export const loadEventsData = unstable_cache(read, ['pop-events-data-v1'], { revalidate: EVENTS_REVALIDATE_S });
+export const loadEventsData = unstable_cache(read, ['pop-events-data-v2'], { revalidate: EVENTS_REVALIDATE_S });

@@ -133,6 +133,30 @@ next touch one rather than assuming a missing row means a missing doc.
   `20261017070000_encounter_spawn_id.sql`, `encounters.spawn_id` and a 7-argument `find_or_create_encounter`), which owes all
   six trials and the migration BEFORE the bot deploy. Tonight's merged cards cannot be split after the fact (replays carry no
   spawn ids).
+- **✅ 2026-12-18 — free guilds on Raid Mimic upload fights and see them (bot 4.1.55, web 2.2.90; DECISIONS §733).** The
+  guild lead: *"They should get the whole product."* Measured first: a guild started on raidmimic.com was refused every
+  parse upload and raidmimic.com had no page for a guild's fights. Now the free `commons` plan uploads like `managed`, a
+  guild's members see https://raidmimic.com/guilds/<slug>/fights and each fight (`[beta]`), and a nightly sweep clears a free
+  guild's fights after 9 days (dry-run, log only, until tuning `flag_hub_free_sweep=1`). Trials: Execution, Flame, Lashing,
+  Hanging not guilty. **Bot 4.1.56, same day:** the bench's first run showed the bot's charm-pet owner map is one shared
+  pool, so a hub guild's pet claims would split Wolf Pack's pet damage (and name its raiders on our parse) whenever both
+  charm the same mob type within the hour; a hub upload now neither writes nor reads that map
+  (`test/hub-pet-owners-sealed.test.js`). **Bot 4.1.57:** the spell catalog (game data, bot-cached) is now a free route
+  for every hub session, so an outside guild's agent names and matches spells like ours. **Bot 4.1.58:** buff landings
+  (the guild lead picked A): a paid or commons hub guild writes `buff_casts` under its own guild_id and reads them back on
+  target-buffs, sealed per guild (`test/hub-buff-landings.test.js`); the buff queue answers a hub guild an empty list until
+  its roster and live state can be scoped. Flame found a hub session could flush Wolf Pack's target-buffs cache (the trim
+  drops every idle entry) and grow the uncapped name-zone memo; hub reads now use their own cache map and skip that lookup.
+  The re-check found the same shape in the spell-name memo: a hub write now uses only names already resolved.
+  Still refused to hub guilds: triggers, the trigger relay, chat history, target-casts, live state, raid roster. Next: the test bench (scripts/bench, a sealed test guild `rig-test` on production, picked on the Desk
+  card `raidmimic-test-bench`) to prove it end to end; then arm the sweep after one dry night's log is read.
+
+- **🧪 2026-12-18 — PoP loot tables per event, with upgrades and wishlist (web, beta preview `?v=b`).** The guild lead, on a
+  per-raid loot table: *"good design for us for upgrades in time, we can add this to our wishlisting."*
+  https://b.wolfpack.quest/pop/events?zone=potimeb&v=b. One table per event, an Upgrade column against the picked
+  character's worn gear (gear finder scoring, `web/lib/popLoot.ts`), and the plan pages' wishlist control. The default page
+  is unchanged. Waiting on the guild lead's pick before it graduates; not yet rendered signed in by a session (no database
+  credentials in the cloud container).
 
 - **🧪 2026-12-11 — Target Info: "reaches you in ~Ns" beside Distance (Mimic beta, no agent change).** The guild lead:
   *"if we can figure out when a mob will reach you if stationary from calculated runspeed and position can we give how many

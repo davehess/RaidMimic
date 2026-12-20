@@ -29,6 +29,18 @@ let _supabaseEnabled    = false;
 // changesSince() uses semver-aware compare, so two-digit minor/patch (e.g.
 // "2.5.39") sorts correctly above "2.5.9".
 const CHANGELOGS = {
+  '4.1.58': [
+    'Raid Mimic: a guild on raidmimic.com now gets buff and debuff landings on Target Info, kept apart from every other guild.',
+  ],
+  '4.1.57': [
+    'Raid Mimic: players in any guild on raidmimic.com, and players with no guild, now get the spell list Mimic uses to name and match spells.',
+  ],
+  '4.1.56': [
+    'Parses: another guild on Raid Mimic can no longer share in your charm pets\' damage when both guilds charm the same kind of mob the same hour.',
+  ],
+  '4.1.55': [
+    'Raid Mimic: a guild on the free plan can now upload parses like any other guild; its fights are kept 9 days, then cleared.',
+  ],
   '4.1.54': [
     'Target Info: when one mob name is several bodies (Plane of Time\'s mephits and guardians), an immunity shows only if every body has it; otherwise the chip names which classes do.',
   ],
