@@ -154,7 +154,7 @@ describe('Command Center row', () => {
 
 // ── Plane of Time attempt clock (potimeb/223077.lua at SecretsOTheP/quests b4b932f) ──────────────────────────────────────────
 describe('Plane of Time deadline clock', () => {
-  const timeBlock = () => new Function(deathBlock + '\n' + encBlock + '\nreturn { note: _encNoteLine, snap: _encounterClocksSnapshot };')();
+  const timeBlock = () => new Function(deathBlock + '\n' + encBlock + '\nreturn { note: _encNoteLine, snap: _encounterClocksSnapshot, state: _encState };')();
   const hr = 3600e3;
   const warn = (w) => `In the distance, an hourglass appears, the grains of sand falling methodically into place.  As quickly as the image was formed, it dissipates.  You have ${w} left.`;
   const extra = (w) => `As the path before you opens up in a swirl of mystical energy, the faded image of an hourglass appears. You have ${w}.`;
@@ -189,6 +189,24 @@ describe('Plane of Time deadline clock', () => {
     tsay('Your guild has already cleared Phases 1 through 3 this cycle. Your saved progress opens the way to Phase 4.', t0 + 1e3);
     tsay(extra('two additional hours'), t0 + 2e3);
     expect(tsnap(t0 + 2e3).phase).toBe(4);
+  });
+  // 4.1.44: a checkpoint attempt prints nothing before these two lines, 45 s after the dial click, in the same second
+  // (SetupPhaseOne :1362-1373 sets now + 3601 s; PhaseDialog :1268-1271 then PhaseStart :1222 add 1.25 h): 2:15:01 in all.
+  it('a cold checkpoint start opens Phase 3 with 2:15:01 on the clock', () => {
+    tsay('Your guild has already cleared Phases 1 through 2 this cycle. Your saved progress opens the way to Phase 3.');
+    tsay(extra('an additional one hour and fifteen minutes'));
+    expect(tsnap(t0)).toMatchObject({ state: 'running', phase: 3, deadline_at: t0 + 8101e3 });
+    tsay(warn('two hours'), t0 + 902e3);   // 223077 re-arms its warning at the next whole hour left
+    expect(tsnap(t0 + 902e3)).toMatchObject({ phase: 3, deadline_at: t0 + 902e3 + 2 * hr });
+  });
+  it('a saved-progress line starts a new attempt over a stale clock', () => {
+    tsay(warn('one hour'));
+    const first = P.state.get(WHO.toLowerCase() + '|potimeb').startedAt;
+    tsay('Your guild has already cleared Phases 1 through 2 this cycle. Your saved progress opens the way to Phase 3.', t0 + 600e3);
+    tsay(extra('an additional one hour and fifteen minutes'), t0 + 600e3);
+    const st = P.state.get(WHO.toLowerCase() + '|potimeb');
+    expect(st.startedAt).not.toBe(first);
+    expect(tsnap(t0 + 600e3)).toMatchObject({ phase: 3, deadline_at: t0 + 600e3 + 8101e3 });
   });
   it('a late-phase renewal clears the deadline until the next warning', () => {
     tsay(warn('one hour'));

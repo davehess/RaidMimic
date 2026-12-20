@@ -9322,7 +9322,7 @@ Mithaniel's notes (:37) and the second reading needs zeks **7** (:57), not 6. Th
   was pinned to the point (a geometric guess still starts the local timer). Tests: `test/map-board.test.js`, `test/map-sync-dedup.test.js` (main),
   `test/map-stream.test.js` (beta).
 
-### 🧾 2026-12-19 — Map: Zeal's `/map ring` circles drawn round you (agent 4.1.45, Mimic beta)
+### 🧾 2026-12-19 — Map: Zeal's `/map ring` circles drawn round you (agent 4.1.46, Mimic beta)
 The guild lead: "make a /map ring auto … can we read that command and show tracking on mimic map". A typed `/map ring` never reaches the
 log, so Mimic reads the ring instead: a Zeal change (fork branch `pr/pipe-map-ring`, not upstream yet) adds `map_rings` to the pipe's
 player message (radii in game units, omitted when no ring is on), and a second (`pr/map-ring-auto`) adds `/map ring auto`, which keeps
