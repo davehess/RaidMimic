@@ -30,9 +30,9 @@ const GM_SPEED = 0.0013;       // grid cells per ms (about what the flat scene w
 type Placed = OfficeWorker & { gx: number; gy: number; shirt: string };
 type Item = { key: string; d: number; node: React.ReactNode };
 
-export default function OfficeSceneIso({ workers, parcels, board, cases, party }: { workers: OfficeWorker[]; parcels: OfficeParcel[]; board: [string, string]; cases: TribunalCase[]; party?: string }) {
+export default function OfficeSceneIso({ workers, parcels, board, cases }: { workers: OfficeWorker[]; parcels: OfficeParcel[]; board: [string, string]; cases: TribunalCase[] }) {
   const { Shell, Desk, Worker, Gm } = theme;
-  const tri = useTribunal(cases, parcels, party === 'a' || party === 'b' ? party : undefined);
+  const tri = useTribunal(cases, parcels);
   const placed = useMemo<Placed[]>(() => {
     const byDesk: Record<string, number[]> = {};
     workers.forEach((w, i) => (byDesk[w.desk] ||= []).push(i));

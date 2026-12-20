@@ -30,6 +30,11 @@ export type TribunalCase = {
   end: 'ship' | 'held' | 'queued';
   why: string;
   /**
+   * For a queued change: the Mimic beta build (the N of `vX.Y.Z-beta.N`) that first carried the change's LAST agent version, or
+   * 'next' while it is on no beta yet. The party's number plates and roster show it.
+   */
+  beta?: number | 'next';
+  /**
    * What each trial found, by trial index (TRIALS order), copied from the ruling (pull request, commit body). `round` is the
    * verdict it belongs to (an index into that trial's list) when the ruling says so; leave it out when the ruling lists the
    * fixes for a trial without saying which round each answered. Never fill a round in by guessing.
@@ -148,6 +153,7 @@ export const TRIBUNAL_CASES: TribunalCase[] = [
     release: 'Mimic 3.3.3',
     verdicts: [['?'], ['?'], ['?'], ['?'], ['?'], ['?']],
     end: 'queued',
+    beta: 5,
     why: 'The five trial rooms in the Command Center: an attempt clock, kills shared across the raid and players per room.',
   },
   {
@@ -156,6 +162,7 @@ export const TRIBUNAL_CASES: TribunalCase[] = [
     release: 'Mimic 3.3.3',
     verdicts: [['?'], ['?'], ['?'], ['?'], ['?'], ['?']],
     end: 'queued',
+    beta: 6,
     why: 'When several mobs share a name, an immunity shows only if every one of them has it.',
   },
   {
@@ -164,6 +171,7 @@ export const TRIBUNAL_CASES: TribunalCase[] = [
     release: 'Mimic 3.3.3',
     verdicts: [['?'], ['?'], ['?'], ['?'], ['?'], ['?']],
     end: 'queued',
+    beta: 8,
     why: 'Phase 2 of the Plane of Time as three lanes with their player caps.',
   },
   {
@@ -172,6 +180,7 @@ export const TRIBUNAL_CASES: TribunalCase[] = [
     release: 'Mimic 3.3.3',
     verdicts: [['?'], ['?'], ['?'], ['?'], ['?'], ['?']],
     end: 'queued',
+    beta: 10,
     why: 'A countdown to the next Plane of Time phase, and timed events sent to the bot.',
   },
   {
@@ -180,6 +189,7 @@ export const TRIBUNAL_CASES: TribunalCase[] = [
     release: 'Mimic 3.3.3',
     verdicts: [['?'], ['?'], ['?'], ['?'], ['?'], ['?']],
     end: 'queued',
+    beta: 12,
     why: 'Phases 3 and 4 in the trials card, kills that leave no death line, and starting from a checkpoint.',
   },
   // Ruling of 2026-12-20: two independent reviewers on commit 170a077e (pull request #140); the Flame note was answered in 1b012dcc.
@@ -189,6 +199,7 @@ export const TRIBUNAL_CASES: TribunalCase[] = [
     release: 'Mimic 3.3.3',
     verdicts: [['p'], ['p'], ['?'], ['?'], ['?'], ['?']],
     end: 'queued',
+    beta: 'next',
     why: 'Engaged follows your own boss target, and a trial wall line credits the right room. Execution and Flame sat on it early: both not guilty.',
     findings: {
       0: [{ round: 0, text: 'Tests, lint and the dashboard check pass; four of the reviewer’s own mutations were caught.',

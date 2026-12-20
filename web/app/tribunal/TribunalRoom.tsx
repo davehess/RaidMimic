@@ -18,7 +18,7 @@ import type { OfficeParcel } from '@/lib/officeData';
 import { ART } from './officeArt';
 import { Torch } from './officeThemes';
 import { WALL, edge, pts, toIso, type Pt } from './isoKit';
-import { AttackFigure, CLASSES, FRONT, Figure, Monster, PROP_SIZE, attackFrame, PaintedFloor, PaintedWall, Prop, classFigure, facingOf, facingTo, monsterFor, type Facing } from './paintedKit';
+import { AttackFigure, FRONT, Figure, Monster, PROP_SIZE, attackFrame, PaintedFloor, PaintedWall, Prop, classFigure, facingOf, facingTo, monsterFor, type Facing } from './paintedKit';
 
 const COL: Record<Verdict, string> = { p: ART.vp, g: ART.vg, n: ART.vn, '?': ART.vq };
 const SYM: Record<Verdict, string> = { p: '✓', g: '✗', n: '–', '?': '?' };
@@ -28,13 +28,10 @@ type Sign = { v: Verdict } | null;
 type Say = { x: number; y: number; text: string } | null;
 
 const short = (t: string) => t.replace(/\s*\(.*\)\s*$/, '');
-const trunc = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
-/** The agent version(s) in a title: `(agent 4.1.43 to 4.1.45)` gives `4.1.43–4.1.45`. */
-const agentVer = (t: string) => { const m = /\(agent ([\d.]+)(?: to ([\d.]+))?\)/.exec(t); return m ? (m[2] ? `${m[1]}–${m[2]}` : m[1]) : ''; };
 /** Which trials a change has passed so far: the last verdict of each is a pass. */
 const passedOf = (c: TribunalCase) => c.verdicts.map(l => l[l.length - 1] === 'p');
-/** How the party's members are told apart (?party=a roster, ?party=b name plates; neither: a plain name chip). */
-export type PartyMode = 'a' | 'b' | undefined;
+/** The number on a party member's plate and roster row: the Mimic beta build that carries the change (`β10`), or `next`. */
+const betaLabel = (c: TribunalCase) => (typeof c.beta === 'number' ? `β${c.beta}` : 'next');
 
 // ---- one map, one scale (the guild lead's Desk pick B, 2026-12-17: "The scale isn't the same, the doorways don't line up with
 // size.. There's no hallway between the two rooms"; DECISIONS §729). Every room uses the hall's projection (toIso) and the
@@ -92,22 +89,23 @@ const FIGHT: [number, number][] = [[3.6, 3.3], [3.9, 4.4], [2.9, 2.6], [3.0, 4.7
 const fightAt = (k: number): Pt => la(...FIGHT[k % FIGHT.length]);
 const chestAt = (i: number): [number, number] => [3.3 + i * 1.45, 0.7];
 const queueAt = (k: number): Pt => la(4.4 + Math.min(k, 3) * 0.9, 2.7);   // where a walker stops at the queue
-// The muster (the guild lead, 2026-12-20: the queued betas are a raid getting ready for the stable's boss): up to eight in
+// The muster (the guild lead, 2026-12-20: the queued betas are a raid getting ready for the stable's boss): up to seven in
 // two rows on the floor in front of the chests, back row on the even places, centred on the room's right half. A front
 // hero stands a diagonal step from the back hero beside it, so labels hung under every pair of feet clear the heads below.
-const MUSTER_MAX = 8;
+const MUSTER_MAX = 7;
 const musterAt = (k: number, n: number): Pt => {
   const cols = Math.ceil(Math.min(n, MUSTER_MAX) / 2), row = k % 2, col = Math.floor(k / 2);
-  return la(6.5 - (cols - 1) * 1.15 + col * 2.3, row ? 4.7 : 2.2);
+  return la(6.5 - (cols - 1) * 1.15 + col * 2.3, row ? 4.9 : 2.8);
 };
 const MUSTER_MID: Pt = la(6.5, 3.4);
-// The class each place in a party wears, and one meaning colour per class (the --wp-* slots).
-const partyClassName = (k: number) => CLASSES[(k * 5 + 1) % CLASSES.length];
+// The class each place in a party wears, and one meaning colour per class (the --wp-* slots). The seven classes are picked so
+// no two share a colour; a party is at most seven (MUSTER_MAX).
+const PARTY_CLASSES = ['cleric', 'enchanter', 'shadowknight', 'wizard', 'druid', 'rogue', 'warrior'] as const;
+const partyClassName = (k: number) => PARTY_CLASSES[k % PARTY_CLASSES.length];
 const wpc = (n: string) => `rgb(var(--wp-${n}))`;
 const CLASS_COL: Record<string, string> = {
-  warrior: wpc('orange'), paladin: wpc('bone'), shadowknight: wpc('red'), cleric: wpc('bone'), druid: wpc('green'), shaman: wpc('green'),
-  ranger: wpc('green'), rogue: wpc('gold'), bard: wpc('gold'), monk: wpc('orange'), wizard: wpc('blue'), magician: wpc('blue'),
-  enchanter: wpc('purple'), necromancer: wpc('purple'),
+  warrior: wpc('orange'), shadowknight: wpc('red'), cleric: wpc('bone'), druid: wpc('green'),
+  rogue: wpc('gold'), wizard: wpc('blue'), enchanter: wpc('purple'),
 };
 const classCol = (k: number) => CLASS_COL[partyClassName(k)] ?? ART.parchment;
 const cap = (t: string) => t.replace(/^./, c => c.toUpperCase());
@@ -366,7 +364,7 @@ function Hero({ big, cls, face = FRONT, atk = 0 }: { big: boolean; cls?: string;
     </>
   );
 }
-const partyClass = (k: number) => classFigure(CLASSES[(k * 5 + 1) % CLASSES.length], k);
+const partyClass = (k: number) => classFigure(partyClassName(k), k);
 
 /** What the ruling says about verdict `k` of trial `ji`, one bubble per line: its own line when the ruling names the round;
  *  on the trial's last verdict, every line the ruling lists without a round (the fixes, told once); and a plain line for a
@@ -397,7 +395,7 @@ function Bubble({ say }: { say: NonNullable<Say> }) {
   );
 }
 
-/** ?party=a: a compact raid window under the scene. Tapping or hovering a row rings that hero; tapping a hero picks its row. */
+/** A compact raid window under the scene. Tapping or hovering a row rings that hero; tapping a hero picks its row. */
 function Roster({ party, hi, setHi }: { party: TribunalCase[]; hi: number; setHi: (k: number) => void }) {
   return (
     <ul className="mt-2 divide-y divide-border rounded-lg border border-border bg-panel text-sm" aria-label="Party roster">
@@ -407,7 +405,7 @@ function Roster({ party, hi, setHi }: { party: TribunalCase[]; hi: number; setHi
           <li key={m.title} className={k === hi ? 'bg-accent/15' : ''}>
             <button type="button" aria-pressed={k === hi} onClick={() => setHi(k === hi ? -1 : k)} onPointerEnter={e => { if (e.pointerType === 'mouse') setHi(k); }}
               className="flex min-h-[44px] w-full flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 text-left focus-visible:outline focus-visible:outline-2">
-              <b className="w-6 shrink-0 text-center tabular-nums text-text">{k + 1}</b>
+              <b className="w-9 shrink-0 text-center tabular-nums text-text">{betaLabel(m)}</b>
               <i className="h-3 w-3 shrink-0 rounded-sm" style={{ background: classCol(k) }} />
               <span className="flex-1 text-text sm:w-28 sm:flex-none">{cap(partyClassName(k))}</span>
               <span className="order-3 flex min-w-0 basis-full items-center gap-2 pl-8 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0">
@@ -429,7 +427,7 @@ function Roster({ party, hi, setHi }: { party: TribunalCase[]; hi: number; setHi
 }
 
 /** `focus` is where the story is happening, for the phone camera (OfficeSceneIso.tsx); null when nothing is on. */
-export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = [], mode: PartyMode = undefined): { layer: ReactNode; controls: ReactNode; focus: Pt | null } {
+export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = []): { layer: ReactNode; controls: ReactNode; focus: Pt | null } {
   // A release's queued changes are one stepper entry (the party stands together), and it comes first: the next stable, at a
   // glance on load (the guild lead, 2026-12-20). The other cases keep their order.
   const cases = useMemo(() => {
@@ -437,7 +435,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
     return [...one.filter(c => c.end === 'queued'), ...one.filter(c => c.end !== 'queued')];
   }, [allCases]);
   const [cur, setCur] = useState(0);
-  // The party member picked on the map or in the roster (?party=a).
+  // The party member picked on the map or in the roster.
   const [hi, setHi] = useState(-1);
   const musterRef = useRef<SVGGElement>(null);
   const [signs, setSigns] = useState<Sign[]>(() => TRIALS.map(() => null));
@@ -656,7 +654,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
                     <ellipse cy="-10" rx="18" ry="7" fill="none" stroke={ART.wait} strokeWidth="2" />
                     <path d="M-14 -22 l3 -5 l3 5 l-3 5z M10 -34 l3 -5 l3 5 l-3 5z M-2 -44 l2 -4 l2 4 l-2 4z" fill={ART.wait} />
                   </g>
-                  {mode === 'a' && <rect x="-18" y="-58" width="36" height="62" fill="transparent" style={{ cursor: 'pointer' }} onClick={() => setHi(h => (h === k ? -1 : k))} />}
+                  <rect x="-18" y="-58" width="36" height="62" fill="transparent" style={{ cursor: 'pointer' }} onClick={() => setHi(h => (h === k ? -1 : k))} />
                 </g>
               );
             })}
@@ -664,11 +662,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
           {/* the labels, under the figures' feet */}
           {muster.map((m, k) => {
             const [x, y] = musterAt(k, muster.length), pass = passedOf(m);
-            return mode === 'a'
-              ? <Plate key={m.title} x={x} y={y} lines={[String(k + 1)]} color={classCol(k)} pass={pass} />
-              : mode === 'b'
-                ? <Plate key={m.title} x={x} y={y} lines={[trunc(short(m.title), 14), agentVer(m.title)].filter(Boolean)} color={classCol(k)} pass={pass} />
-                : <Plate key={m.title} x={x} y={y} lines={[trunc(short(m.title), 14)]} color={ART.parchment} pass={pass} />;
+            return <Plate key={m.title} x={x} y={y} lines={[betaLabel(m)]} color={classCol(k)} pass={pass} />;
           })}
         </>
       )}
@@ -738,7 +732,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
         )}
       </ul>}
       {queued
-        ? mode === 'a' ? <Roster party={muster} hi={hi} setHi={setHi} /> : <ul className="mt-2 space-y-1 text-sm text-text">{party.map(m => <li key={m.title}><b>{m.title}</b>: {m.why}</li>)}</ul>
+        ? <Roster party={muster} hi={hi} setHi={setHi} />
         : banner && <p className="mt-1 text-sm text-text">{banner}</p>}
     </>
   );

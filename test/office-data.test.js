@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { feedbackWorkers, releaseParcels, releaseKeepers, zealBuilds, reportTexts, mimicHeads } from '../web/lib/officeData.ts';
 import { canOpenReport } from '../web/lib/feedbackReport.ts';
+import { stripJs } from './_source-slice.js';
 
 describe('tribunal desks show what runs there', () => {
   it('beta, main · live, Tower and fork each get their running versions; a missing or odd version is skipped', () => {
@@ -58,6 +59,19 @@ describe('a report\'s words reach only a viewer who may open it', () => {
     const src = readFileSync(new URL('../web/app/tribunal/page.tsx', import.meta.url), 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
     expect(src).toMatch(/canOpenReport\(viewer\.discordId, submitter, viewer\.officer\)/);
     expect(src).not.toMatch(/submitter_discord_id[^\n]*OfficeSceneIso|w\.submitter/);
+  });
+});
+
+describe('the picked party and case views are the only ones left', () => {
+  const code = f => stripJs(readFileSync(new URL(`../web/app/tribunal/${f}`, import.meta.url), 'utf8'));
+  it('no ?party or ?v search param, no timeline, no plain-chip or name-plate party', () => {
+    expect(code('page.tsx')).not.toMatch(/searchParams|party=|variant=/);
+    expect(code('CaseFiles.tsx')).not.toMatch(/Timeline|variant/);
+    expect(code('OfficeSceneIso.tsx')).not.toMatch(/party\?:|party ===/);
+    expect(code('TribunalRoom.tsx')).not.toMatch(/PartyMode|mode === '[ab]'|agentVer|trunc\(/);
+  });
+  it('a case with a guilty verdict and no written finding gets the short "failed, no notes kept" row', () => {
+    expect(code('CaseFiles.tsx')).toMatch(/failed, no notes kept/);
   });
 });
 
@@ -162,6 +176,13 @@ describe('tribunal data', () => {
     expect(q.every(x => !x.big)).toBe(true);
     // the party's release has not shipped: nothing with that release stands in the victors' hall
     expect(TRIBUNAL_CASES.some(x => x.end === 'ship' && x.release === q[0].release)).toBe(false);
+  });
+  it('every queued change names the Mimic beta build that carries it, or is marked next; builds never go backwards with the agent version', () => {
+    const q = TRIBUNAL_CASES.filter(x => x.end === 'queued');
+    for (const c of q) expect(c.beta === 'next' || Number.isInteger(c.beta), `${c.title} has no beta number`).toBe(true);
+    const nums = q.map(c => c.beta).filter(b => typeof b === 'number');
+    expect(nums).toEqual([...nums].sort((a, b) => a - b));
+    expect(q.filter(c => c.beta === 'next').length).toBeLessThan(q.length);
   });
   it('a finding sits on a trial that ran, and a named round is a verdict that trial has', () => {
     let seen = 0;
