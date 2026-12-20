@@ -67,7 +67,7 @@ async function loadViewer(userId: string, owned: OwnedChar[], wanted: string | u
     if (isOptedOut(flags)) return { ...v, optedOut: true };
     v.race = flags?.race ?? null;
     const gear = await selectAll<{ loc: string; slot: string; item_id: number }>((from, to) => sb
-      .from('character_gear').select('loc, slot, item_id').ilike('character', char.name)
+      .from('character_gear').select('loc, slot, item_id').eq('guild_id', GUILD_TAG).ilike('character', char.name)
       .order('character').order('loc').order('slot').range(from, to) as any);
     const worn = gear.filter(g => g.loc === 'equipped');
     if (worn.length === 0) return v;
