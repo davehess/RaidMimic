@@ -1,7 +1,8 @@
 'use client';
-// /tribunal?v=b and ?v=c: which trials were first found guilty, and what the fix and the pass looked like.
+// /tribunal case files, under the map: which trials were first found guilty, and what the fix and the pass looked like.
 // Reads TRIBUNAL_CASES only; nothing is invented. Where the ruling did not split a finding into failed / fix / passed,
-// the existing text is shown and the missing part says "not written down".
+// the existing text is shown and the missing part says "not written down". A case that was convicted but has no written
+// finding at all is one short row, "failed, no notes kept".
 import { useState, type ReactNode } from 'react';
 import { TRIALS, type TribunalCase, type Verdict } from '@/lib/officeTribunal';
 
@@ -34,6 +35,8 @@ function passAfter(c: TribunalCase, ji: number, k: number): Round | null {
 }
 
 const failedTrials = (c: TribunalCase) => c.verdicts.map((vs, i) => (vs[0] === 'g' ? i : -1)).filter(i => i >= 0);
+/** A guilty verdict somewhere in the history, and no finding written for any trial. */
+const noNotes = (c: TribunalCase) => c.verdicts.some(vs => vs.includes('g')) && !Object.values(c.findings ?? {}).some(l => l && l.length);
 
 function Lines({ lines, empty = NONE }: { lines: string[]; empty?: string }) {
   if (!lines.length) return <p className="text-sm text-dim">{empty}</p>;
@@ -72,102 +75,54 @@ function Detail({ c, ji, k }: { c: TribunalCase; ji: number; k: number }) {
   );
 }
 
-const pill = (v: Verdict) => v === 'g' ? 'bg-red/20 text-red border-red/50' : v === 'p' ? 'bg-green/20 text-green border-green/50' : 'bg-panel text-dim border-border';
 const word = (v: Verdict) => v === 'g' ? 'Guilty' : v === 'p' ? 'Passed' : v === 'n' ? 'Not needed' : 'Not run';
 
-/** ?v=b: every case with a trial that began guilty; each such trial is a row; a click opens the three parts. */
-function CaseList({ cases }: { cases: TribunalCase[] }) {
+/** Every case with a trial that began guilty; each such trial is a button, and a click opens the three parts. A case with no
+ *  written finding is a short row that does not open. */
+export default function CaseFiles({ cases }: { cases: TribunalCase[] }) {
   const [open, setOpen] = useState<string | null>(null);
-  const rows = cases.map((c, ci) => ({ c, ci, trials: failedTrials(c) })).filter(r => r.trials.length);
+  const rows = cases.map((c, ci) => ({ c, ci, trials: failedTrials(c) })).filter(r => r.trials.length || noNotes(r.c));
   return (
-    <div className="space-y-3">
-      {rows.map(({ c, ci, trials }) => (
-        <div key={ci} className="rounded-lg border border-border bg-panel p-3">
-          <h3 className="text-base text-text">{c.title}</h3>
-          <p className="text-xs text-dim mb-2">{c.release}</p>
-          <div className="flex flex-wrap gap-2">
-            {trials.map(ji => {
-              const id = `${ci}-${ji}`, on = open === id, vs = c.verdicts[ji];
-              return (
-                <button key={id} type="button" aria-expanded={on} aria-controls={`cf-${id}`} onClick={() => setOpen(on ? null : id)}
-                  className={`${btn} px-3 flex items-center gap-2 ${on ? 'border-accent bg-accent/10' : 'border-border bg-bg hover:border-accent'}`}>
-                  <span className="text-sm text-text">{TRIALS[ji]}</span>
-                  <span className="text-xs text-red tabular-nums">{vs.filter(v => v === 'g').length} guilty</span>
-                  <span className="text-xs text-dim">then {vs[vs.length - 1] === 'p' ? 'passed' : word(vs[vs.length - 1]).toLowerCase()}</span>
-                </button>
-              );
-            })}
+    <section aria-label="Case files" className="space-y-2">
+      <h2 className="text-lg text-gold">Case files: trials that began guilty</h2>
+      <div className="space-y-3">
+        {rows.map(({ c, ci, trials }) => noNotes(c) ? (
+          <div key={ci} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg border border-border bg-panel px-3 py-2">
+            <h3 className="text-base text-text">{c.title}</h3>
+            <span className="text-xs text-dim">{c.release}</span>
+            <span className="ml-auto text-sm text-red">failed, no notes kept</span>
           </div>
-          {trials.map(ji => open === `${ci}-${ji}` && (
-            <div key={ji} id={`cf-${ci}-${ji}`} className="mt-3 space-y-3">
-              {c.verdicts[ji].map((v, k) => v === 'g' && (
-                <div key={k}>
-                  <p className="text-xs text-dim mb-1">{TRIALS[ji]}, round {k + 1}</p>
-                  <Detail c={c} ji={ji} k={k} />
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      ))}
-      {!rows.length && <p className="text-sm text-dim">No trial was found guilty on its first round.</p>}
-    </div>
-  );
-}
-
-/** ?v=c: per case, six trial columns of stacked rounds; a click shows that round. */
-function Timeline({ cases }: { cases: TribunalCase[] }) {
-  const [sel, setSel] = useState<{ ci: number; ji: number; k: number } | null>(null);
-  return (
-    <div className="space-y-3">
-      {cases.map((c, ci) => {
-        const here = sel && sel.ci === ci ? sel : null;
-        const r = here ? roundOf(c, here.ji, here.k) : null;
-        return (
+        ) : (
           <div key={ci} className="rounded-lg border border-border bg-panel p-3">
             <h3 className="text-base text-text">{c.title}</h3>
             <p className="text-xs text-dim mb-2">{c.release}</p>
-            <div className="grid grid-cols-3 gap-2 md:grid-cols-6">
-              {TRIALS.map((t, ji) => (
-                <div key={t} className="space-y-1">
-                  <p className="text-xs text-dim">{t}</p>
-                  {c.verdicts[ji].map((v, k) => {
-                    const on = here?.ji === ji && here.k === k;
-                    return (
-                      <button key={k} type="button" aria-pressed={on} aria-label={`${t}, round ${k + 1}: ${word(v)}`}
-                        onClick={() => setSel(on ? null : { ci, ji, k })}
-                        className={`${btn} w-full px-2 text-center text-xs border ${pill(v)} ${on ? 'ring-2 ring-accent' : ''}`}>
-                        {word(v)}
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
+            <div className="flex flex-wrap gap-2">
+              {trials.map(ji => {
+                const id = `${ci}-${ji}`, on = open === id, vs = c.verdicts[ji];
+                return (
+                  <button key={id} type="button" aria-expanded={on} aria-controls={`cf-${id}`} onClick={() => setOpen(on ? null : id)}
+                    className={`${btn} px-3 flex items-center gap-2 ${on ? 'border-accent bg-accent/10' : 'border-border bg-bg hover:border-accent'}`}>
+                    <span className="text-sm text-text">{TRIALS[ji]}</span>
+                    <span className="text-xs text-red tabular-nums">{vs.filter(v => v === 'g').length} guilty</span>
+                    <span className="text-xs text-dim">then {vs[vs.length - 1] === 'p' ? 'passed' : word(vs[vs.length - 1]).toLowerCase()}</span>
+                  </button>
+                );
+              })}
             </div>
-            {here && r && (
-              <div className="mt-3 space-y-2" aria-live="polite">
-                <p className="text-xs text-dim">{TRIALS[here.ji]}, round {here.k + 1}: {word(r.v)}</p>
-                {r.v === 'g'
-                  ? <Detail c={c} ji={here.ji} k={here.k} />
-                  : (
-                    <Part label={word(r.v)} tone={r.v === 'p' ? 'text-green' : 'text-dim'}>
-                      <Lines lines={r.after.length ? r.after : r.text} empty={r.v === 'n' ? (c.skipped ?? NONE) : NONE} />
-                    </Part>
-                  )}
+            {trials.map(ji => open === `${ci}-${ji}` && (
+              <div key={ji} id={`cf-${ci}-${ji}`} className="mt-3 space-y-3">
+                {c.verdicts[ji].map((v, k) => v === 'g' && (
+                  <div key={k}>
+                    <p className="text-xs text-dim mb-1">{TRIALS[ji]}, round {k + 1}</p>
+                    <Detail c={c} ji={ji} k={k} />
+                  </div>
+                ))}
               </div>
-            )}
+            ))}
           </div>
-        );
-      })}
-    </div>
-  );
-}
-
-export default function CaseFiles({ cases, variant }: { cases: TribunalCase[]; variant: 'b' | 'c' }) {
-  return (
-    <section aria-label={variant === 'b' ? 'Case files' : 'Trial timeline'} className="space-y-2">
-      <h2 className="text-lg text-gold">{variant === 'b' ? 'Case files: trials that began guilty' : 'Trial timeline'}</h2>
-      {variant === 'b' ? <CaseList cases={cases} /> : <Timeline cases={cases} />}
+        ))}
+        {!rows.length && <p className="text-sm text-dim">No trial was found guilty on its first round.</p>}
+      </div>
     </section>
   );
 }
