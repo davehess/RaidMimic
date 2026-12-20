@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.47": ["Command Center: when you target a boss, the Engaged card follows it and shows its health as your own screen does, with no lag.", "Plane of Time trials: the Engaged card no longer shows a fight in another room.", "Plane of Time trials: when two rooms clear within seconds of each other, the done mark goes to the right one, or waits rather than guess."],
   "4.1.46": ["Plane of Time: a kill seen in your log and by Zeal counts once even when your log is read late (a slow PC in a big fight), so the Phase 3 wave and Vallon's deaths no longer run ahead."],
   "4.1.45": ["Plane of Time: an attempt that starts at saved progress (Phase 3 or later) now shows its phase and the full time from the start, 2:15 for Phase 3.", "If your Mimic missed a phase's opening (started late, or you died and came back), the first Phase 3 or Phase 4 kill you see sets the phase."],
   "4.1.44": ["Plane of Time: kills that print no death line in your log now count toward the trials and the Phase 3 waves, using Zeal's own death message. A kill seen both ways counts once.", "Phase 2 kills no longer add to the Phase 1 trial rows."],
@@ -68459,10 +68460,18 @@ function _trialsNoteLine(line, character, now, inZone) {
     // The wall prints the moment a trial succeeds, on its LAST death (Phase1*.lua DeathComplete → 223077.lua:1163), so the
     // trial whose kill this Mimic saw just before is the one that cleared. Kill counts alone cannot say it: Water's 7 is a
     // floor (Phase1Water.lua:38-46), and a reset re-arms the boss's add waves (:69-76), so a room can need more.
-    if (r.lastKill && now - r.lastKill.at <= TRIALS_WALL_MATCH_MS) {
-      const s = r.t[r.lastKill.id];
-      if (s) s.done_at = now;
+    // The wall line prints zone-wide, so two rooms clearing inside the window would credit whichever kill came last (bug 4).
+    // Every trial with a kill in the window is a candidate: one alone is credited; of several, the room you stand in; else
+    // none (unknown beats wrong: the raid's share still marks the right one).
+    const cands = TRIALS.filter(t => { const s = r.t[t.id]; return s && !s.done_at && s.last_at != null && now - s.last_at <= TRIALS_WALL_MATCH_MS; });
+    let id = cands.length === 1 ? cands[0].id : null;
+    if (cands.length > 1) {
+      const zk = Object.keys(_zealState || {}).find(c => c.toLowerCase() === cl);
+      const sv = zk && _zealState[zk] && _zealState[zk].loc ? _mapServerXY(_zealState[zk].loc) : null;
+      const here = sv && sv.x > -500 && sv.x < 1000 ? _trialIdAtY(sv.y) : null;
+      if (here && cands.some(t => t.id === here)) id = here;
     }
+    if (id) r.t[id].done_at = now;
     return;
   }
   const dead = _deadMobNameFromLine(line);
@@ -68518,6 +68527,7 @@ function _trialsNoteKill(dead, cl, now) {
   const r = _trialRec(cl, now);
   const s = r.t[hit.id] || (r.t[hit.id] = { kills: 0, assassins: 0, boss_dead: false });
   s.kills++;
+  s.last_at = now;
   if (hit.boss) s.boss_dead = true;
   else if (dead.toLowerCase() === 'a rock shaped assassin') s.assassins++;
   r.last = now;
@@ -70739,10 +70749,12 @@ const _remoteRampages = new Map();   // victim (lower) → { target, boss (label
 function _engagedKey(name) { return String(name || '').toLowerCase().replace(/^#/, '').replace(/_/g, ' ').trim(); }
 // The raid's boss among the Extended Target rows: a live NPC row that the catalog calls a raid target, or a named mob
 // with raiders on it; catalog bosses first, then the most raiders, then the more hurt one.
-function engagedPick(rows, isBoss) {
+// `elsewhere(row)` (optional) true = a fight in another room of the zone: never the pick (bug 6, 2026-12-17).
+function engagedPick(rows, isBoss, elsewhere) {
   let best = null, bestBoss = false;
   for (const r of (rows || [])) {
     if (!r || r.kind !== 'npc' || r.stale || !(r.raider_count >= 1)) continue;
+    if (elsewhere && elsewhere(r)) continue;
     const boss = !!(isBoss && isBoss(r.name));
     if (!boss && !(r.is_named && !r.ambiguous && r.raider_count >= ENGAGED_MIN_RAIDERS)) continue;
     const better = !best || (boss && !bestBoss)
@@ -70762,13 +70774,29 @@ function engagedUpdate(st, inp, nowMs) {
   const reset = () => { const f = _engagedFresh(); for (const k of Object.keys(f)) st[k] = f[k]; };
   const rowsOf = (k) => rows.filter(r => r && r.kind === 'npc' && _engagedKey(r.name) === k);
   let fresh = st.key ? rowsOf(st.key).find(r => !r.stale) : null;
-  const pick = engagedPick(rows, inp.isBoss);
-  if (pick) {
+  const own = inp.own && inp.own.name ? inp.own : null;
+  const ownKey = own ? _engagedKey(own.name) : null;
+  const pick = engagedPick(rows, inp.isBoss, inp.elsewhere);
+  if (pick && !(st.key && ownKey === st.key)) {   // the boss you are targeting is never swapped for the raid's pick
     const pk = _engagedKey(pick.row.name);
     if (!st.key || (!fresh && pk !== st.key) || (fresh && pk !== st.key && pick.boss && !st.boss)) {
       reset();
       st.key = pk; st.name = pick.row.name; st.since = nowMs; st.boss = pick.boss;
       fresh = pick.row;
+    }
+  }
+  // Your own target, when it is a boss (bug 6, the 2026-12-17 Plane of Time raid: the card showed another room's fight and
+  // its health lagged the player's own target). A catalog boss, or a named mob the raid is on, that you target is pinned
+  // (a plain named mob never takes over from a catalog boss); an add you tab to moves nothing. Its health is read from
+  // your own Zeal target, which is fresher than any raid row.
+  if (own) {
+    const ownBoss = !!(inp.isBoss && inp.isBoss(own.name));
+    const ownRow = rowsOf(ownKey).find(r => !r.stale) || null;
+    const ownOk = ownBoss || !!(ownRow && ownRow.is_named && !ownRow.ambiguous && ownRow.raider_count >= 1);
+    if (ownOk && ownKey !== st.key && (ownBoss || !st.boss)) {
+      reset();
+      st.key = ownKey; st.name = ownRow ? ownRow.name : own.name; st.since = nowMs; st.boss = ownBoss;
+      fresh = ownRow;
     }
   }
   if (!st.key) return null;
@@ -70783,6 +70811,9 @@ function engagedUpdate(st, inp, nowMs) {
       st.seen_at = Math.max(st.seen_at, nowMs - (Number(staleRow.stale_secs) || 0) * 1000);
       if (staleRow.hp_pct != null && st.hp == null) { st.hp = staleRow.hp_pct; st.hp_at = nowMs; }
     }
+  }
+  if (own && ownKey === st.key && own.hp_pct != null && Number.isFinite(Number(own.hp_pct))) {
+    st.hp = Number(own.hp_pct); st.hp_at = nowMs; st.seen_at = nowMs; st.stale = false;
   }
   if (st.hp != null && st.hp <= 0) { reset(); return null; }
   if (!row && st.hp != null && st.hp <= ENGAGED_DEAD_HP) { reset(); return null; }   // seen nearly dead, then gone: killed
@@ -70863,6 +70894,48 @@ function _engagedNoteRelayedRampage(fire, atMs) {
   _remoteRampages.set(String(target).toLowerCase(), { target: String(target), boss, at: atMs });
   if (_remoteRampages.size > 24) _remoteRampages.delete(_remoteRampages.keys().next().value);
 }
+// In the Plane of Time trial rooms (zone 223, Phase 1) a fight whose raiders all stand in another room is not yours (bug 6:
+// the card showed fights in other rooms). Rooms by server y, as the trials card counts them; raiders placed from the Zeal raid
+// list. A row with no placed raider, or anywhere else, is kept. null = no filter.
+function _engagedElsewhere(zs, zoneId, character) {
+  try {
+    if (typeof TRIALS_ZONE_ID === 'undefined' || zoneId !== TRIALS_ZONE_ID || !zs || !zs.loc) return null;
+    // Phase 2 on, the rooms are gone (lanes, then one group): no filter.
+    const clock = typeof _encState !== 'undefined' ? _encState.get(String(character || '').toLowerCase() + '|potimeb') : null;
+    if (clock && clock.state === 'running' && Number(clock.phase) >= 2) return null;
+    const me = _mapServerXY(zs.loc);
+    const myRoom = me && me.x > -500 && me.x < 1000 ? _trialIdAtY(me.y) : null;
+    if (!myRoom || typeof _lastRaidPipe === 'undefined' || !_lastRaidPipe || !Array.isArray(_lastRaidPipe.members)) return null;
+    const roomOf = new Map();
+    for (const m of _lastRaidPipe.members) {
+      if (m.loc_x == null || m.loc_y == null) continue;
+      const sv = _mapServerXY({ x: m.loc_x, y: m.loc_y, z: m.loc_z });
+      roomOf.set(String(m.name).toLowerCase(), sv && sv.x > -500 && sv.x < 1000 ? _trialIdAtY(sv.y) : null);
+    }
+    return (row) => {
+      let placed = 0;
+      for (const r of (row.raiders || [])) {
+        const k = String(r && typeof r === 'object' ? r.name : r).toLowerCase();
+        if (!roomOf.has(k)) continue;
+        placed++;
+        if (roomOf.get(k) === myRoom) return false;
+      }
+      return placed > 0;
+    };
+  } catch { return null; }
+}
+// Your own target from Zeal: an NPC only (type 1, or unknown on an older Zeal), with the health Zeal shows you. Only while the
+// pipe is live (Flame note on 4.1.47: a pipe that drops mid-fight leaves the last state behind, which would keep a frozen
+// health on the card as live and stop it ever letting go). null otherwise.
+const ENGAGED_OWN_FRESH_MS = 15_000;
+function _engagedOwnTarget(zs, nowMs) {
+  if (!zs || !zs.target_name || !(nowMs - (Number(zs.updatedAt) || 0) <= ENGAGED_OWN_FRESH_MS)) return null;
+  if (zs.target_type != null && Number(zs.target_type) !== 1) return null;
+  const name = String(zs.target_name).replace(/^#/, '').replace(/_/g, ' ').replace(/\d+$/, '').trim();
+  if (!name) return null;
+  const hp = zs.target_hp_pct == null ? NaN : Number(zs.target_hp_pct);
+  return { name, hp_pct: Number.isFinite(hp) ? hp : null };
+}
 function _engagedSnapshot(character, nowMs) {
   if (!character || _isGuestChar(character)) { if (_engaged.key) { const f = _engagedFresh(); for (const k of Object.keys(f)) _engaged[k] = f[k]; } return null; }
   fetchExtendedTarget(character);
@@ -70871,8 +70944,9 @@ function _engagedSnapshot(character, nowMs) {
   const zk = Object.keys(_zealState || {}).find(c => c.toLowerCase() === String(character).toLowerCase());
   const zoneId = zk && _zealState[zk] && Number.isFinite(Number(_zealState[zk].zone)) ? Number(_zealState[zk].zone) : null;
   const at = cached ? cached.at : nowMs;
+  const zs = zk ? _zealState[zk] : null;
   return engagedUpdate(_engaged, {
-    rows, at,
+    rows, at, own: _engagedOwnTarget(zs, nowMs), elsewhere: _engagedElsewhere(zs, zoneId, character),
     isBoss: (n) => { try { return _myFightIsBoss(n, zoneId) || _isEnrageBoss(n); } catch { return false; } },
     localTank: (key) => {
       let best = null;
