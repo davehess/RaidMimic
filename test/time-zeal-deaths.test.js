@@ -1,0 +1,88 @@
+// test/time-zeal-deaths.test.js — Plane of Time kills that print no death line still count (2026-12-17 raid: 11 of 40 Phase 2
+// kills printed no "has been slain"; Zeal's death message caught all 11), a kill seen both ways counts once, and Phase 2's
+// undead names no longer count into the Phase 1 Undead trial (that raid's 23/14).
+// Runs the agent's REAL trials code (sliced from the source). Run: npx vitest run test/time-zeal-deaths.test.js
+
+import { describe, it, expect, beforeEach } from 'vitest';
+import { readSource, sliceBlock, stripJs, AGENT_INDEX } from './_source-slice.js';
+
+const agentSrc = readSource(AGENT_INDEX);
+const deathBlock = sliceBlock(agentSrc, 'const _DEATH_SLAIN_BY_RX', '  return null;\n}\n');
+const mapBlock = sliceBlock(agentSrc, 'function _mapServerXY(loc) {', '\n}\n');
+const chatRx = sliceBlock(agentSrc, 'const _ENC_PLAYER_CHAT_RX = ', '\n');
+const trialBlock = sliceBlock(agentSrc, 'const TRIALS_ZONE_ID', '// ── end Plane of Time trials');
+
+let T, encState;
+const WHO = 'Aldenmar';
+const t0 = Date.UTC(2026, 11, 21, 1, 0, 0);
+beforeEach(() => {
+  encState = new Map();
+  T = new Function('_zealState', '_selfTargets', '_encState', '_lastRaidPipe', '_ringSyncOn', '_mapSyncRequest', '_isGuestChar',
+    deathBlock + '\n' + mapBlock + '\n' + chatRx + '\n' + trialBlock
+    + '\nreturn { note: _trialsNoteLine, zeal: _trialsNoteZealDeath, snap: _trialsSnapshot, trials: _trials };')(
+    { [WHO]: { zone: 223, loc: { x: 1100, y: 1250, z: 359 } } }, new Map(), encState, { at: 0, members: [] }, () => false, () => {}, () => false);
+});
+const phase = (p) => encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', phase: p, startedAt: t0, deadlineAt: t0 + 7200e3 });
+const slain = (mob, now = t0) => T.note(`[Sun Dec 20 20:00:00 2026] ${mob} has been slain by Brackwyn!`, WHO, now, true);
+const zdied = (raw, now = t0) => T.zeal(WHO, raw, now);
+const p3 = (now = t0) => T.snap(WHO, now).p3;
+const undeadKills = () => { const r = T.trials.get(WHO.toLowerCase()); return r && r.t.undead ? r.t.undead.kills : 0; };
+
+describe('Zeal deaths count when the log printed no death line', () => {
+  it('ten Zeal-only deaths move Phase 3 to wave 2', () => {
+    phase(3);
+    zdied('#A_Ferocious_Warboar00'); zdied('Deathbringer_Blackheart00');
+    for (let i = 0; i < 8; i++) zdied('a_deceiver_of_zek0' + i, t0 + i);
+    expect(p3()).toMatchObject({ wave: 2, kills: 0 });
+  });
+  it('a Phase 1 trial kill seen only by Zeal counts', () => {
+    phase(1);
+    zdied('an_undead_guardian01');
+    expect(undeadKills()).toBe(1);
+  });
+});
+
+describe('a kill seen both ways counts once', () => {
+  it('log line then Zeal message, a second apart', () => {
+    phase(3);
+    slain('a deceiver of zek', t0);
+    zdied('a_deceiver_of_zek03', t0 + 1000);
+    expect(p3().kills).toBe(1);
+  });
+  it('Zeal message then log line', () => {
+    phase(1);
+    zdied('an_undead_guardian01', t0);
+    slain('an undead guardian', t0 + 2000);
+    expect(undeadKills()).toBe(1);
+  });
+  it('two same-name kills, each seen both ways, count two', () => {
+    phase(3);
+    slain('a deceiver of zek', t0); slain('a deceiver of zek', t0 + 100);
+    zdied('a_deceiver_of_zek01', t0 + 500); zdied('a_deceiver_of_zek02', t0 + 600);
+    expect(p3().kills).toBe(2);
+  });
+  it('the same name well apart is two kills', () => {
+    phase(3);
+    slain('a deceiver of zek', t0);
+    zdied('a_deceiver_of_zek01', t0 + 20000);
+    expect(p3().kills).toBe(2);
+  });
+});
+
+describe('wiring', () => {
+  it('Zeal death messages in the Plane of Time reach the trials', () => {
+    const fn = stripJs(sliceBlock(agentSrc, 'function _zealDeathsFromState(', '\n}\n'));
+    expect(fn).toMatch(/Number\(zoneId\) === TRIALS_ZONE_ID\)\s*\{\s*try \{ _trialsNoteZealDeath\(character, d\.name, at\)/);
+  });
+});
+
+describe('Phase 2 undead do not count into the Phase 1 Undead trial', () => {
+  it('counts in Phase 1, not in Phase 2', () => {
+    phase(1);
+    slain('an undead guardian');
+    expect(undeadKills()).toBe(1);
+    phase(2);
+    slain('an undead guardian', t0 + 10000); zdied('an_undead_protector00', t0 + 20000);
+    expect(undeadKills()).toBe(1);
+  });
+});
