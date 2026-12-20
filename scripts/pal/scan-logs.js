@@ -28,7 +28,8 @@ for (let i = 0; i < args.length; i++) {
 }
 if (!inputs.length) { console.error('usage: scan-logs.js [--year YYYY] <file|folder> ...'); process.exit(2); }
 
-const LOG_RX = /^eqlog_([A-Za-z]+)_pq\.proj.*\.txt$/i;
+// Backups in Logs are rotated as eqlog_<Name>_pq.proj.txt2, .txt3, ... so a digit suffix is allowed.
+const LOG_RX = /^eqlog_([A-Za-z]+)_pq\.proj.*\.txt\d*$/i;
 const files = [];
 const addDir = (d) => { for (const f of fs.readdirSync(d)) { if (LOG_RX.test(f)) files.push(path.join(d, f)); } };
 for (const p of inputs) {
@@ -38,6 +39,8 @@ for (const p of inputs) {
   // Backups: a Logs folder inside the given folder holds older rotated logs (the guild lead, 2026-12-20).
   for (const sub of ['Logs', 'logs']) { const d = path.join(p, sub); if (fs.existsSync(d) && fs.statSync(d).isDirectory()) addDir(d); }
 }
+// On Windows (and macOS) Logs and logs are the same folder: keep one copy of each path, compared case-insensitively.
+{ const seen = new Map(files.map(f => [path.resolve(f).toLowerCase(), f])); files.length = 0; files.push(...seen.values()); }
 // A .zip of an old log is not read (no unzip in a zero-dependency script); report how many were skipped.
 const zipsSkipped = inputs.filter(p => fs.statSync(p).isDirectory()).flatMap(p => fs.readdirSync(p).filter(f => /^eqlog_.+\.zip$/i.test(f)));
 
@@ -53,7 +56,8 @@ const R = {
   rezzed: /^You regain some experience from resurrection\.$/,
   killed: /^You have slain (.+)!$/,
   looted: /^--You have looted (.+?)\.--$/,
-  xp: /^You gain (party |raid )?experience.*!!$/,   // Quarm adds "(with a bonus)" before the !!
+  // Quarm: "You gain (party) experience (with a bonus)!!", "You gained raid experience (with a bonus)!!", "You gained raid experience!"
+  xp: /^You gain(ed)? (party |raid )?experience.*!$/,
   epicGlow: /^Your (.+) begins to glow\.$/,           // an item click, e.g. the cleric epic (Water Sprinkler of Nem Ankh)
   level: /^You have gained a level! Welcome to level (\d+)!$/,
   aa: /^You have gained an ability point!/,
