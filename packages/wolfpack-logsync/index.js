@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.44": ["Plane of Time: kills that print no death line in your log now count toward the trials and the Phase 3 waves, using Zeal's own death message. A kill seen both ways counts once.", "Phase 2 kills no longer add to the Phase 1 trial rows."],
   "4.1.43": ["Plane of Time Phase 3: the Command Center shows the wave (of 9), how many of its 10 are dead, the bosses up now and the pair that comes next.", "Phase 4: the four gods, which are down, how many were up at the start, and what each does (adds at set health, Vallon's two copies at 50%)."],
   "4.1.42": ["Plane of Time: after the gods finish speaking, the Command Center counts down to when the next phase opens."],
   "4.1.41": ["Plane of Time Phase 2: the trials card becomes the three lanes, Earth + Air, Undead and Water + Fire, each with its player count against the server's cap of 36, 18 and 36.", "From Phase 3 the card keeps only the clock: the raid is one group."],
@@ -39439,7 +39440,7 @@ const COMMAND_HTML = `<!doctype html>
   @keyframes flash{from{box-shadow:0 0 8px rgba(248,113,113,0.9)}to{box-shadow:0 0 16px rgba(248,113,113,0.4)}}
   .dt{display:flex;align-items:center;gap:6px;padding:4px 7px;background:rgba(107,33,168,0.5);
     border:1px solid #c084fc;border-radius:5px;margin-bottom:4px;font-size:11px}
-  .encclock span.crit{color:#f87171;font-weight:700}
+  .encclock span.crit{color:rgb(248,113,113);font-weight:700}
   .dt.crit,.solro.crit,.coirnav.crit{background:rgba(220,38,38,0.5);border-color:#f87171;animation:flash 0.6s linear infinite alternate}
   .dt .sec{font-size:13px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
   .relv,.solro,.coirnav{display:flex;align-items:center;gap:6px;padding:4px 7px;background:rgba(180,83,9,0.5);
@@ -40071,10 +40072,39 @@ const COMMAND_HTML = `<!doctype html>
       clock = '<div class="tr-clock' + (ls <= 600 ? ' crit' : ls <= 1800 ? ' warn' : '') + '" title="' + (t.ends_exact ? 'From the server warning at thirty minutes left' :'Estimated from the first raider to reach Time B: 45 s plus one hour') + '">⏳ '
         + (t.ends_exact ? '' : '≈') + mm + ':' + (ls % 60 < 10 ? '0' : '') + (ls % 60) + ' left · ends ' + hh + ':' + (mi < 10 ? '0' : '') + mi + '</div>';
     } else {
-      clock = '<div class="tr-clock unk">⏳ time left shows once a Mimic sees the raid arrive in Time B</div>';
+      clock = '<div class="tr-clock unk">⏳ ' + (t.phase >= 2 ? 'time left shows at the next hourglass message' : 'time left shows once a Mimic sees the raid arrive in Time B') + '</div>';
     }
     // After the trials the rooms are gone: Phase 2 is three lanes with caps 36 / 18 / 36 (the guild lead, 2026-12-17: "its 36
     // 18 36 afterwards"), and from Phase 3 the raid is one group, so only the clock stays.
+    // Phase 3: the nine waves, ten deaths each (two bosses, eight adds), the last wave two bosses (Phase3.lua). Phase 4: the four
+    // gods and what each one does (Phase4.lua). Both from this Mimic's own death lines; a boss death puts the wave right.
+    if (t.phase === 3 && t.p3) {
+      var w = t.p3, pct3 = Math.max(0, Math.min(100, Math.round(w.kills * 100 / (w.need || 10))));
+      var armed3 = typeof visArmed === 'function' && visArmed('trial-reset-p3', nowMs);
+      var h3 = '<div class="card cn-card tr-card"><div class="head">⚔ Phase 3 · wave ' + esc(w.wave) + '/' + esc(w.of) + (w.done ? ' ✓' : '') + '</div>' + clock;
+      h3 += '<div class="cn-row"><b>' + esc(w.kills) + '/' + esc(w.need) + ' dead</b><span class="cn-bar"><i style="width:' + pct3 + '%"></i></span>'
+        + '<span class="cn-reset' + (armed3 ? ' armed' : '') + '" role="button" data-wp-interact data-trial-reset="p3" title="Forget the Phase 3 count">' + (armed3 ? 'press again to reset' : '↺ reset') + '</span></div>';
+      for (i = 0; i < w.bosses.length; i++) {
+        var b3 = w.bosses[i];
+        h3 += '<div class="cn-line">' + esc(b3.name) + ' · ' + (b3.hp_pct != null ? esc(b3.hp_pct) + '%' : '?') + '</div>';
+      }
+      h3 += '<div class="cn-line">' + (w.done ? 'Phase 3 cleared' : w.next ? 'Next: ' + esc(w.next.join(' + ')) + ' with eight adds' : 'Last pair: both down clears the phase') + '</div>';
+      if (!w.seen) h3 += '<div class="cn-line tr-note">No Phase 3 death seen yet: the count starts at the first one in range</div>';
+      return h3 + '</div>';
+    }
+    if (t.phase === 4 && t.p4) {
+      var g4 = t.p4, armed4 = typeof visArmed === 'function' && visArmed('trial-reset-p4', nowMs);
+      var h4 = '<div class="card cn-card tr-card"><div class="head">⚔ Phase 4 · gods ' + esc(g4.dead) + '/' + esc(g4.gods.length) + ' down'
+        + (g4.up != null ? ' <span class="tr-note">· ' + esc(g4.up) + ' up at the start</span>' : '') + '</div>' + clock;
+      h4 += '<div class="cn-row"><span class="cn-reset' + (armed4 ? ' armed' : '') + '" role="button" data-wp-interact data-trial-reset="p4" title="Forget the Phase 4 deaths">' + (armed4 ? 'press again to reset' : '↺ reset') + '</span></div>';
+      for (i = 0; i < g4.gods.length; i++) {
+        var gd = g4.gods[i];
+        h4 += '<div class="tr-sec"><div class="tr-lane">' + esc(gd.name) + (gd.dead ? ' ✓' : (gd.hp_pct != null ? ' · ' + esc(gd.hp_pct) + '%' : ''))
+          + (gd.need > 1 && !gd.dead && gd.deaths ? ' <span class="tr-note">· ' + esc(gd.deaths) + '/' + esc(gd.need) + ' deaths</span>' : '') + '</div>'
+          + (gd.dead ? '' : '<div class="cn-line">' + esc(gd.hint) + '</div>') + '</div>';
+      }
+      return h4 + '</div>';
+    }
     if (t.phase >= 3) return '<div class="card cn-card tr-card"><div class="head">⚔ Plane of Time · phase ' + esc(t.phase) + '</div>' + clock + '</div>';
     if (t.phase === 2 && t.lanes && t.lanes.length) {
       var hl = '<div class="card cn-card tr-card"><div class="head">⚔ Phase 2 lanes · trials ' + t.done + '/' + t.of + ' done</div>' + clock;
@@ -57987,6 +58017,8 @@ function _zealDeathsFromState(character, st, now = Date.now()) {
       try { _mapNoteZealDeath(_mapZoneShort(zoneId), character, d, at); } catch (e) { void e; }
       try { _tgtHistNoteZealDeath(d, zoneId, at, ours); } catch (e) { void e; }
       if (d.name) { try { _dropDebuffTimersOnDeath(d.name, id, at, 'zeal'); } catch (e) { void e; } }
+      // Plane of Time trials and Phases 3/4: a kill that printed no death line still counts (paired with the line when both come).
+      if (d.name && Number(zoneId) === TRIALS_ZONE_ID) { try { _trialsNoteZealDeath(character, d.name, at); } catch (e) { void e; } }
     }
   }
   if (_zealDeathSeen.size > 500) {
@@ -68424,9 +68456,40 @@ function _trialsNoteLine(line, character, now, inZone) {
     return;
   }
   const dead = _deadMobNameFromLine(line);
-  if (!dead) return;
+  if (!dead || _trialsDeathSeenTwice(cl, dead, now, 'log')) return;
+  _p34NoteDeath(dead, cl, now);
+  _trialsNoteKill(dead, cl, now);
+}
+// One Time kill reached this Mimic two ways: the log's death line, and Zeal's death message (2026-12-17: 11 of 40 Phase 2
+// kills printed no death line; Zeal saw all of them). The first to arrive counts; the other way's report of the same name
+// within TRIALS_DEATH_PAIR_MS is the same kill. Several same-name kills pair off one for one.
+const TRIALS_DEATH_PAIR_MS = 6 * 1000;
+const _trialsDeathPairs = new Map();   // character (lower) → [{ name, at, src, paired }]
+function _trialsDeathSeenTwice(cl, name, now, src) {
+  const nm = String(name).toLowerCase();
+  const list = (_trialsDeathPairs.get(cl) || []).filter(e => now - e.at <= 30 * 1000);
+  const twin = list.find(e => !e.paired && e.src !== src && e.name === nm && Math.abs(now - e.at) <= TRIALS_DEATH_PAIR_MS);
+  if (twin) twin.paired = true;
+  else list.push({ name: nm, at: now, src, paired: false });
+  _trialsDeathPairs.set(cl, list);
+  return !!twin;
+}
+// A Zeal death message (type 1, an NPC) in the Plane of Time, from _zealDeathsFromState.
+function _trialsNoteZealDeath(character, rawName, now) {
+  if (!character || !rawName) return;
+  const cl = String(character).toLowerCase();
+  const dead = String(rawName).replace(/^#/, '').replace(/_/g, ' ').replace(/\d+$/, '').trim();
+  if (!dead || _trialsDeathSeenTwice(cl, dead, now, 'zeal')) return;
+  _p34NoteDeath(dead, cl, now);
+  _trialsNoteKill(dead, cl, now);
+}
+// A Phase 1 trial kill. Only while the attempt clock is in Phase 1 (or unknown): Phase 2's undead guardians and protectors
+// share names with the Undead trial and were counted into its row (2026-12-17, 23/14).
+function _trialsNoteKill(dead, cl, now) {
   const hit = _TRIAL_BY_MOB.get(dead.toLowerCase());
   if (!hit) return;
+  const clock = _p34Clock(cl);
+  if (clock && clock.phase >= 2) return;
   const r = _trialRec(cl, now);
   const s = r.t[hit.id] || (r.t[hit.id] = { kills: 0, assassins: 0, boss_dead: false });
   s.kills++;
@@ -68768,8 +68831,11 @@ function _p34NoteLine(line, cl, now) {
       return;
     }
   }
-  const dead = _deadMobNameFromLine(line);
-  if (!dead) return;
+  // Deaths come in through _trialsNoteLine / _trialsNoteZealDeath → _p34NoteDeath, paired once across log and Zeal.
+}
+function _p34NoteDeath(dead, cl, now) {
+  const clock = _p34Clock(cl);
+  if (!clock || (clock.phase !== 3 && clock.phase !== 4)) return;
   const name = dead.toLowerCase();
   if (clock.phase === 3) {
     const w = _P3_BOSS_WAVE.get(name);
