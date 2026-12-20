@@ -30,11 +30,16 @@ if (!inputs.length) { console.error('usage: scan-logs.js [--year YYYY] <file|fol
 
 const LOG_RX = /^eqlog_([A-Za-z]+)_pq\.proj.*\.txt$/i;
 const files = [];
+const addDir = (d) => { for (const f of fs.readdirSync(d)) { if (LOG_RX.test(f)) files.push(path.join(d, f)); } };
 for (const p of inputs) {
   const st = fs.statSync(p);
-  if (st.isDirectory()) for (const f of fs.readdirSync(p)) { if (LOG_RX.test(f)) files.push(path.join(p, f)); }
-  else files.push(p);
+  if (!st.isDirectory()) { files.push(p); continue; }
+  addDir(p);
+  // Backups: a Logs folder inside the given folder holds older rotated logs (the guild lead, 2026-12-20).
+  for (const sub of ['Logs', 'logs']) { const d = path.join(p, sub); if (fs.existsSync(d) && fs.statSync(d).isDirectory()) addDir(d); }
 }
+// A .zip of an old log is not read (no unzip in a zero-dependency script); report how many were skipped.
+const zipsSkipped = inputs.filter(p => fs.statSync(p).isDirectory()).flatMap(p => fs.readdirSync(p).filter(f => /^eqlog_.+\.zip$/i.test(f)));
 
 // Private lines: never counted.
 const PRIVATE_RX = /( tells you, | told you, |^You told |^You tell | tells the group, | tells the guild, | tells the raid, | says out of character, | shouts, | auctions, |^You say to your guild|^You tell your (party|raid)| tells [A-Za-z]+:\d+, |^You say out of character|^You shout|^You auction)/;
@@ -48,7 +53,8 @@ const R = {
   rezzed: /^You regain some experience from resurrection\.$/,
   killed: /^You have slain (.+)!$/,
   looted: /^--You have looted (.+?)\.--$/,
-  xp: /^You gain (party |raid )?experience!!?$/,
+  xp: /^You gain (party |raid )?experience.*!!$/,   // Quarm adds "(with a bonus)" before the !!
+  epicGlow: /^Your (.+) begins to glow\.$/,           // an item click, e.g. the cleric epic (Water Sprinkler of Nem Ankh)
   level: /^You have gained a level! Welcome to level (\d+)!$/,
   aa: /^You have gained an ability point!/,
   skillup: /^You have become better at (.+)! \((\d+)\)$/,
@@ -75,6 +81,25 @@ function ts(line) {
 const bump = (m, k, n = 1) => m.set(k, (m.get(k) || 0) + n);
 const top = (m, n) => Object.fromEntries([...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n));
 
+// Reagents used per completed cast, from the Quarm server's own spells table (spells_new components, read by a local
+// session 2026-12-20): Peridot (item 10028) and Emerald (10029). NPC-only spells left out.
+const REAGENTS = {
+  Peridot: { 'Diamondskin': 1, 'Crystallize Mana': 1, 'Rune IV': 1, 'Rune Shield': 2, 'Aegolism': 1, 'Manaskin': 1, 'Rune V': 1,
+    'Imbue Peridot': 1, 'Ancient: Gift of Aegolism': 2, 'Blessing of Aegolism': 4, 'Spellshield': 1, 'Soul Tap': 1, 'Savagery': 1,
+    'Rune of Zebuxoruk': 1, 'Virtue': 1, 'Hand of Virtue': 2, 'Temperance': 1, 'Mass Crystallize Mana': 5 },
+  Emerald: { 'Clarify Mana': 1, 'Divine Intervention': 2, 'Avatar': 1, 'Sacrifice': 1, 'Imbue Emerald': 1, 'Mass Clarify Mana': 5,
+    'Mass Imbue Emerald': 5 },
+};
+// The game writes "a A Lucid Shard" when an item name already starts with an article; drop the extra one.
+const itemName = (s) => s.replace(/^(?:an?|some) (?=[A-Z])/, '');
+// Lines older than this per character were already counted from another file (a backup overlapping the live log).
+const seenUntil = new Map();
+const firstTs = (file) => {
+  const fd = fs.openSync(file, 'r'); const buf = Buffer.alloc(4096); const n = fs.readSync(fd, buf, 0, 4096, 0); fs.closeSync(fd);
+  const line = buf.toString('latin1', 0, n).split(/\r?\n/).find(l => ts(l));
+  return line ? ts(line).t : Infinity;
+};
+
 async function scanFile(file) {
   const name = LOG_RX.exec(path.basename(file))[1];
   const c = {
@@ -83,13 +108,17 @@ async function scanFile(file) {
     casts: new Map(), cast_attempts: 0, cast_fails: 0, resisted: 0, songs: new Map(),
     deaths: 0, rezzed: 0, kills: 0, looted: 0, loot_items: new Map(), xp_lines: 0, levels: [], aa_points: 0,
     skillups: 0, abilities: new Map(), ability_damage: 0, taunts: 0, fd_failed: 0, evade_ok: 0, evade_fail: 0,
-    mends: 0, di_saves_seen: 0, heals_on_others: 0, heal_amount: 0,
+    mends: 0, di_saves_seen: 0, heals_on_others: 0, heal_amount: 0, item_clicks: new Map(), overlap_skipped: 0,
   };
+  const key = c.character.toLowerCase();
+  const before = seenUntil.get(key) ?? -Infinity;
   let lastT = null, lastCast = null, lastDeathT = -1e15;
   const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: 'latin1', highWaterMark: 256 * 1024 }), crlfDelay: Infinity });
   for await (const line of rl) {
     const t = ts(line);
     if (!t || t.y !== year) continue;
+    if (t.t <= before) { c.overlap_skipped++; continue; }   // the boundary second is skipped rather than counted twice
+    if (t.t > (seenUntil.get(key) ?? -Infinity)) seenUntil.set(key, t.t);
     const msg = line.slice(27);
     c.lines++;
     if (PRIVATE_RX.test(msg)) { c.private_skipped++; continue; }
@@ -111,8 +140,9 @@ async function scanFile(file) {
     else if (R.slainBy.test(msg) || R.died.test(msg)) { if (t.t - lastDeathT > 3000) c.deaths++; lastDeathT = t.t; }
     else if (R.rezzed.test(msg)) c.rezzed++;
     else if ((m = R.killed.exec(msg))) c.kills++;
-    else if ((m = R.looted.exec(msg))) { c.looted++; bump(c.loot_items, m[1]); }
+    else if ((m = R.looted.exec(msg))) { c.looted++; bump(c.loot_items, itemName(m[1])); }
     else if (R.xp.test(msg)) c.xp_lines++;
+    else if ((m = R.epicGlow.exec(msg))) bump(c.item_clicks, m[1]);
     else if ((m = R.level.exec(msg))) c.levels.push(Number(m[1]));
     else if (R.aa.test(msg)) c.aa_points++;
     else if (R.skillup.test(msg)) c.skillups++;
@@ -130,6 +160,7 @@ async function scanFile(file) {
 
 (async () => {
   const byChar = new Map();
+  files.sort((a, b) => firstTs(a) - firstTs(b));   // oldest first, so the overlap guard keeps the earliest copy of each line
   for (const f of files) {
     const c = await scanFile(f);
     const prev = byChar.get(c.character);
@@ -154,7 +185,9 @@ async function scanFile(file) {
     xp_lines: c.xp_lines, levels_gained: c.levels.length, max_level: c.levels.length ? Math.max(...c.levels) : null, aa_points: c.aa_points,
     skillups: c.skillups, abilities: top(c.abilities, 10), ability_damage: c.ability_damage, taunts: c.taunts, fd_failed: c.fd_failed,
     evade_ok: c.evade_ok, evade_fail: c.evade_fail, mends: c.mends, di_saves_seen: c.di_saves_seen,
-    heals_on_others: c.heals_on_others, heal_amount: c.heal_amount,
+    heals_on_others: c.heals_on_others, heal_amount: c.heal_amount, item_clicks: top(c.item_clicks, 10), overlap_lines_skipped: c.overlap_skipped,
+    reagents_used: Object.fromEntries(Object.entries(REAGENTS).map(([gem, per]) => [gem, Object.entries(per).reduce((s, [sp, n]) => s + Math.max(0, c.casts.get(sp) || 0) * n, 0)])),
+    all_casts: Object.fromEntries([...c.casts.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])),
   }));
-  process.stdout.write(JSON.stringify({ year, scanner: 'pal-proto-1', files: files.length, characters: out }, null, 2) + '\n');
+  process.stdout.write(JSON.stringify({ year, scanner: 'pal-proto-2', files: files.length, zips_not_read: zipsSkipped, characters: out }, null, 2) + '\n');
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });
