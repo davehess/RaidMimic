@@ -28,6 +28,13 @@ type Sign = { v: Verdict } | null;
 type Say = { x: number; y: number; text: string } | null;
 
 const short = (t: string) => t.replace(/\s*\(.*\)\s*$/, '');
+const trunc = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
+/** The agent version(s) in a title: `(agent 4.1.43 to 4.1.45)` gives `4.1.43–4.1.45`. */
+const agentVer = (t: string) => { const m = /\(agent ([\d.]+)(?: to ([\d.]+))?\)/.exec(t); return m ? (m[2] ? `${m[1]}–${m[2]}` : m[1]) : ''; };
+/** Which trials a change has passed so far: the last verdict of each is a pass. */
+const passedOf = (c: TribunalCase) => c.verdicts.map(l => l[l.length - 1] === 'p');
+/** How the party's members are told apart (?party=a roster, ?party=b name plates; neither: a plain name chip). */
+export type PartyMode = 'a' | 'b' | undefined;
 
 // ---- one map, one scale (the guild lead's Desk pick B, 2026-12-17: "The scale isn't the same, the doorways don't line up with
 // size.. There's no hallway between the two rooms"; DECISIONS §729). Every room uses the hall's projection (toIso) and the
@@ -84,7 +91,33 @@ const BOSS_AT: Pt = la(1.5, 3.9);
 const FIGHT: [number, number][] = [[3.6, 3.3], [3.9, 4.4], [2.9, 2.6], [3.0, 4.7]];
 const fightAt = (k: number): Pt => la(...FIGHT[k % FIGHT.length]);
 const chestAt = (i: number): [number, number] => [3.3 + i * 1.45, 0.7];
-const queueAt = (k: number): Pt => la(4.4 + Math.min(k, 3) * 0.9, 2.7);   // a step in front of the chests' tags
+const queueAt = (k: number): Pt => la(4.4 + Math.min(k, 3) * 0.9, 2.7);   // where a walker stops at the queue
+// The muster (the guild lead, 2026-12-20: the queued betas are a raid getting ready for the stable's boss): up to eight in
+// two rows on the floor in front of the chests, back row on the even places, centred on the room's right half. A front
+// hero stands a diagonal step from the back hero beside it, so labels hung under every pair of feet clear the heads below.
+const MUSTER_MAX = 8;
+const musterAt = (k: number, n: number): Pt => {
+  const cols = Math.ceil(Math.min(n, MUSTER_MAX) / 2), row = k % 2, col = Math.floor(k / 2);
+  return la(6.5 - (cols - 1) * 1.15 + col * 2.3, row ? 4.7 : 2.2);
+};
+const MUSTER_MID: Pt = la(6.5, 3.4);
+// The class each place in a party wears, and one meaning colour per class (the --wp-* slots).
+const partyClassName = (k: number) => CLASSES[(k * 5 + 1) % CLASSES.length];
+const wpc = (n: string) => `rgb(var(--wp-${n}))`;
+const CLASS_COL: Record<string, string> = {
+  warrior: wpc('orange'), paladin: wpc('bone'), shadowknight: wpc('red'), cleric: wpc('bone'), druid: wpc('green'), shaman: wpc('green'),
+  ranger: wpc('green'), rogue: wpc('gold'), bard: wpc('gold'), monk: wpc('orange'), wizard: wpc('blue'), magician: wpc('blue'),
+  enchanter: wpc('purple'), necromancer: wpc('purple'),
+};
+const classCol = (k: number) => CLASS_COL[partyClassName(k)] ?? ART.parchment;
+const cap = (t: string) => t.replace(/^./, c => c.toUpperCase());
+// The party's buffing: the caster hops and glows, the target gets a rising ring. Classes are toggled on the DOM by a timer
+// (never React state), so the map is not re-rendered; nothing at all with reduced motion.
+const MUSTER_CSS = `.mglow,.mfx{opacity:0;transform-box:fill-box;transform-origin:center}
+@media (prefers-reduced-motion: no-preference){.m-src .mh{animation:m-hop 1s ease-out}.m-src .mglow{animation:m-glow 1s ease-out}.m-dst .mfx{animation:m-rise 1.2s ease-out}}
+@keyframes m-hop{0%,100%{transform:translateY(0)}25%{transform:translateY(-8px)}}
+@keyframes m-glow{0%{opacity:0;transform:scale(.6)}30%{opacity:.9}100%{opacity:0;transform:scale(1.7)}}
+@keyframes m-rise{0%{opacity:0;transform:translateY(0) scale(.7)}30%{opacity:1}100%{opacity:0;transform:translateY(-38px) scale(1.2)}}`;
 // From the Tribunal through the arch into the boss room, and on into the victors' hall, never back through the hall.
 const TO_BOSS: Pt[] = [STAND, at(1.4, 3.9), at(-0.6, 3.9), la(9, 2.8), queueAt(0)];
 // Through the release door: its middle, then the victors' side of it, then into the hall.
@@ -105,6 +138,32 @@ function Chip({ x, y, text, side = 0 }: { x: number; y: number; text: string; si
     <g pointerEvents="none">
       <rect x={x0} y={y} width={w} height="18" rx="5" fill={ART.pill} />
       <text x={x0 + w / 2} y={y + 13} textAnchor="middle" fill={ART.parchment} fontSize="12">{text}</text>
+    </g>
+  );
+}
+
+/** Six pips, one per trial in TRIALS order: gold when the change has passed that trial so far, hollow otherwise. */
+function Pips({ x, y, pass }: { x: number; y: number; pass: boolean[] }) {
+  return (
+    <g transform={`translate(${x - 20} ${y})`}>
+      {pass.map((ok, i) => (
+        <circle key={i} cx={i * 8} cy="0" r="3" fill={ok ? ART.wait : 'none'} stroke={ART.wait} strokeWidth="1.2" pointerEvents="all">
+          <title>{`${TRIALS[i]}: ${ok ? 'passed' : 'at the stable cut'}`}</title>
+        </circle>
+      ))}
+    </g>
+  );
+}
+
+/** A party member's label under its feet: lines of text on a plate, six pips under it. `y` is the hero's feet. The rows of the
+ *  muster are far enough apart that a back-row label ends before the front-row head below it begins. */
+function Plate({ x, y, lines, color, pass }: { x: number; y: number; lines: string[]; color: string; pass: boolean[] }) {
+  const w = Math.max(...lines.map((l, i) => l.length * (i ? 6.7 : 7.2)), 36) + 10, h = lines.length * 14 + 5, top = y + 8;
+  return (
+    <g pointerEvents="none">
+      <rect x={x - w / 2} y={top} width={w} height={h} rx="5" fill={ART.pill} />
+      {lines.map((l, i) => <text key={i} x={x} y={top + 14 + i * 14 - (i ? 1 : 0)} textAnchor="middle" fill={color} fontSize={i ? 11 : 12} fontWeight={i ? 400 : 700}>{l}</text>)}
+      <Pips x={x} y={top + h + 6} pass={pass} />
     </g>
   );
 }
@@ -255,15 +314,23 @@ function Lair({ open, fighting, release, parcels }: { open: boolean; fighting: b
     </>
   );
 }
-// The chests' tags, drawn over everything but speech, so neither the arch nor a figure covers one: each on the floor in front of its
-// own chest. Chests stand 1.45 cells apart, so a tag sits 29 px below its neighbour's, more than a tag is tall (the guild
-// lead, 2026-12-18: "hard to read which releases are which in the boss room").
+// The chests' tags, drawn over everything but speech: each on the back wall above its own chest, off the floor so the queued
+// party never stands on one (the guild lead, 2026-12-20: the heroes' names covered the tags). A beta reads `β12` (its full tag
+// is the tooltip); the stable keeps its number.
+const tagText = (q: OfficeParcel) => (q.kind === 'beta' ? `β${/-beta\.(\d+)$/.exec(q.tag)?.[1] ?? q.tag}` : q.tag);
 function LairTags({ parcels }: { parcels: OfficeParcel[] }) {
   return (
     <>
       {parcels.slice(0, 4).map((q, i) => {
-        const [cx, cy] = chestAt(i), [x, y] = la(cx, cy + 0.3);
-        return <Chip key={`tag-${q.tag}`} x={x} y={y + 6} text={q.tag} />;
+        // the chest stands a cell out from the wall, so its place on the wall is a cell back along the diagonal
+        const [x, y] = la(chestAt(i)[0] - 1.0, 0, 46), t = tagText(q), w = t.length * 7.2 + 14;
+        return (
+          <g key={`tag-${q.tag}`}>
+            <title>{`${q.kind === 'beta' ? 'Beta' : 'Stable'} ${q.tag}`}</title>
+            <rect x={x - w / 2} y={y - 18} width={w} height="20" rx="5" fill={ART.pill} />
+            <text x={x} y={y - 3} textAnchor="middle" fill={ART.parchment} fontSize="13" fontWeight="700">{t}</text>
+          </g>
+        );
       })}
     </>
   );
@@ -330,11 +397,49 @@ function Bubble({ say }: { say: NonNullable<Say> }) {
   );
 }
 
+/** ?party=a: a compact raid window under the scene. Tapping or hovering a row rings that hero; tapping a hero picks its row. */
+function Roster({ party, hi, setHi }: { party: TribunalCase[]; hi: number; setHi: (k: number) => void }) {
+  return (
+    <ul className="mt-2 divide-y divide-border rounded-lg border border-border bg-panel text-sm" aria-label="Party roster">
+      {party.map((m, k) => {
+        const pass = passedOf(m), got = pass.filter(Boolean).length;
+        return (
+          <li key={m.title} className={k === hi ? 'bg-accent/15' : ''}>
+            <button type="button" aria-pressed={k === hi} onClick={() => setHi(k === hi ? -1 : k)} onPointerEnter={e => { if (e.pointerType === 'mouse') setHi(k); }}
+              className="flex min-h-[44px] w-full flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 text-left focus-visible:outline focus-visible:outline-2">
+              <b className="w-6 shrink-0 text-center tabular-nums text-text">{k + 1}</b>
+              <i className="h-3 w-3 shrink-0 rounded-sm" style={{ background: classCol(k) }} />
+              <span className="flex-1 text-text sm:w-28 sm:flex-none">{cap(partyClassName(k))}</span>
+              <span className="order-3 flex min-w-0 basis-full items-center gap-2 pl-8 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0">
+                <span className="min-w-0 flex-1 text-text">{short(m.title)}</span>
+                <span className="flex shrink-0 items-center gap-1">
+                  {pass.map((ok, i) => (
+                    <i key={i} title={`${TRIALS[i]}: ${ok ? 'passed' : 'at the stable cut'}`} className="h-2.5 w-2.5 rounded-full border"
+                      style={{ borderColor: ART.wait, background: ok ? ART.wait : 'transparent' }} />
+                  ))}
+                </span>
+              </span>
+              <span className="whitespace-nowrap text-right tabular-nums text-dim sm:w-28">{got} of 6 trials</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** `focus` is where the story is happening, for the phone camera (OfficeSceneIso.tsx); null when nothing is on. */
-export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = []): { layer: ReactNode; controls: ReactNode; focus: Pt | null } {
-  // A release's queued changes are one stepper entry (the party stands together).
-  const cases = useMemo(() => allCases.filter((c, i) => c.end !== 'queued' || allCases.findIndex(o => o.end === 'queued' && o.release === c.release) === i), [allCases]);
+export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = [], mode: PartyMode = undefined): { layer: ReactNode; controls: ReactNode; focus: Pt | null } {
+  // A release's queued changes are one stepper entry (the party stands together), and it comes first: the next stable, at a
+  // glance on load (the guild lead, 2026-12-20). The other cases keep their order.
+  const cases = useMemo(() => {
+    const one = allCases.filter((c, i) => c.end !== 'queued' || allCases.findIndex(o => o.end === 'queued' && o.release === c.release) === i);
+    return [...one.filter(c => c.end === 'queued'), ...one.filter(c => c.end !== 'queued')];
+  }, [allCases]);
   const [cur, setCur] = useState(0);
+  // The party member picked on the map or in the roster (?party=a).
+  const [hi, setHi] = useState(-1);
+  const musterRef = useRef<SVGGElement>(null);
   const [signs, setSigns] = useState<Sign[]>(() => TRIALS.map(() => null));
   const [hero, setHero] = useState<Pt>(HOME);
   const [face, setFace] = useState<Facing>(FRONT);
@@ -373,7 +478,9 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
     const next = (ms: number) => { if (!reduce && cases.length > 1) later(ms, () => { if (auto.current) setCur(k => (k + 1) % cases.length); }); };
     if (f.end === 'queued') {
       // Nothing has been judged: the signs say so at once, and the party waits in the queue. No walk, no fight.
-      setSigns(TRIALS.map((_, ji) => ({ v: f.verdicts[ji][f.verdicts[ji].length - 1] })));
+      // A judge's sign is a pass only when every member of the party has passed that trial so far.
+      const mates = partyOf(allCases, f);
+      setSigns(TRIALS.map((_, ji) => ({ v: mates.every(m => passedOf(m)[ji]) ? 'p' : '?' })));
       setHeroOn(false);
       next(9000);
       return;
@@ -458,10 +565,30 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
     return () => { timers.current.forEach(clearTimeout); };
   }, [cur, run, cases.length]);
 
+  // The queued party buff each other in turn: one caster, one target, every 2.5 s, by toggling classes on the DOM.
+  const musterN = c && c.end === 'queued' ? Math.min(party.length, MUSTER_MAX) : 0;
+  useEffect(() => {
+    setHi(-1);
+    if (musterN < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let i = 0;
+    const offs: ReturnType<typeof setTimeout>[] = [];
+    const id = setInterval(() => {
+      const root = musterRef.current;
+      if (!root) return;
+      const a = i % musterN, b = (a + 1 + (Math.floor(i / musterN) % (musterN - 1))) % musterN;
+      i++;
+      const src = root.querySelector(`[data-m="${a}"]`), dst = root.querySelector(`[data-m="${b}"]`);
+      src?.classList.add('m-src'); dst?.classList.add('m-dst');
+      offs.push(setTimeout(() => { src?.classList.remove('m-src'); dst?.classList.remove('m-dst'); }, 1300));
+    }, 2500);
+    return () => { clearInterval(id); offs.forEach(clearTimeout); };
+  }, [musterN, cur]);
+
   const go = (d: number) => { auto.current = false; setCur(k => (k + d + n) % n); };
   if (!c) return { layer: null, controls: null, focus: null };
 
   const solo = c.big, queued = c.end === 'queued';
+  const muster = queued ? party.slice(0, MUSTER_MAX) : [];
   const bs = solo ? 1.4 : 1;
   // Shipped releases in the victors' hall, newest four. The release now on screen joins only once its fight is won.
   const groups: { release: string; members: TribunalCase[] }[] = [];
@@ -512,10 +639,39 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
           {imp.f !== 4 && <ellipse cy="1" rx="11" ry="4" fill="rgba(0,0,0,.3)" />}
           <Figure name={`imp${imp.f}`} h={50} />
         </g>); })()}
-      {queued && party.map((m, k) => {
-        const [x, y] = queueAt(k);
-        return <g key={m.title}><g transform={`translate(${x} ${y})`}><Hero big={false} cls={partyClass(k)} face={facingOf(k + 1)} /></g><Chip x={x} y={y - 30} side={1} text={short(m.title)} /></g>;
-      })}
+      {queued && (
+        <>
+          <style>{MUSTER_CSS}</style>
+          <g ref={musterRef}>
+            {/* the back row first, so the front row stands over it */}
+            {muster.map((m, k) => ({ m, k })).sort((a, b) => (a.k % 2) - (b.k % 2)).map(({ m, k }) => {
+              const [x, y] = musterAt(k, muster.length);
+              return (
+                <g key={m.title} transform={`translate(${x} ${y})`} data-m={k}>
+                  <title>{m.title}</title>
+                  {hi === k && <ellipse cy="2" rx="24" ry="9" fill="none" stroke={ART.wait} strokeWidth="2.5" />}
+                  <ellipse className="mglow" cy="2" rx="22" ry="8" fill="none" stroke={ART.wait} strokeWidth="2.5" />
+                  <g className="mh"><Hero big={false} cls={partyClass(k)} face={facingOf(k + 1)} /></g>
+                  <g className="mfx" pointerEvents="none">
+                    <ellipse cy="-10" rx="18" ry="7" fill="none" stroke={ART.wait} strokeWidth="2" />
+                    <path d="M-14 -22 l3 -5 l3 5 l-3 5z M10 -34 l3 -5 l3 5 l-3 5z M-2 -44 l2 -4 l2 4 l-2 4z" fill={ART.wait} />
+                  </g>
+                  {mode === 'a' && <rect x="-18" y="-58" width="36" height="62" fill="transparent" style={{ cursor: 'pointer' }} onClick={() => setHi(h => (h === k ? -1 : k))} />}
+                </g>
+              );
+            })}
+          </g>
+          {/* the labels, under the figures' feet */}
+          {muster.map((m, k) => {
+            const [x, y] = musterAt(k, muster.length), pass = passedOf(m);
+            return mode === 'a'
+              ? <Plate key={m.title} x={x} y={y} lines={[String(k + 1)]} color={classCol(k)} pass={pass} />
+              : mode === 'b'
+                ? <Plate key={m.title} x={x} y={y} lines={[trunc(short(m.title), 14), agentVer(m.title)].filter(Boolean)} color={classCol(k)} pass={pass} />
+                : <Plate key={m.title} x={x} y={y} lines={[trunc(short(m.title), 14)]} color={ART.parchment} pass={pass} />;
+          })}
+        </>
+      )}
       {heroOn && (
         <g style={{ transform: `translate(${hero[0]}px, ${hero[1]}px)`, transition: walkMs ? `transform ${walkMs}ms linear` : 'none' }}>
           <Hero big={c.big} cls={partyClass(Math.max(0, party.findIndex(m => m.title === c.title)))} face={face} />
@@ -557,13 +713,13 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
         <button type="button" onClick={() => go(-1)} className="min-h-[44px] rounded-md border border-border bg-panel px-4 text-text hover:border-accent focus-visible:outline focus-visible:outline-2">Previous</button>
         <span className="flex-1 basis-48 font-bold text-text" aria-live="polite">
           {queued
-            ? `${cur + 1} of ${n}: ${c.release}: party of ${party.length} in the release queue · fights when the stable ships`
+            ? `${cur + 1} of ${n}: Next stable · ${c.release} · party of ${party.length} getting ready`
             : `${cur + 1} of ${n}: ${c.title} → ${c.release}${solo ? ' (solo)' : party.length > 1 ? ` (party of ${party.length})` : ''}`}
         </span>
         <button type="button" onClick={() => go(1)} className="min-h-[44px] rounded-md border border-border bg-panel px-4 text-text hover:border-accent focus-visible:outline focus-visible:outline-2">Next</button>
       </div>
       {/* each trial: its verdicts, then what it found and what was fixed, as the ruling wrote it */}
-      <ul className="mt-2 space-y-1 text-sm">
+      {!queued && <ul className="mt-2 space-y-1 text-sm">
         {TRIALS.map((t, i) => {
           const vs = c.verdicts[i], found = c.findings?.[i] ?? [];
           if (vs.every(v => v === 'n')) return null;
@@ -580,9 +736,9 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
             Not needed: {TRIALS.filter((_, i) => c.verdicts[i].every(v => v === 'n')).join(', ')}.{c.skipped ? ` ${c.skipped}` : ''}
           </li>
         )}
-      </ul>
+      </ul>}
       {queued
-        ? <ul className="mt-1 space-y-1 text-sm text-text">{party.map(m => <li key={m.title}><b>{m.title}</b>: {m.why}</li>)}</ul>
+        ? mode === 'a' ? <Roster party={muster} hi={hi} setHi={setHi} /> : <ul className="mt-2 space-y-1 text-sm text-text">{party.map(m => <li key={m.title}><b>{m.title}</b>: {m.why}</li>)}</ul>
         : banner && <p className="mt-1 text-sm text-text">{banner}</p>}
     </>
   );
@@ -590,7 +746,7 @@ export function useTribunal(allCases: TribunalCase[], parcels: OfficeParcel[] = 
   const focus: Pt = heroOn ? hero
     : fight === 'live' || fight === 'dead' ? [(BOSS_AT[0] + fightAt(0)[0]) / 2, BOSS_AT[1] - 30]
     : won ? VSPOTS[0]
-    : queued ? queueAt(0)
+    : queued ? MUSTER_MID
     : STAND;
   return { layer, controls, focus };
 }

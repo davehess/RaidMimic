@@ -65,7 +65,7 @@ async function loadTexts(refs: number[], viewer: { discordId: string | null; off
   } catch { return new Map(); }
 }
 
-export default async function TribunalPage({ searchParams }: { searchParams?: { v?: string } }) {
+export default async function TribunalPage({ searchParams }: { searchParams?: { v?: string; party?: string } }) {
   // The membership gate runs before any read (test/web-member-gate.test.js); the viewer's officer flag and Discord id after.
   const { data: { user } } = await supabaseServer().auth.getUser();
   if (!user) redirect('/auth/signin?next=/tribunal');
@@ -112,11 +112,11 @@ export default async function TribunalPage({ searchParams }: { searchParams?: { 
         <p className="text-sm text-dim mt-1">Reports work at their desks; each desk shows what runs there. A change climbs to the Tribunal, waits in the release queue, then fights its release, with its party or alone if it is big. The winners stand together in the victors&apos; hall. Click a worker.</p>
       </div>
       <div>
-        <OfficeSceneIso workers={workers} parcels={parcels} board={board} cases={TRIBUNAL_CASES} />
+        <OfficeSceneIso workers={workers} parcels={parcels} board={board} cases={TRIBUNAL_CASES} party={searchParams?.party} />
       </div>
       {(searchParams?.v === 'b' || searchParams?.v === 'c') && <CaseFiles cases={TRIBUNAL_CASES} variant={searchParams.v} />}
       <p className="text-xs text-dim">
-        Verdicts are typed in by hand (snapshot of 2026-12-17). Reports, versions and releases are live.
+        Verdicts are typed in by hand (snapshot of 2026-12-20). Reports, versions and releases are live.
         {viewer.officer ? ' As an officer you see each report’s words.' : ' You see the words of reports you filed.'}
       </p>
     </div>
