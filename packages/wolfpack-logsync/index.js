@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.50": ["Plane of Time Phase 3: targeting a mob from the current wave sets the wave on your Command Center card. A waiting boss counts once it is hurt or comes forward.", "Plane of Time: with several characters in the zone, the Command Center keeps the clock when you switch to a box that has not seen it yet."],
   "4.1.49": ["Plane of Time trials: a trial's done mark is kept when your log is read late, also when the kill and the wall message land in the same second."],
   "4.1.48": ["Plane of Time: a Phase 2 kill of A Ferocious Warboar no longer flips the card to Phase 3.", "Command Center: a boss you clicked once is let go 10 seconds after you leave it, and the card returns to the raid's boss.", "Arriving late in Phase 3 no longer shows a one-hour countdown; the time appears at the next hourglass message.", "A trial's done mark is kept when your log is read late."],
   "4.1.47": ["Command Center: when you target a boss, the Engaged card follows it and shows its health as your own screen does, with no lag.", "Plane of Time trials: the Engaged card no longer shows a fight in another room.", "Plane of Time trials: when two rooms clear within seconds of each other, the done mark goes to the right one, or waits rather than guess."],
@@ -43185,6 +43186,7 @@ function startWebDashboard(port) {
           try { _noteMobDeathFromState(character, prevState, st); } catch (e) { void e; }
           // Target Info's pager and Recent tab: the mobs this PC has targeted, and whether each died.
           try { _tgtHistNoteFromState(character, prevState, _zealState[character], Date.now()); } catch (e) { void e; }
+          try { _p34NoteTarget(character, prevState, _zealState[character], Date.now()); } catch (e) { void e; }   // Plane of Time Phase 3: your target confirms the wave
           // Spawn map: first sightings off target_loc, and a mob seen dead starts its respawn window.
           try { _mapNoteState(character, prevState, _zealState[character], Date.now()); } catch (e) { void e; }
           // Zeal 1.5.0+ death events (pipe type 7): the exact spawn that died and who killed it. Absent on an older Zeal.
@@ -68369,7 +68371,8 @@ function _encounterClocksSnapshot(character, now) {
   const cl = String(character || '').toLowerCase();
   const out = [];
   for (const entry of ENCOUNTER_CLOCKS) {
-    const st = _encLive(cl + '|' + entry.id, entry, now);
+    const own = _encLive(cl + '|' + entry.id, entry, now);
+    const st = entry.id === 'potimeb' && typeof _potimeLead === 'function' ? (_potimeLead(cl) || own) : own;   // another box's clock when this one has none
     if (!st) continue;
     const over = st.state === 'over';
     if (entry.deadline) {
@@ -68588,7 +68591,7 @@ function _trialsSnapshot(character, now, ownOnly) {
     const clock = _encState.get(cl + '|potimeb');
     if (now - rec.last > TRIALS_KEEP_MS || (clock && clock.state === 'over' && clock.endedAt > rec.last)) { _trials.delete(cl); rec = null; }
   }
-  const enc = _encState.get(cl + '|potimeb');
+  const enc = _potimeLead(cl);   // another box's clock when this character has none (switching boxes keeps the card)
   const zoneAt = _trialsNoteZone(cl, inZone, now, enc && enc.state === 'over' ? enc.endedAt : 0);
   if (!inZone && !inTimeA && !rec) return null;
   // The pipe's x is the server's y (the FRAMES note above _mapServerXY).
@@ -68851,8 +68854,24 @@ const P4_UP_RX = /the faded image of an hourglass appears\. You have (one additi
 const P4_UP_WORDS = { 'one additional hour': 1, 'two additional hours': 2, 'three additional hours': 3, 'four additional hours': 4 };
 const _p34 = new Map();   // character (lower) → { attempt, p3: { wave, kills, done }, p4: { up, deaths: { id → n } }, last }
 // The phase and the attempt from the attempt clock (it reads each line before this does, so a phase's opening line already counts).
+// The Plane of Time clock for a character, borrowing another character's on this PC when this one has none worth showing (the guild
+// lead, 2026-12-21: "the timer showed up but then it didn't stick for the command center"). Each character reads its own log, and a
+// box that zoned in after the saved-progress line or the last hourglass warning has no clock, or one with no deadline, until the
+// next warning; the card follows the active character, so switching boxes dropped the timer. Prefer: own clock with a deadline,
+// else the running clock with a deadline and the latest start among the other characters, else own.
+function _potimeLead(cl) {
+  if (typeof _encState === 'undefined') return null;
+  const own = _encState.get(cl + '|potimeb') || null;
+  if (own && own.state === 'running' && own.deadlineAt != null) return own;
+  let best = null;
+  for (const [k, st] of _encState) {
+    if (!k.endsWith('|potimeb') || k === cl + '|potimeb' || !st || st.state !== 'running' || st.deadlineAt == null) continue;
+    if (!best || st.startedAt > best.startedAt) best = st;
+  }
+  return best || own;
+}
 function _p34Clock(cl) {
-  const enc = typeof _encState !== 'undefined' ? _encState.get(cl + '|potimeb') : null;
+  const enc = _potimeLead(cl);
   if (!enc || enc.state !== 'running') return null;
   return { phase: Number(enc.phase) || 0, attempt: enc.startedAt };
 }
@@ -68886,6 +68905,53 @@ function _p34PhaseFromDeath(dead, cl, now) {
     _encState.set(cl + '|potimeb', enc);
   }
   enc.phase = proven; enc.pendingPhase = null;
+}
+// Your target confirms the Phase 3 wave (the guild lead, 2026-12-21: "when we target one of the named or mobs from a wave that should
+// confirm the wave we're on"). Adds exist only during their own wave (Phase3.lua SpawnWave :141-205), so any add targeted is the
+// current wave; the deceiver and the dark guardian come in waves 1, 3 and 5, split by level (69 in wave 1, 70 later: npc 223079/81
+// vs 223092/94). A wave's two bosses stand unattackable along x 1230-1300 from the start (:105-139), so a boss counts only once it
+// is hurt, or standing on the front spots its wave sends it to ((1250, 1135) and (1250, 1085), SPAWN_LOCS :68). Wave 9's pair spawns
+// only in wave 9. Forward only, like a boss death; the kill count restarts at the new wave.
+const P3_ADD_WAVES = new Map([
+  ['a pig of war', [1]], ['champion of war', [1]],
+  ['revenant of the plaguebringer', [2]], ['incantator of the plaguebringer', [2]], ['footman of the plaguebringer', [2]], ['archon of the plaguebringer', [2]],
+  ['a zek bloodtusk', [3]], ['a warlord of zek', [3]],
+  ['a ferocious cube phantasmist', [4]], ['vanquisher of the faceless', [4]], ['a ferocious cube formation', [4]], ['battlemaster of the faceless', [4]], ['an arcane cube formation', [4]],
+  ['a warboar of suffering', [5]], ['a minion of the warlord', [5]],
+  ['dark priest of innoruuk', [6]], ['nightwalker of hate', [6]], ['assassin of hate', [6]],
+  ['knight of nightmare', [7]], ['a hobgoblin servant', [7]], ['undead pawn of terris', [7]],
+  ['templar of saryrn', [8]], ['cutthroat of saryrn', [8]], ['thaumathurgist of saryrn', [8]], ['warbeast of saryrn', [8]], ['dark knight of saryrn', [8]], ['doombringer of saryrn', [8]],
+]);
+function _p3WavesForTarget(name, level, hpPct, loc) {
+  const n = String(name || '').replace(/^#/, '').replace(/_/g, ' ').replace(/\d+$/, '').trim().toLowerCase();
+  if (!n) return null;
+  if (n === 'a deceiver of zek' || n === 'a dark guardian of the warlord') return Number(level) === 69 ? [1] : Number(level) === 70 ? [3, 5] : null;
+  if (P3_ADD_WAVES.has(n)) return P3_ADD_WAVES.get(n);
+  const w = _P3_BOSS_WAVE.get(n);
+  if (w == null) return null;
+  if (w === 9) return [9];
+  const hurt = Number.isFinite(Number(hpPct)) && Number(hpPct) < 100;
+  const front = loc && loc.x >= 1235 && loc.x <= 1265 && loc.y >= 1070 && loc.y <= 1150;
+  return hurt || front ? [w] : null;
+}
+function _p34NoteTarget(character, prev, st, now) {
+  if (!character || !st || Number(st.zone) !== TRIALS_ZONE_ID || !st.target_name) return;
+  const cl = String(character).toLowerCase();
+  const clock = _p34Clock(cl);
+  if (!clock || clock.phase !== 3) return;
+  const tg = st.target_hp_pct == null && typeof _meGauge === 'function' ? _meGauge(st, 6) : null;
+  const hp = st.target_hp_pct != null ? st.target_hp_pct : (tg ? tg.pct : null);
+  const loc = st.target_loc && typeof _mapServerXY === 'function' ? _mapServerXY(st.target_loc) : null;
+  const waves = _p3WavesForTarget(st.target_name, st.target_level, hp, loc);
+  if (!waves) return;
+  const r = _p34Rec(cl, clock, now);
+  const s = r.p3 || (r.p3 = { wave: 1, kills: 0, done: false });
+  if (s.done) return;
+  const w = waves.find(x => x >= s.wave);
+  if (w == null) return;
+  if (w > s.wave) { s.wave = w; s.kills = 0; }
+  s.confirmed_at = now;
+  r.last = now;
 }
 function _p34NoteLine(line, cl, now) {
   const clock = _p34Clock(cl);
