@@ -9328,4 +9328,18 @@ line, and Zeal's death message caught all 11; Phase 2's undead names counted int
 `_zealDeathsFromState` sends each NPC death in zone 223 to `_trialsNoteZealDeath`, and both it and the log path go through
 `_trialsDeathSeenTwice` (same name, other source, within 6 s = the same kill; same-name kills pair one for one) before
 `_p34NoteDeath` (Phase 3 waves, Phase 4 gods) and `_trialsNoteKill` (Phase 1 rows, skipped once the attempt clock is past
-Phase 1). Test: `test/time-zeal-deaths.test.js` (mutation-checked). Not tried in a raid yet; bug 6 (ENGAGED card) still open.
+Phase 1). Test: `test/time-zeal-deaths.test.js` (mutation-checked). Not tried in a raid yet; bug 6 (ENGAGED card) still
+open. (Later: bug 6 handled by the "Raid Mimic work handoff" session, agent 4.1.47.)
+
+### 🧾 2026-12-21 — Plane of Time Phase 3: your target confirms the wave (agent 4.1.50, beta)
+The guild lead, mid-raid: "when we target one of the named or mobs from a wave that should confirm the wave we're on".
+`_p34NoteTarget` (on every Zeal state, zone 223, clock in Phase 3) maps the target to its wave with `_p3WavesForTarget`: an add
+type from one wave only sets it (`P3_ADD_WAVES`); the deceiver and dark guardian split by level (69 = wave 1, 70 = wave 3 or 5,
+npc 223079/81 vs 223092/94); a wave boss counts only when hurt or standing on its wave's front spot (Phase3.lua :68), because all
+16 wait unattackable in a line from the start; wave 9's pair counts at once. Forward only; the kill count restarts at the new
+wave. Same push, "the timer showed up but then it didn't stick for the command center": the card follows the active character,
+and each character keeps its own clock from its own log, so a box that missed the saved-progress line or the last hourglass warning
+showed none. `_potimeLead(cl)` now gives the card, the trials snapshot and `_p34Clock` the character's own clock when it has a
+deadline, else the newest running clock with a deadline among this PC's other characters. Test: `test/time-p3-target.test.js`
+(mutation-checked). Shipped to main as a raid-night hotfix.
+ open.
