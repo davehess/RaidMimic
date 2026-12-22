@@ -15,7 +15,7 @@ update, copy newer files from the upstream repo on purpose and change the commit
 ## Why these 20 and not the other 50
 
 Our slow paths are server pages that wait on several Supabase reads in a row (the `/parses` and `/me` skeletons, design
-review item 10), and reads are what Supabase bills (egress, `CLAUDE.md` → Supabase). So the copy keeps:
+review item 10), and reads are what Supabase bills (egress, `.claude/rules/database.md`). So the copy keeps:
 
 - **`async-*` and `server-*`:** start independent reads together (`Promise.all`), do not let a child component's fetch
   wait for its parent's, dedupe a read used twice in one request (`React.cache`), send a client component only the

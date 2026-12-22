@@ -11,12 +11,12 @@ Dispatch a single `Explore` subagent with `model: haiku` and give it this task:
 > **$ARGUMENTS**
 >
 > Read, in this order — earlier files outrank later ones on conflict:
-> 1. `CLAUDE.md` — architecture, release routing, scope boundaries, domain policies
+> 1. `CLAUDE.md` (the standing rules) and `.claude/rules/*.md` (bot, agent, mimic, web, database, releases, game mechanics)
 > 2. `docs/decisions/` — decisions by feature set: `README.md` (the set list + an ID index for "§N"
 >    citations), `OPEN.md` (what is still waiting), one `<set>.md` per feature set, and `inbox/` (the newest,
 >    not yet merged: read it too). The `docs/DECISIONS-<date>.md` files are only pointers now.
 > 3. `docs/HOW-ITS-BUILT.md` — the feature → file + surface index
-> 4. `docs/STATUS.md` — status ledger and durable queue
+> 4. `docs/STATUS.md` — archive since 2026-12-22
 > 5. anything else under `docs/` that matches
 >
 > Return: the answer, every supporting quote with its `file:line`, any place
