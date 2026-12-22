@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.52": ["Plane of Time: when the gods start the Phase 2 speech, the trials card stops counting down Phase 1 and shows Phase 2's time as about an hour more, until the next hourglass message makes it exact.", "The clock now knows the phase from the speech even when your Mimic saw no hourglass message before it."],
   "4.1.51": ["Plane of Time trials: a trial ticked by another room's success message is unticked when its own room keeps fighting, and its own success message ticks it.", "When the gods start the Phase 2 speech, all five trials are ticked, also rooms no Mimic saw clear."],
   "4.1.50": ["Plane of Time Phase 3: targeting a mob from the current wave sets the wave on your Command Center card. A waiting boss counts once it is hurt or comes forward.", "Plane of Time: with several characters in the zone, the Command Center keeps the clock when you switch to a box that has not seen it yet."],
   "4.1.49": ["Plane of Time trials: a trial's done mark is kept when your log is read late, also when the kill and the wall message land in the same second."],
@@ -68303,7 +68304,10 @@ function _encNoteDeadline(entry, key, st, line, now, character) {
     return;
   }
   if (!running) {
-    if (!warn && !add) return;
+    // A phase-clear speech starts the clock too, with no deadline yet: the phase it names is then known from its first line, so
+    // the card stops counting down Phase 1 (2026-12-17: no hourglass line came in Phase 1 while this client zoned, the speech was
+    // dropped, and the card ran Phase 1's estimate for six minutes into Phase 2).
+    if (!warn && !add && !d.cleared.some((e) => e.rx.test(line))) return;
     const fresh = { state: 'running', startedAt: now, endedAt: 0, kills: 0, specialsDown: 0, endWave: 0, specialAt: null, deadlineAt: null, phase: null, pendingPhase: null, phaseOpenAt: null };
     _encState.set(key, fresh);
     st = fresh;
@@ -68633,8 +68637,17 @@ function _trialsSnapshot(character, now, ownOnly) {
   const exact = enc && enc.state === 'running' && enc.deadlineAt != null && enc.deadlineAt > now ? enc.deadlineAt : null;
   // The arrival estimate is Phase 1's hour only: past Phase 1 with no deadline read yet (a late arrival, a restart), show none
   // rather than an hour that is wrong by more than an hour (Tribunal Flame, 2026-12-20).
-  const pastP1 = !!(enc && enc.state === 'running' && Number(enc.phase) >= 2);
-  const endsAt = exact != null ? exact : (first.length && !pastP1 ? Math.min(...first) + TRIALS_HOUR_MS : null);
+  // The phase-clear speech counts as past Phase 1 from its first line; the phase itself commits 39 s later on the extension line.
+  const encPhase = enc && enc.state === 'running' ? (Number(enc.phase) || Number(enc.pendingPhase) || 0) : 0;
+  const pastP1 = encPhase >= 2;
+  const p1Est = first.length && !pastP1 ? Math.min(...first) + TRIALS_HOUR_MS : null;
+  if (p1Est != null) _trialsP1End.set(cl, p1Est);
+  // Phase 2 adds one hour to what was left (223077.lua:1173-1193 GetAdditionalHours, `... You have one additional hour.`), so
+  // until the next hourglass warning makes it exact, Phase 2 ends about an hour after the last Phase 1 estimate. Kept from
+  // before the switch: the arrival that made it is past its hour by then.
+  const p1Was = _trialsP1End.get(cl);
+  const p2Est = encPhase === 2 && p1Was != null && now - p1Was < 3600e3 ? p1Was + 3600e3 : null;
+  const endsAt = exact != null ? exact : (p1Est != null ? p1Est : p2Est);
   // Players per room: counted here from the Zeal raid list while in Time B, else the raid's newest count (Time A, the dials).
   const own = inZone ? _trialsHeadcount(now) : null;
   const rows = _trialsRows(rec, here, bossHp, shared ? shared.rows : null);
@@ -68732,6 +68745,7 @@ const TRIALS_HOUR_MS = (45 + 3601) * 1000;
 const TRIALS_ROOM_CAP = 18;          // 223077.lua:78 REGION_MAX; the dial refuses a full room (potimea/219053.lua:199)
 const TIME_A_ZONE_ID = 219;          // potimea, where the dials are
 const _trialsZoneIn = new Map();   // character (lower) → { at, seen }
+const _trialsP1End = new Map();    // character (lower) → the last Phase 1 end estimate, for Phase 2's until a warning makes it exact
 function _trialsNoteZone(cl, inZone, now, endedAt) {
   const z = _trialsZoneIn.get(cl);
   if (!inZone) return z ? z.at : null;
