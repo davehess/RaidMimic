@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.51": ["Plane of Time trials: a trial ticked by another room's success message is unticked when its own room keeps fighting, and its own success message ticks it.", "When the gods start the Phase 2 speech, all five trials are ticked, also rooms no Mimic saw clear."],
   "4.1.50": ["Plane of Time Phase 3: targeting a mob from the current wave sets the wave on your Command Center card. A waiting boss counts once it is hurt or comes forward.", "Plane of Time: with several characters in the zone, the Command Center keeps the clock when you switch to a box that has not seen it yet."],
   "4.1.49": ["Plane of Time trials: a trial's done mark is kept when your log is read late, also when the kill and the wall message land in the same second."],
   "4.1.48": ["Plane of Time: a Phase 2 kill of A Ferocious Warboar no longer flips the card to Phase 3.", "Command Center: a boss you clicked once is let go 10 seconds after you leave it, and the card returns to the raid's boss.", "Arriving late in Phase 3 no longer shows a one-hour countdown; the time appears at the next hourglass message.", "A trial's done mark is kept when your log is read late."],
@@ -68418,6 +68419,7 @@ const TRIALS_ZONE_ID      = 223;                 // potimeb, 223077.lua
 const TRIALS_KEEP_MS      = 2 * 60 * 60 * 1000;  // no trial activity this long: the card clears
 const TRIALS_BOSS_KEEP_MS = 60 * 1000;           // your own target's health counts this long after Zeal last saw it
 const TRIALS_WALL_RX = /Ethereal mists gather at the far wall, causing it fade in and out of focus\./i;   // 223077.lua:14 EMOTE_STRINGS[2], zone-wide at every trial success (:1163)
+const TRIALS_ALL_DONE_RX = /This is absurd, why are we wasting our time and energy on this!\?/i;   // 223077.lua:18 EMOTE_STRINGS[5], the first line of the Phase 2 speech
 // Rooms by SERVER y (223077.lua:69-76 REGIONS, x -500..1000). `need` is the success kill count; null = it grows with the fight.
 //   Earth: no fixed count, 3 rubble spawn and each leaves 2-4 assassins (Phase1Earth.lua:40-45), success when every spawn is dead (:34-40).
 //   Fire 16 (Phase1Fire.lua:92-93), Undead 14 (Phase1Undead.lua:83), Water 7 (Phase1Water.lua:34), Air 9 (Phase1Air.lua:81-84).
@@ -68458,6 +68460,19 @@ function _trialsNoteLine(line, character, now, inZone) {
   if (!line || !character || !inZone) return;
   const cl = String(character).toLowerCase();
   _p34NoteLine(line, cl, now);   // Phases 3 and 4: waves and gods (below)
+  // Phase 1 ends only when all five trials have succeeded (223077.lua:1160-1169 SetTrialCompleted → PhaseDialog), so the
+  // Phase 2 speech ticks every row, a room no Mimic saw clear included (2026-12-17: Earth's wall line had no kill in range
+  // and Earth stayed unticked all night).
+  if (TRIALS_ALL_DONE_RX.test(line)) {
+    if (_ENC_PLAYER_CHAT_RX.test(line)) return;
+    const r = _trialRec(cl, now);
+    for (const t of TRIALS) {
+      const s = r.t[t.id] || (r.t[t.id] = { kills: 0, assassins: 0, boss_dead: false });
+      if (!s.done_at) s.done_at = now;
+    }
+    r.wall = TRIALS.length; r.last = now;
+    return;
+  }
   if (TRIALS_WALL_RX.test(line)) {
     if (_ENC_PLAYER_CHAT_RX.test(line)) return;   // a pasted emote is not the zone's
     const r = _trialRec(cl, now);
@@ -68534,6 +68549,11 @@ function _trialsNoteKill(dead, cl, now) {
   if (clock && clock.phase >= 2) return;
   const r = _trialRec(cl, now);
   const s = r.t[hit.id] || (r.t[hit.id] = { kills: 0, assassins: 0, boss_dead: false });
+  // A trial's room is empty once it succeeds (Phase1Water.lua:38-46 waits for nothing left alive; Fire's 16 is every spawn,
+  // Phase1Fire.lua:46-122), so a kill there well after its done mark means the wall line was another room's, or this is a new
+  // attempt: drop the mark and let the room's own wall line credit it. 2026-12-17: Undead's wall at 22:46:30 came 5 s after a
+  // Fire kill and ticked Fire at 14/16; Fire's own wall at 22:48:11 then found Fire done and ticked nothing.
+  if (s.done_at && now - s.done_at > TRIALS_WALL_MATCH_MS) s.done_at = null;
   s.kills++;
   s.last_at = now;
   if (hit.boss) s.boss_dead = true;
