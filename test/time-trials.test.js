@@ -435,3 +435,73 @@ describe('Phase 2 posts only the lanes', () => {
     expect(post.body.marks.map(m => m.tag)).toEqual(['p1', 'p0', 'p0']);
   });
 });
+
+// 2026-12-17 raid log, replayed (docs/raid-notes 2026-12-17 debrief): six wall lines, five of them attempt 2's. Undead's wall at
+// 22:46:30 came 5 s after a Fire kill this client saw, so it ticked Fire at 14/16; Fire's own wall at 22:48:11 then found Fire
+// done and ticked nothing. Earth's wall at 22:17:47 had no kill in range, so Earth was never ticked.
+describe('a wall line credited to the wrong room is taken back (finding: Earth\'s missing check)', () => {
+  const WALL = 'Ethereal mists gather at the far wall, causing it fade in and out of focus.';
+  const SPEECH2 = "Solusek Ro says, 'This is absurd, why are we wasting our time and energy on this!?  Direct action is needed, now!'";
+  const wall = (now) => T.note(line(WALL), WHO, now, true);
+  it('a kill in a ticked room more than 15 s later drops the tick, and the room\'s own wall line ticks it again', () => {
+    standAt(600);
+    for (let i = 0; i < 14; i++) slain('an inferno mephit', t0 + i * 1000);
+    wall(t0 + 18000);                                  // another room's wall, 5 s after the 14th kill
+    expect(row('fire', t0 + 18500).done).toBe(true);   // the only candidate: credited, wrongly
+    slain('a flame mephit', t0 + 69000);              // 51 s later: Fire was not done
+    expect(row('fire', t0 + 69500).done).toBeNull();
+    slain('a flame mephit', t0 + 119000);
+    wall(t0 + 119000);                                 // Fire's own wall, same second as its 16th kill
+    expect(row('fire', t0 + 119500)).toMatchObject({ done: true, kills: 16 });
+  });
+  it('the clearing kill read just after the wall line does not drop the tick', () => {
+    standAt(600);
+    slain('an inferno mephit', t0);
+    wall(t0 + 1000);
+    slain('an inferno mephit', t0 + 3000);   // a second body of the last pull, inside the match window
+    expect(row('fire', t0 + 4000).done).toBe(true);
+  });
+  it('the Phase 2 speech ticks all five trials, rooms nobody saw clear included', () => {
+    standAt(600);
+    slain('an inferno mephit', t0);
+    wall(t0 + 1000);
+    T.note(line(SPEECH2), WHO, t0 + 60000, true);
+    const s = T.snap(WHO, t0 + 61000);
+    expect(s.rows.map(r => r.done)).toEqual([true, true, true, true, true]);
+    expect(s.done).toBe(5);
+  });
+  it('a player pasting the speech into chat ticks nothing', () => {
+    standAt(600);
+    T.note(line("Brackwyn tells the raid, 'This is absurd, why are we wasting our time and energy on this!?'"), WHO, t0, true);
+    const s = T.snap(WHO, t0 + 1000);
+    expect(s ? s.rows.filter(r => r.done).length : 0).toBe(0);
+  });
+});
+
+// 2026-12-17: the card read "5/5 DONE · ≈6:29 LEFT" at 22:48:15 and counted Phase 1's hour down into Phase 2 until the 22:54:36
+// warning, though `... You have one additional hour.` had printed at 22:48:53.
+describe('Phase 2 leaves the Phase 1 countdown (finding: countdown left running)', () => {
+  it('from the speech, the Phase 1 estimate stops; Phase 2 shows that estimate plus one hour until a warning makes it exact', () => {
+    standAt(600);
+    T.snap(WHO, t0 - 60000);                                   // arrived a minute ago
+    const p1End = t0 - 60000 + T.HOUR;
+    expect(T.snap(WHO, t0).ends_at).toBe(p1End);
+    // the clock started on the speech: Phase 2 pending, no deadline read yet
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', deadlineAt: null, phase: null, pendingPhase: 2 });
+    T.note(line("Solusek Ro says, 'This is absurd, why are we wasting our time and energy on this!?  Direct action is needed, now!'"), WHO, t0 + 500, true);
+    expect(T.snap(WHO, t0 + 1000)).toMatchObject({ phase: 2, ends_at: p1End + 3600e3, ends_exact: false });
+    // the extension line commits Phase 2; still no deadline
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', deadlineAt: null, phase: 2, pendingPhase: null });
+    const late = t0 - 60000 + T.HOUR + 1000;                   // the arrival is past its hour now: the kept estimate holds
+    expect(T.snap(WHO, late)).toMatchObject({ ends_at: p1End + 3600e3, ends_exact: false });
+    // the next hourglass warning is exact
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', deadlineAt: late + 3540e3, phase: 2 });
+    expect(T.snap(WHO, late + 1000)).toMatchObject({ ends_at: late + 3540e3, ends_exact: true });
+  });
+  it('Phase 3 with no deadline read still shows none', () => {
+    standAt(600);
+    T.snap(WHO, t0 - 60000);
+    encState.set(WHO.toLowerCase() + '|potimeb', { state: 'running', deadlineAt: null, phase: null, pendingPhase: 3 });
+    expect(T.snap(WHO, t0 + 1000).ends_at).toBeNull();
+  });
+});
