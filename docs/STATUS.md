@@ -22,10 +22,12 @@ folly** — it's here.*
 >
 > **Decisions are a fourth thing and they go somewhere else** (2026-08-08): a
 > call, a default, a threshold, a "we don't do that" is appended to
-> **`docs/DECISIONS-<YYYY-MM-DD>.md`** the same session. That file's
-> "Open — read this first" table is what `.claude/hooks/session-digest.sh`
-> prints at SessionStart, so it is the first thing the next session reads;
-> anything that outlives the week also lands here and in `CLAUDE.md`.
+> brain, with its number and one-sentence rule in `docs/decisions/inbox/`
+> (`CLAUDE.md`, "Where knowledge goes").
+>
+> **This file is an archive since 2026-12-22 (§736).** Add nothing here: what
+> is waiting goes in `docs/decisions/OPEN.md`, what shipped in
+> `docs/HOW-ITS-BUILT.md`.
 
 ---
 

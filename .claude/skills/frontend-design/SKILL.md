@@ -96,7 +96,7 @@ not leftover space.
 **Hard constraints that break the build if ignored:**
 
 - **Mimic overlays:** every emitted `<details>` is built with `wpKeep(...)`; section HTML is byte-stable across polls.
-  A new overlay owes the full feature-parity checklist in `CLAUDE.md` (✕ hide, ✥ move + right-click menu, the hover
+  A new overlay owes the full feature-parity checklist in `.claude/rules/mimic.md` (✕ hide, ✥ move + right-click menu, the hover
   handshake on every clickable control, `WP_OVERLAY_ROWS`, `apply*Visibility()`, `_HIDEALL_FLAGS`, `_overlayEntries()`).
 - **Agent dashboard:** edit `packages/wolfpack-logsync/dashboard.html`, never the `WEB_HTML` literal; run
   `npm run sync:dashboard` and `npm run check:dashboard`.

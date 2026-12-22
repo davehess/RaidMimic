@@ -30,7 +30,7 @@ yourself or read the four files by hand. In this order:
 | 1 | **`CLAUDE.md`** (repo root) | The architectural map and the rules. It **overrides `README.md`** where they disagree, and it overrides your own instincts about branching, versioning and scope. Read it fully once per session — it is long, and skimming it is how sessions ship to the wrong branch. |
 | 2 | **`docs/STATUS.md`** | The status ledger and durable work queue. What is done, what is queued, what was abandoned and why. Check here before proposing work — it may already be decided. |
 | 3 | **`docs/HOW-ITS-BUILT.md`** | Feature → file + surface index. **Read this before ever saying "we don't have that."** |
-| 4 | **`docs/DECISIONS-<newest>.md`** | Recent calls with their reasoning. `ls docs/DECISIONS-*.md \| tail -3`. |
+| 4 | **`docs/decisions/OPEN.md`** and the newest `docs/decisions/inbox/*.md` | What is waiting, and the latest calls. |
 
 Then, only if your task touches them: the matching `docs/DESIGN-*.md`,
 `docs/RUNBOOK-*.md`, `docs/PRIVACY.md`, `docs/eqemu-catalog-cheatsheet.md`
@@ -238,7 +238,7 @@ Not optional polish. A feature that ships without its doc edit is what made
 
 In the same commit:
 
-- **`docs/DECISIONS-<YYYY-MM-DD>.md`** — every call the guild lead makes (a default, a
+- **`docs/decisions/inbox/<YYYY-MM-DD>.md`** — every call the guild lead makes (a default, a
   threshold, a policy, a "we don't do that"), with **why** and where it landed.
   Append to today's file, creating it if needed.
 - **`docs/HOW-ITS-BUILT.md`** — add or refresh the feature's row. A stale index
