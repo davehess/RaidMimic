@@ -101,3 +101,21 @@ describe('wiring', () => {
     expect(agentSrc).toMatch(/enqueueUpload\('timed_events', \{ character, agent_version: AGENT_VERSION, events: \[ev\] \}\)/);
   });
 });
+
+// 2026-12-17: no hourglass line reached this client in Phase 1 (it was zoning at the thirty-minute warning), so the Phase 2 speech
+// found no clock and was dropped, and the clock that started at `... one additional hour.` never knew its phase.
+describe('a phase-clear speech with no clock running (finding: countdown left running)', () => {
+  it('starts the clock with the phase pending and no deadline; the extension line commits the phase', () => {
+    say(SPEECH2, t0);
+    const st = T.state.get(WHO.toLowerCase() + '|potimeb');
+    expect(st).toMatchObject({ state: 'running', deadlineAt: null, phase: null, pendingPhase: 2, phaseOpenAt: t0 + 39000 });
+    say(ADD, t0 + 39000);
+    expect(T.state.get(WHO.toLowerCase() + '|potimeb')).toMatchObject({ phase: 2, pendingPhase: null, deadlineAt: null });
+    say(WARN.replace('two hours', 'one hour'), t0 + 6 * 60000);
+    expect(T.state.get(WHO.toLowerCase() + '|potimeb')).toMatchObject({ phase: 2, deadlineAt: t0 + 6 * 60000 + 3600e3 });
+  });
+  it('a player quoting the speech starts nothing', () => {
+    say("Brackwyn tells the raid, 'This is absurd, why are we wasting our time and energy on this!?'", t0);
+    expect(T.state.get(WHO.toLowerCase() + '|potimeb')).toBeUndefined();
+  });
+});
