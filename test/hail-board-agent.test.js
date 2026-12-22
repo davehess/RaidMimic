@@ -12,7 +12,7 @@
 //
 // Run: npx vitest run test/hail-board-agent.test.js
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { readSource, AGENT_INDEX, sliceBlock, stripJs } from './_source-slice.js';
@@ -25,6 +25,13 @@ const crossLogSrc = sliceBlock(agent, 'const CROSSLOG_TTL_MS = 90_000;', '\n}\n'
 
 const BOT = 'https://bot.example/api/agent/encounter';
 const soon = (ms) => new Date(Date.now() + ms).toISOString();
+
+// The clock stands still in every test. The fixtures (soon), the test's own `now` and the agent's
+// _hailBoardSnapshot each read Date.now(); on the real clock a millisecond could pass between those
+// reads and push ms_left 1 ms past the 18 minutes the fixture set (CI, 2026-12-08: 1080001 > 1080000).
+// Only Date is faked: setTimeout is already the harness's own fake, and flush() needs real setImmediate.
+beforeEach(() => { vi.useFakeTimers({ now: Date.UTC(2026, 9, 5, 0, 10, 0), toFake: ['Date'] }); });
+afterEach(() => { vi.useRealTimers(); });
 
 // A fake http/https module: records every request and answers from `script(options, body)`.
 function fakeNet(script) {
@@ -258,8 +265,7 @@ describe('what the Command Center is given', () => {
     h.api._applyHailBoard({ windows: [win(), win({ id: 'old', expires_at: soon(-5000) })] }, now);
     const snap = h.api._hailBoardSnapshot(now, null);
     expect(snap.map((w) => w.id)).toEqual(['w1']);
-    expect(snap[0].ms_left).toBeGreaterThan(17 * 60_000);
-    expect(snap[0].ms_left).toBeLessThanOrEqual(18 * 60_000);
+    expect(snap[0].ms_left).toBe(18 * 60_000);
     expect(Math.abs(snap[0].ends_at_ms - (now + snap[0].ms_left))).toBeLessThanOrEqual(1000);
     expect(snap[0]).toMatchObject({ npc_name: 'A Planar Projection', boss_name: 'Aerin`Dar', seen_by: 9 });
     expect(snap[0].still.map((s) => [s.name, s.prior_missing])).toEqual([['Brackwyn', false], ['Corvale', true], ['Rethlan', false]]);
