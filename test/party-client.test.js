@@ -916,10 +916,10 @@ describe('auto mode: the agent wiring', () => {
     expect(agent._partyMembers()).toEqual(['Aldenmar']);
   });
   it('POST share turns it on and off, is remembered in the party file, and shows on /api/state; default is off', async () => {
-    expect(agent._partyShareState()).toEqual({ on: false, waiting: false });
+    expect(agent._partyShareState()).toMatchObject({ on: false, waiting: false });
     let r = res(); await agent._partyRoute(req('POST', '/api/party', '{"action":"share","on":true}'), r);
     expect(r.status).toBe(200); expect(r.json()).toMatchObject({ ok: true, share: true });
-    expect(agent._partyShareState()).toEqual({ on: true, waiting: true });
+    expect(agent._partyShareState()).toMatchObject({ on: true, waiting: true });
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'party.json'), 'utf8'))).toMatchObject({ share: true });
     r = res(); await agent._partyRoute(req('GET', '/api/party'), r); expect(r.json().share).toBe(true);
     r = res(); await agent._partyRoute(req('POST', '/api/party', '{"action":"share","on":"yes"}'), r); expect(r.status).toBe(400);
@@ -958,11 +958,11 @@ describe('auto mode: end to end over a real socket (the relay in this worktree h
 describe('auto mode: the surfaces carry it', () => {
   const agentSrc = stripJs(readSource(AGENT_INDEX));
   const dash = read('packages/wolfpack-logsync/dashboard.html');
-  it('the dashboard card has the checkbox (default off), the privacy line, and an "Or share by code" section', () => {
+  it('the dashboard card has the checkbox (default off), the privacy line, and an "Or use a code" section', () => {
     expect(dash).toContain('Share with my in-game group and raid');
     expect(dash).toMatch(/id="wpPtShare"/);
     expect(dash).toMatch(/who also use Mimic/);
-    expect(dash).toMatch(/Or share by code/);
+    expect(dash).toMatch(/<h3>Or use a code<\/h3>/);
     expect(dash).toMatch(/action: 'share'/);
     expect(dash).toMatch(/s\.partyShare/);
     expect(agentSrc).toMatch(/partyShare:\s+_partyShareState\(\)/);

@@ -2431,6 +2431,7 @@
     for (var i = 0; i < list.length; i++) {
       var t = list[i];
       if (!t || norm(t.target) !== tgt || norm(t.caster) === me || !(Number(t.endsAt) > now)) continue;
+      if (Number(t.targetId) > 0 && Number(mi.target_id) > 0 && Number(t.targetId) !== Number(mi.target_id)) continue;   // another mob with the same name
       add.push({ name: t.spell, remaining_secs: Math.floor((Number(t.endsAt) - now) / 1000), total_secs: null,
         good: t.kind === 'buff' ? 1 : 0, caster: t.caster, owner: t.kind === 'charm' ? t.caster : null, may_break: !!t.may_break });
     }

@@ -70,6 +70,7 @@ catch { AGENT_VERSION = '2.2.2'; }
 // recent entries on the update manifest. test/agent-notes.test.js fails an agent bump that has no entry here.
 // ── AGENT_NOTES BEGIN ──
 const AGENT_NOTES = {
+  "4.1.53": ["New Group & raid button at the top of this page: share live numbers and timers with your group or raid, or join by code. It was on the Logsync tab.", "When you group up with sharing off, it asks once whether to share. Nothing is shared until you say yes.", "Tabs are split into groups that fit the window, so settings are no longer at the bottom of a long scroll. Suggested triggers fold by kind.", "Shared timers carry the mob's spawn ID, so two mobs with the same name keep separate timers."],
   "4.1.52": ["Plane of Time: when the gods start the Phase 2 speech, the trials card stops counting down Phase 1 and shows Phase 2's time as about an hour more, until the next hourglass message makes it exact.", "The clock now knows the phase from the speech even when your Mimic saw no hourglass message before it."],
   "4.1.51": ["Plane of Time trials: a trial ticked by another room's success message is unticked when its own room keeps fighting, and its own success message ticks it.", "When the gods start the Phase 2 speech, all five trials are ticked, also rooms no Mimic saw clear."],
   "4.1.50": ["Plane of Time Phase 3: targeting a mob from the current wave sets the wave on your Command Center card. A waiting boss counts once it is hurt or comes forward.", "Plane of Time: with several characters in the zone, the Command Center keeps the clock when you switch to a box that has not seen it yet."],
@@ -23221,6 +23222,29 @@ body.wp-overlay-mode #localpage, body.wp-feedback-mode #localpage { display:none
                    border:1px solid var(--border); border-radius:999px; padding:2px 10px; font:inherit; font-size:11px; cursor:pointer; }
 .wp-index button:hover, .wp-index button:focus-visible { border-color:var(--blue); color:var(--blue); outline:none; }
 body.wp-overlay-mode .wp-index, body.wp-feedback-mode .wp-index { display:none !important; }
+#wpTogether { width:min(640px, calc(100vw - 32px)); max-height:calc(100vh - 48px); padding:0; border:1px solid var(--border); border-radius:10px; background:var(--panel); color:var(--text); }
+#wpTogether::backdrop { background:rgba(0,0,0,.6); }
+.wp-tg { padding:16px 18px; }
+.wp-tg-top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
+.wp-tg h2 { margin:0; border:0; padding:0; font-size:17px; }
+.wp-tg h3 { margin:14px 0 4px; font-size:13px; color:var(--gold); }
+#wpTgOff { margin-top:14px; padding-top:12px; border-top:1px solid var(--border); }
+#wpTgOff > summary { cursor:pointer; color:var(--dim); font-size:13px; }
+#wpTgBtn.on { border-color:var(--green); color:var(--green); }
+#wpTgAsk { position:fixed; right:16px; bottom:16px; z-index:9990; max-width:340px; padding:12px 14px; background:var(--panel); border:1px solid var(--blue); border-radius:8px; font-size:13px; box-shadow:0 8px 30px rgba(0,0,0,.6); }
+body.wp-overlay-mode #wpTgAsk, body.wp-feedback-mode #wpTgAsk { display:none !important; }
+/* Sub-tabs (WP_PANES): the chosen chip is filled; the open group scrolls inside the page, never the page itself. */
+.wp-index button[data-pane] { font-size:13px; padding:4px 14px; }
+.wp-index button[aria-pressed="true"] { background:var(--blue); border-color:var(--blue); color:var(--bg); }
+.wp-index .wp-look { margin-left:auto; flex:none; color:var(--dim); font-size:11px; display:inline-flex; gap:4px; align-items:center; }
+.section .wp-pane-off { display:none !important; }
+@media (min-width: 701px) {
+  .section.active.wp-fit { max-height:calc(100vh - var(--wp-fit-top, 150px) - 18px); min-height:240px; overflow:auto; scrollbar-gutter:stable; }
+}
+body.wp-panes-b .section .wp-pane-off { display:block !important; height:40px; min-height:0; overflow:hidden; cursor:pointer; opacity:.8; grid-column:1/-1; }
+body.wp-panes-b .section .wp-pane-off * { pointer-events:none; }
+body.wp-panes-b .section .wp-pane-off:hover { border-color:var(--blue); opacity:1; }
+body.wp-panes-b .wp-index button[data-pane] { display:none; }
 /* A card that starts folded: its h2 sits inside the <summary>, so the panel keys, the overlay matcher and the
    hide machinery (which all read the card's h2) keep working. Opening one in a multi-column grid gives it the
    whole row. */
@@ -23596,6 +23620,7 @@ body.wp-feedback-mode > *:not(#wpFeedback):not(#wpConnError):not(script):not(sty
        title="Notices from your guild">✉<span id="wpMailDot" style="display:none;position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:var(--red,#f87171)"></span></button>
     <!-- 💬 Feedback sits beside Reload in the title row's top-right (the guild lead, 2026-10-29: "put the feedback
          button on the top right. next to the reload"); it had been at the foot of the rail since 2026-09-23. -->
+    <button id="wpTgBtn" class="wp-gear" type="button" onclick="wpTogetherOpen()" title="Share live numbers and timers with your group or raid, join by code, or keep a raid on this PC only">🐺 Group &amp; raid</button>
     <button id="wpFbBtn" class="wp-gear" title="Send a bug report or an idea to the officers — optionally with a slice of your log" onclick="wpFeedbackClick()">💬 Feedback</button>
     <button id="wpReload" class="wp-gear" title="Reload the dashboard — reconnect to the parser engine (use this if panels are blank after an update)" onclick="if(window.mimic&&window.mimic.openDashboard){window.mimic.openDashboard()}else{location.reload()}">🔄 Reload</button>
   </span></h1>
@@ -23662,7 +23687,6 @@ body.wp-feedback-mode > *:not(#wpFeedback):not(#wpConnError):not(script):not(sty
       <button data-tab="raid">⚔ Raid</button>
       <button data-tab="loot">💰 Loot</button>
       <div class="wp-rail-row"><button id="wpLocalFlags" type="button" onclick="wpOpenLocalSite('flags', event)" onauxclick="wpOpenLocalSite('flags', event)" title="Your Planes of Power flags and what each character needs next, from Zeal's PoPFlags files, #popflags replies and the Seer's recital on this PC. Nothing leaves the PC.">🗺️ PoP flags</button><button class="wp-pop" type="button" onclick="wpOpenLocalSite('flags', 'window')" title="Open PoP flags in its own window" aria-label="Open PoP flags in its own window">↗</button></div>
-      <button id="wpLocalRaid" type="button" onclick="wpRaidCodeOpen()" title="In someone else's raid? Enter their raid code: this PC keeps the raid's data to itself, tagged with the code, for six hours. The tray's Open menu has the same item.">🎟 Join a raid with a code</button>
     </div>
   </div>
   <div class="wp-rail-sec" data-sec="recap">
@@ -23707,6 +23731,15 @@ body.wp-feedback-mode > *:not(#wpFeedback):not(#wpConnError):not(script):not(sty
   <script>(function wpShowQuit(){ try { if (window.mimic && window.mimic.quitApp) document.getElementById('wpQuitBtn').style.display = ''; } catch (e) { void e; } })();</script>
 </div>
 <div id="wpPanelMenu" class="wp-menu" style="display:none"></div>
+<!-- 🐺 Group & raid (the guild lead, 2026-12-24: "a pop-up for people to join mimic groups or raids"): the one place for
+     sharing and raid codes. Opened by the title-row button, the prompt, the tray and Settings (#party, #raidcode). -->
+<dialog id="wpTogether" aria-labelledby="wpTgTitle" onclick="if (event.target === this) this.close()">
+  <div class="wp-tg">
+    <div class="wp-tg-top"><h2 id="wpTgTitle">🐺 Group &amp; raid</h2><button type="button" class="wp-btn" onclick="document.getElementById('wpTogether').close()">✕ Close</button></div>
+    <div id="wpParty"></div>
+    <details id="wpTgOff"><summary>In another guild's raid? Keep it off your own guild's record</summary><div id="wpRaidCode"></div></details>
+  </div>
+</dialog>
 <!-- .panes holds everything the rail sits beside. The nav KEEPS its class and
      its data-tab buttons, so the switcher, the Panels popover and the guided
      tour all keep working untouched - this is a layout change, not a rewrite. -->
@@ -23897,6 +23930,131 @@ function wpFoldCard(key, titleHtml, bodyHtml, opts) {
   return '<div class="card' + (opts.wide === false ? '' : ' wide') + ' wp-fold"' + (opts.index ? ' data-index="' + esc(opts.index) + '"' : '') + '>'
     + '<details ' + wpKeep(key, opts.open) + '><summary><h2>' + titleHtml + '</h2></summary>' + bodyHtml + '</details></div>';
 }
+// ── Sub-tabs on the setup pages (the guild lead, 2026-12-24: "we need to keep the config contained in a page without
+// needing to scroll. scrolls should by default be a subsection on a page") ─────────────────────────────────────────
+// A tab listed here shows ONE group of its cards at a time, and the chip row picks which. Anything still taller than the
+// window scrolls inside the group; the title and the chips stay put. Each group: [name, matchers]. A matcher is a card's
+// title as wpCardLabel cuts it, or '#id' of the card or a box around it. '*' takes every card no other group names;
+// without it, a card nobody named gets a chip of its own, so a new card can never disappear.
+// Two looks on beta until the guild lead picks (?v=a | ?v=b, or the switch at the end of the chip row): a = one group
+// shown, b = every group stacked, the closed ones cut down to their title line.
+var WP_PANES = {
+  dash: [['Now', ['*']], ['Setup', ['#wpEngine']]],
+  triggers: [['Suggested', ['🎯 Suggested triggers']], ['Personal', ['👤 Personal triggers']], ['Guild', ['#wpGuildTriggers']],
+    ['Recent and muted', ['#wpRecentFires', '#wpMutedTimers']], ['Options', ['🧹 Dispel callouts', '🗳 Timing votes', '#wpTrigSync']]],
+  voice: [['Voice', ['#wpVoice']], ['What you hear', ['#wpTrigRules', '🔊 Raid callout allow-list']], ['Loot and sounds', ['💰 Loot auction announce', '#wpSounds']]],
+  buffs: [['Active buffs', ['✨ Active buffs', '⏱ Durations']], ['Buff blocks', ['#buffblocks']]],
+  optin: [['My logs', ['Historical Log Opt-in', '#wpImported']], ['Rebuild', ['#wpRebuild', '#wpPopCapture']], ['Accounts', ['🏦 Account list for My account inventory']]],
+  diag: [['Health', ['#wpCrashReview', '#wpNetMeter', '#wpZealCard']], ['Charm and pets', ['#wpCharmDiag', '#wpWakeCap', '#wpPetBuffDiag']],
+    ['Triggers', ['#wpTriggerJournal', '#wpMechanics']], ['Zeal data', ['#wpZealExplorer', '🩺 Raw Zeal Capture']]],
+  info: [['This parser', ['*']], ['Logs and backups', ['🗂 Log archiving', '#wpBackupsCard']], ['Trigger setup', ['#wpTriggerScanCard']]],
+};
+var WP_PANE_KEY = 'wp.dash.pane', WP_PANE_LOOK_KEY = 'wp.dash.panelook';
+var _wpPanePick = (function () { try { return JSON.parse(localStorage.getItem(WP_PANE_KEY) || '{}') || {}; } catch (e) { return {}; } })();
+function wpPaneLook() {
+  var m = /[?&]v=([ab])\\b/.exec(location.search || '');
+  if (m) return m[1];
+  try { return localStorage.getItem(WP_PANE_LOOK_KEY) === 'b' ? 'b' : 'a'; } catch (e) { return 'a'; }
+}
+// Which group a card belongs to: { name, listed }. A '#id' matcher wins over a title.
+function wpPaneOf(defs, card, label) {
+  var star = null;
+  for (var i = 0; i < defs.length; i++) {
+    for (var j = 0; j < defs[i][1].length; j++) {
+      var m = defs[i][1][j];
+      if (m === '*') { star = defs[i][0]; continue; }
+      if (m.charAt(0) === '#' ? !!card.closest(m) : m === label) return defs[i][0];
+    }
+  }
+  return star || label || null;
+}
+// The open tab's groups that have something in them, in the order above, then any card nobody named.
+function wpPaneList(sec) {
+  var defs = sec && WP_PANES[sec.id];
+  if (!defs) return null;
+  var by = {}, order = defs.map(function (d) { return d[0]; }), all = sec.querySelectorAll('.card');
+  for (var i = 0; i < all.length; i++) {
+    var c = all[i];
+    if (c.parentElement.closest('.card') || c.getAttribute('data-pane') === '*') continue;   // a card inside a card; a warning that shows on every group
+    var label = wpCardLabel(c), name = wpPaneOf(defs, c, label);
+    if (!name) continue;
+    var g = by[name] || (by[name] = { name: name, cards: [], live: false });
+    if (order.indexOf(name) < 0) order.push(name);
+    g.cards.push(c);
+    if (label && !c.classList.contains('wp-hidden') && c.style.display !== 'none') g.live = true;
+  }
+  return order.map(function (n) { return by[n]; }).filter(Boolean);
+}
+// How many setup checks need a person: on the Setup chip. Nothing is counted while EverQuest is closed (logging and Zeal
+// both read as failed then, and neither is).
+function wpPaneSetupTodo() {
+  var s = window.__wpLastState;
+  if (!s) return { n: 0, first: false };
+  var rows = _setupCheckRows(s), shut = rows.some(function (r) { return r.neutral; });
+  return { n: shut ? 0 : rows.filter(function (r) { return !r.ok; }).length, first: !(s.watchedLogs || []).length };
+}
+// Show the picked group, hide the rest, and size the page to the window. Returns { list, on }, or null on a tab without groups.
+function wpPanesApply() {
+  var sec = document.querySelector('.section.active'), list = wpPaneList(sec);
+  document.body.classList.toggle('wp-paned', !!list);
+  if (!list) return null;
+  document.body.classList.toggle('wp-panes-b', wpPaneLook() === 'b');
+  var live = list.filter(function (g) { return g.live; });
+  var on = _wpPanePick[sec.id];
+  if (!live.some(function (g) { return g.name === on; })) on = sec.id === 'dash' && wpPaneSetupTodo().first ? 'Setup' : live.length ? live[0].name : null;
+  for (var i = 0; i < list.length; i++) {
+    for (var j = 0; j < list[i].cards.length; j++) {
+      var cl = list[i].cards[j].classList, off = list[i].name !== on;
+      if (cl.contains('wp-pane-off') !== off) cl.toggle('wp-pane-off', off);
+    }
+  }
+  sec.classList.add('wp-fit');
+  var top = Math.round(sec.getBoundingClientRect().top + window.pageYOffset);
+  if (top > 0 && top !== _wpFitTop) { _wpFitTop = top; document.documentElement.style.setProperty('--wp-fit-top', top + 'px'); }
+  return { list: live, on: on };
+}
+var _wpFitTop = 0;
+function wpPanePick(name) {
+  var sec = document.querySelector('.section.active');
+  if (!sec || !WP_PANES[sec.id]) return;
+  _wpPanePick[sec.id] = name;
+  try { localStorage.setItem(WP_PANE_KEY, JSON.stringify(_wpPanePick)); } catch (e) { void e; }
+  wpIndexSync();
+  sec.scrollTop = 0;
+}
+function wpPaneLookSet(v) {
+  try { localStorage.setItem(WP_PANE_LOOK_KEY, v); } catch (e) { void e; }
+  if (/[?&]v=[ab]\\b/.test(location.search || '')) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { void e; } }
+  wpIndexSync();
+}
+// Bring \`el\` into view, opening the group that holds it. False on a tab without groups (the caller scrolls the page).
+function wpPaneGo(el) {
+  var sec = document.querySelector('.section.active'), list = wpPaneList(sec);
+  if (!list || !el) return false;
+  for (var i = 0; i < list.length; i++) {
+    for (var j = 0; j < list[i].cards.length; j++) {
+      var c = list[i].cards[j];
+      if (c.contains(el) || el.contains(c)) { wpPanePick(list[i].name); el.scrollIntoView({ block: 'nearest' }); return true; }
+    }
+  }
+  return false;
+}
+// The chip row for a tab with groups. Rewritten only when something in it changed, like the plain row below.
+function wpPanesSync(el) {
+  var p = wpPanesApply();
+  if (!p) return false;
+  var todo = wpPaneSetupTodo().n, look = wpPaneLook();
+  var h = '';
+  for (var i = 0; i < p.list.length; i++) {
+    var n = p.list[i].name;
+    h += '<button type="button" data-pane="' + esc(n) + '" aria-pressed="' + (n === p.on ? 'true' : 'false') + '">' + esc(n)
+      + (n === 'Setup' && todo ? ' <b style="color:var(--orange)">' + todo + '</b>' : '') + '</button>';
+  }
+  h += '<span class="wp-look">Look <button type="button" data-look="a" aria-pressed="' + (look === 'a') + '" title="One group at a time">A</button>'
+    + '<button type="button" data-look="b" aria-pressed="' + (look === 'b') + '" title="Every group stacked, closed ones as a title line">B</button></span>';
+  if (h !== _wpIndexSig) { _wpIndexSig = h; el.innerHTML = h; el.hidden = false; wpPanesApply(); }   // again: the row's own height moves the page below it
+  return true;
+}
 // ── The pinned section index (Layout A - Triage, the guild lead, 2026-10-21) ──────────────────────────────────────
 // A sticky row of chips under the top bar, one per card on the open tab; a click scrolls to that card. Each chip's
 // name is the card's data-index when it has one, else its title (the h2's own text up to the first "(" / "—" / "·",
@@ -23932,6 +24090,7 @@ var _wpIndexSig = null;
 function wpIndexSync() {
   var el = document.getElementById('wpIndex');
   if (!el) return;
+  if (typeof wpPanesSync === 'function' && wpPanesSync(el)) return;   // a tab with groups draws its own row
   var sec = document.querySelector('.section.active');
   var list = wpIndexCards();
   var sig = list.length < 2 ? 'none' : (sec ? sec.id : '') + '|' + list.map(function (x) { return x.label; }).join('|');
@@ -23973,6 +24132,11 @@ window.addEventListener('resize', function () { try { _wpSyncTopBarHeight(); } c
 // out and evaluated by tests with no \`document\`, so nothing that touches it may sit among them.
 document.addEventListener('click', function (e) {
   var t = e.target;
+  var g = t && t.closest ? t.closest('#wpIndex button[data-pane], #wpIndex button[data-look]') : null;
+  if (g) { if (g.hasAttribute('data-look')) wpPaneLookSet(g.getAttribute('data-look')); else wpPanePick(g.getAttribute('data-pane')); return; }
+  // Look B: a closed group's title line opens it.
+  var shut = t && t.closest ? t.closest('body.wp-panes-b .wp-pane-off') : null;
+  if (shut) { e.preventDefault(); e.stopPropagation(); wpPaneGo(shut); return; }
   var b = t && t.closest ? t.closest('#wpIndex button[data-ix]') : null;
   if (b) {
     var want = b.getAttribute('data-ix'), list = wpIndexCards();
@@ -24110,6 +24274,7 @@ function wpOpenFeedback() {
   if (!card) return;
   var d = card.querySelector('details');
   if (d) d.open = true;
+  if (wpPaneGo(card)) { var ta0 = document.getElementById('wpFbText'); if (ta0) setTimeout(function () { try { ta0.focus(); } catch (e) { void e; } }, 50); return; }
   var bar = document.getElementById('wpTopBar');
   var pad = (bar ? bar.getBoundingClientRect().height : 0) + 10;
   var y = card.getBoundingClientRect().top + window.scrollY - pad;
@@ -24788,6 +24953,7 @@ function morphInto(el, html) {
   // genuinely-changed panel is rewritten. The _morph* helpers below are kept
   // unused pending a real-browser test harness.
   el.innerHTML = html;
+  if (typeof wpPanesSync === 'function' && el.classList && el.classList.contains('section') && el.classList.contains('active')) { var _top = el.scrollTop; wpIndexSync(); el.scrollTop = _top; }
   return true;
 }
 function setSectionHTML(id, html) {
@@ -28229,6 +28395,7 @@ function wpRebuildOpen() {
     var card = document.getElementById('wpRebuild');
     if (!card) { if (n < 12) setTimeout(function () { go(n + 1); }, 200); return; }
     wpRbPoll(true);
+    if (wpPaneGo(card)) return;
     var bar = document.getElementById('wpTopBar');
     var pad = (bar ? bar.getBoundingClientRect().height : 0) + 10;
     window.scrollTo({ top: Math.max(0, card.getBoundingClientRect().top + window.scrollY - pad), behavior: 'smooth' });
@@ -28733,7 +28900,7 @@ function wpPcStart() {
           function () { _wpPc.note = 'The agent did not answer.'; wpPcPoll(true); });
 }
 
-// ── 🎟 Join a raid with a code (Logsync tab, above Rebuild; the rail's "On this PC" group and the tray open it) ──
+// ── 🎟 Raid code (the second half of the Group & raid window; the tray opens it) ──
 // The guild lead, 2026-10-21: a guest in someone else's raid keeps their data on their own PC. The code is a
 // label: while it is on, this PC tags what it records with the code and HOLDS the record uploads (fights,
 // kills, loot, rolls, chat, PvP), so none of it reaches the Wolf Pack record or DKP. The live overlay streams
@@ -28775,9 +28942,8 @@ function wpRcRepaint(s) {
   var el = document.getElementById('wpRaidCode');
   if (!el) return;
   if (!document.getElementById('wpRcBody')) {
-    el.innerHTML = '<h2>🎟 Join a raid with a code</h2>'
-      + '<div class="subtle">In someone else\\'s raid? Enter the code they gave you. While it is on, what this PC records of the raid (fights, kills, loot, rolls, chat) is kept here, tagged with the code, '
-      + 'and none of it is sent to ' + wpGuildRecord() + ' or DKP. Your overlays keep working, target info, buff queue and callouts included. The pass ends by itself after 6 hours. '
+    el.innerHTML = '<div class="subtle" style="margin-top:8px">Type the code that raid gave you. <b>This shares nothing.</b> For six hours, what this PC records of the raid (fights, kills, loot, rolls, chat) stays here, tagged with the code, '
+      + 'and none of it is sent to ' + wpGuildRecord() + ' or DKP. Your overlays keep working, target info, buff queue and callouts included. '
       + 'Parses made under a code show a code badge, and GUEST on a PC that is not signed in.</div>'
       + '<div id="wpRcBody"></div><input type="file" id="wpRcFile" accept=".rmpack,application/gzip" style="display:none" onchange="wpRcMerge(this)">';
     el._wpLastHtml = null;
@@ -28786,11 +28952,7 @@ function wpRcRepaint(s) {
 }
 function renderRaidCodeCard(s) {
   wpRcRepaint(s);
-  var b = document.getElementById('wpLocalRaid');   // the rail button says so while a pass is on
-  if (b) {
-    var t = s && s.raidCode ? '🎟 Raid code · ' + s.raidCode.code : '🎟 Join a raid with a code';
-    if (b.textContent !== t) b.textContent = t;
-  }
+  wpTogetherPaint(s);
 }
 function wpRcPost(body) {
   return fetch('/api/raid-code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -28842,21 +29004,7 @@ function wpRcMerge(inp) {
     }, function () { _wpRc.note = 'The agent did not answer.'; _wpRc.tone = ''; })
     .then(function () { inp.value = ''; wpRcRefresh(); });
 }
-// The rail's "Join a raid with a code" and the tray's: the Logsync tab, scrolled to the card.
-function wpRaidCodeOpen() {
-  var tab = document.querySelector('.nav button[data-tab="optin"]');
-  if (tab && !tab.classList.contains('active')) tab.click();
-  var go = function (n) {
-    var card = document.getElementById('wpRaidCode');
-    if (!card) { if (n < 12) setTimeout(function () { go(n + 1); }, 200); return; }
-    var bar = document.getElementById('wpTopBar');
-    var pad = (bar ? bar.getBoundingClientRect().height : 0) + 10;
-    window.scrollTo({ top: Math.max(0, card.getBoundingClientRect().top + window.scrollY - pad), behavior: 'smooth' });
-    var inp = document.getElementById('wpRcCode');
-    if (inp) { try { inp.focus(); } catch (e) { void e; } }
-  };
-  go(0);
-}
+function wpRaidCodeOpen() { wpTogetherOpen('code'); }
 // #raidcode opens the card — the tray's "Join a raid with a code" item loads the dashboard with that hash, as #myparses does.
 (function () {
   function go() {
@@ -28868,7 +29016,7 @@ function wpRaidCodeOpen() {
   window.addEventListener('hashchange', go);
 })();
 
-// ── 🐺 Raid Mimic party (Logsync tab, above the raid code; the tray's "Raid Mimic party…" opens it) ──
+// ── 🐺 Raid Mimic party (the first half of the Group & raid window; the tray's "Raid Mimic party…" opens it) ──
 // Raiders who join one party code share their numbers live: every Mimic publishes its own and gets back ONE merged
 // view (per player the highest value anyone saw, never a sum), which the DPS HUD shows as its Party view. Free for
 // everyone (DECISIONS §588); the tier shows only as a small tag. The state lives in the agent (GET/POST /api/party,
@@ -28905,7 +29053,7 @@ function wpPtAutoHtml(s, p) {
 }
 function wpPtHtml(s) {
   var p = s && s.partyView;
-  var h = wpPtAutoHtml(s, p) + '<div class="dim" style="font-size:12px;margin-top:10px">Or share by code</div>';
+  var h = wpPtAutoHtml(s, p) + '<h3>Or use a code</h3><div class="dim" style="font-size:12px">For people who are not in your group or raid. One of you creates it, the rest type it in.</div>';
   var inParty = p && p.mode !== 'auto' && (p.status === 'joined' || p.status === 'connecting' || p.status === 'reconnecting' || p.status === 'paused');
   if (inParty) {
     h += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0">';
@@ -28941,11 +29089,10 @@ function wpPtRepaint(s) {
   var el = document.getElementById('wpParty');
   if (!el) return;
   if (!document.getElementById('wpPtBody')) {
-    el.innerHTML = '<h2>🐺 Raid Mimic party</h2>'
-      + '<div class="subtle">Share your numbers live with the people you play with: automatically with your in-game group and raid, or by a party code that one of you creates and the rest join. '
-      + 'Each Mimic sends its own damage, healing, damage taken, threat, target and group health, and gets back one merged list, the highest value anyone saw for each player, never added together. '
-      + 'It sends only during a fight or while you are in a group or raid, and nothing else leaves your PC. Needs Mimic signed in with Discord.</div>'
-      + '<div id="wpPtBody"></div>';
+    el.innerHTML = '<div class="subtle">Everyone in it sees one merged list: damage, healing, damage taken, threat, target and group health, plus the buffs, debuffs and charms each of you cast. Free, any guild. Needs Mimic signed in with Discord.</div>'
+      + '<div id="wpPtBody"></div>'
+      + '<details ' + wpKeep('party|sends') + ' style="margin-top:4px"><summary class="dim" style="cursor:pointer;font-size:12px">What it sends</summary><div class="dim" style="font-size:12px;margin-top:4px">'
+      + 'Your own numbers and the timers you cast, only during a fight or while you are in a group or raid. For each player the list shows the highest value anyone saw, never added together. No chat, tells, loot or log text is sent.</div></details>';
     el._wpLastHtml = null;
   }
   morphInto(document.getElementById('wpPtBody'), wpPtHtml(s));
@@ -28974,20 +29121,56 @@ function wpPtCopy() {
   var done = function (ok) { _wpPt.note = ok ? 'Copied ' + code + '.' : 'Could not copy; select the code and copy it.'; _wpPt.tone = ok ? 'ok' : ''; wpPtRefresh(); };
   try { navigator.clipboard.writeText(code).then(function () { done(true); }, function () { done(false); }); } catch (e) { done(false); }
 }
-// The tray's "Raid Mimic party…": the Logsync tab, scrolled to the card.
-function wpPartyOpen() {
-  var tab = document.querySelector('.nav button[data-tab="optin"]');
-  if (tab && !tab.classList.contains('active')) tab.click();
-  var go = function (n) {
-    var card = document.getElementById('wpParty');
-    if (!card) { if (n < 12) setTimeout(function () { go(n + 1); }, 200); return; }
-    var bar = document.getElementById('wpTopBar');
-    var pad = (bar ? bar.getBoundingClientRect().height : 0) + 10;
-    window.scrollTo({ top: Math.max(0, card.getBoundingClientRect().top + window.scrollY - pad), behavior: 'smooth' });
-    var inp = document.getElementById('wpPtCode');
-    if (inp) { try { inp.focus(); } catch (e) { void e; } }
-  };
-  go(0);
+function wpPartyOpen() { wpTogetherOpen('party'); }
+// ── 🐺 The Group & raid window, its title-row button, and the one question it asks ──
+function wpTogetherOpen(which) {
+  var d = document.getElementById('wpTogether');
+  if (!d) return;
+  wpTogetherAskDone();
+  if (which === 'code') document.getElementById('wpTgOff').open = true;
+  if (!d.open) d.showModal();
+  wpPtRefresh(); wpRcRefresh();
+  var inp = document.getElementById(which === 'code' ? 'wpRcCode' : 'wpPtShare');
+  if (inp) { try { inp.focus(); } catch (e) { void e; } }
+}
+var WP_TG_ASK_KEY = 'wp.together.ask', WP_TG_ASK_REST_MS = 14 * 86400000;
+function wpTogetherLabel(s) {
+  var p = s && s.partyView;
+  if (s && s.raidCode) return '🎟 Raid code · ' + s.raidCode.code;
+  if (p && p.status === 'joined') return '🐺 Group & raid · ' + (p.members || 1) + ' sharing';
+  return '🐺 Group & raid' + (s && s.partyShare && s.partyShare.on ? ' · on' : '');
+}
+// Ask only when the answer would do something: in a group or raid, signed in, sharing off, no party or raid code running, and
+// not asked in the last two weeks. Sharing never turns itself on.
+function wpTogetherAskDue(s, askedAt, now) {
+  var sh = s && s.partyShare;
+  return !!(sh && !sh.on && sh.can && sh.people > 1 && !s.partyView && !s.raidCode && !(askedAt > now - WP_TG_ASK_REST_MS));
+}
+function wpTogetherAskDone() {
+  var t = document.getElementById('wpTgAsk');
+  if (t) { t.remove(); try { localStorage.setItem(WP_TG_ASK_KEY, String(Date.now())); } catch (e) { void e; } }
+}
+function wpTogetherAskYes() { wpTogetherAskDone(); wpPtShare(true); }
+function wpTogetherPaint(s) {
+  var b = document.getElementById('wpTgBtn');
+  if (b) {
+    var t = wpTogetherLabel(s);
+    if (b.textContent !== t) b.textContent = t;
+    b.classList.toggle('on', t !== '🐺 Group & raid');
+  }
+  var at = 0;
+  try { at = Number(localStorage.getItem(WP_TG_ASK_KEY)) || 0; } catch (e) { at = Date.now(); }   // no storage: it could never remember a "no", so it never asks
+  var due = wpTogetherAskDue(s, at, Date.now()), card = document.getElementById('wpTgAsk');
+  if (!due) { if (card) card.remove(); return; }
+  if (card || document.getElementById('wpTourOffer') || document.getElementById('wpTogether').open) return;
+  card = document.createElement('div');
+  card.id = 'wpTgAsk';
+  card.innerHTML = '<b>You are in a ' + (s.partyShare.people > 6 ? 'raid' : 'group') + '. Share live numbers and timers with them?</b>'
+    + '<div class="dim" style="font-size:12px;margin:5px 0 9px">Only people in it who also share can see them. It turns itself on and off as you group up, and you can stop it any time.</div>'
+    + '<button type="button" class="wp-btn pri" onclick="wpTogetherAskYes()">Share</button> '
+    + '<button type="button" class="wp-btn" onclick="wpTogetherOpen()">Tell me more</button> '
+    + '<button type="button" class="wp-btn" onclick="wpTogetherAskDone()">Not now</button>';
+  document.body.appendChild(card);
 }
 // #party opens the card, the way #raidcode does.
 (function () {
@@ -33422,7 +33605,7 @@ function renderOptin(o) {
   const bigLogs = _wpBigLogs(o.files);
   if (bigLogs.length) {
     const red = (bigLogs[0].sizeBytes || 0) >= WP_LOG_BIG_BYTES;
-    h += '<div class="card wide" id="wpBigLogs" style="border-color:' + (red ? '#a06628' : 'var(--border)') + '">' +
+    h += '<div class="card wide" id="wpBigLogs" data-pane="*" style="border-color:' + (red ? '#a06628' : 'var(--border)') + '">' +
          '<h2 style="color:' + (red ? 'var(--orange)' : 'var(--gold)') + '">' +
            (red ? '&#9888; Your EverQuest log is very large' : '&#128452; Your EverQuest log is getting large') + '</h2>' +
          '<div class="subtle">EverQuest never trims its own log, and the game gets slow on multi-gigabyte ones — ' +
@@ -33448,8 +33631,6 @@ function renderOptin(o) {
   // 🔁 Rebuild from my logs (the guild lead, 2026-10-21): its own placeholder, filled by renderRebuildCard, so the
   // progress it shows does not rewrite this whole tab every poll.
   wpRebuildSetFiles(o);
-  h += '<div id="wpParty" class="card wide"></div>';   // 🐺 Raid Mimic party: filled by renderPartyCard
-  h += '<div id="wpRaidCode" class="card wide"></div>';   // 🎟 Join a raid with a code: filled by renderRaidCodeCard
   h += '<div id="wpRebuild" class="card wide"></div>';
   h += '<div id="wpPopCapture" class="card wide"></div>';   // 📥 Capture latest PoP flags, Seer and Maelin messages: filled by renderPopCaptureCard
 
@@ -34028,6 +34209,7 @@ function wpTourShow(i) {
     }
     var vh = window.innerHeight;
     if (target) {
+      if (!target.classList.contains('section')) wpPaneGo(target);
       target.scrollIntoView({ block: 'start' });
       var r = target.getBoundingClientRect();
       var h = Math.min(r.height, vh * 0.45);   // clamp whole-page sections to a top slice
@@ -34112,7 +34294,7 @@ document.querySelectorAll('.nav button[data-tab]').forEach(b => b.addEventListen
     if ((location.hash || '').toLowerCase() !== '#buffblocks') return;
     var btn = document.querySelector('.nav button[data-tab="buffs"]');
     if (btn) btn.click();
-    setTimeout(function () { var c = document.getElementById('wpBuffBlocks'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'start' }); }, 250);
+    setTimeout(function () { var c = document.getElementById('wpBuffBlocks'); if (c && !wpPaneGo(c) && c.scrollIntoView) c.scrollIntoView({ block: 'start' }); }, 250);
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { void e; }
   }
   go();
@@ -35449,6 +35631,7 @@ async function dismissTopDamage(key) {
           var cards = Array.prototype.slice.call(document.querySelectorAll(".section .card"));
           for (var i=0;i<cards.length;i++){
             if (panelKeyFor(cards[i]) === k){
+              wpPaneGo(cards[i]);
               cards[i].scrollIntoView({ behavior: "smooth", block: "center" });
               cards[i].classList.add("wp-drop-target");
               setTimeout(function(){ cards[i].classList.remove("wp-drop-target"); }, 1500);
@@ -37533,6 +37716,7 @@ function wpTrigApplyForm(base, f) {
     editing = { id: id, row: row };
     applyEditUi();
     var panel = document.getElementById('trigEditorPanel');
+    if (panel && typeof wpPaneGo === 'function') wpPaneGo(panel);
     if (panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
     var nameEl = document.getElementById('trigNewName');
     if (nameEl && nameEl.focus) { try { nameEl.focus(); } catch (e) { void e; } }
@@ -37909,6 +38093,7 @@ function wpTrigApplyForm(base, f) {
     var msg = document.getElementById('trigAddMsg');
     if (msg) { msg.textContent = 'Copied from ' + (cfg.from === 'suggested' ? 'a suggested alert' : 'guild trigger') + ' — review, hear it with Preview, and click "Add trigger" to save your personal copy.'; msg.style.color = 'var(--blue)'; }
     var panel = document.getElementById('trigEditorPanel');
+    if (panel && typeof wpPaneGo === 'function') wpPaneGo(panel);
     if (panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
     var nameEl = document.getElementById('trigNewName');
     if (nameEl && nameEl.focus) { try { nameEl.focus(); } catch (e) { void e; } }
@@ -38144,7 +38329,7 @@ function wpTrigApplyForm(base, f) {
           var dgBtn = document.querySelector('.nav button[data-tab="diag"]');
           if (dgBtn) dgBtn.click();
           var j = document.getElementById('wpTriggerJournal');
-          if (j) j.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          if (j && !wpPaneGo(j)) j.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
     };
     [section, document.getElementById('fights'), document.getElementById('replay')].forEach(function(host){
@@ -38264,14 +38449,15 @@ function wpTrigApplyForm(base, f) {
   function groupHtml(category, label, items){
     if (!items || items.length === 0) return '';
     var rows = items.map(rowHtml).join('');
-    return '<div style="margin-top:8px"><div style="font-size:11px;color:var(--dim);margin-bottom:3px">' + label + '</div>'
+    var on = items.filter(onFor).length;
+    return '<details ' + wpKeep('trig|suggested|' + category, category === 'timer') + ' style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;margin-bottom:3px"><b>' + label + '</b> <span class="dim">' + on + ' of ' + items.length + ' on</span></summary>'
          + '<table style="width:100%;font-size:12px;border-collapse:collapse;background:rgba(255,255,255,0.02);border-radius:4px"><tr style="color:var(--dim);font-size:10px;border-bottom:1px solid var(--border)">'
          + '<th style="padding:3px 6px;text-align:left;width:24px">on</th>'
          + '<th style="padding:3px 6px;text-align:left">cat</th>'
          + '<th style="padding:3px 6px;text-align:left">trigger</th>'
          + '<th style="padding:3px 6px;text-align:center;width:60px">TTS</th>'
          + '<th style="padding:3px 6px;text-align:left"></th>'
-         + '</tr>' + rows + '</table></div>';
+         + '</tr>' + rows + '</table></details>';
   }
   async function fetchAndRender(){
     if (!listEl) return;
@@ -79247,7 +79433,7 @@ const PARTY_BACKOFF_MS = [1000, 2000, 5000, 10_000, 20_000, 30_000, 60_000];
 const PARTY_CODE_RX = /^[2-9A-HJKMNP-Z]{6}$/;
 const PARTY_NAME_RX = /^[A-Za-z']{1,24}$/;
 // Shared timers (relay 1.1.0, apps/raidmimic-relay/lib.js): the same kinds, caps and target pattern the relay validates with.
-const PARTY_TIMER_KINDS = ['buff', 'debuff', 'charm'], PARTY_MAX_TIMERS = 100, PARTY_MAX_SPELL = 60;
+const PARTY_TIMER_KINDS = ['buff', 'debuff', 'charm'], PARTY_MAX_TIMERS = 100, PARTY_MAX_SPELL = 60, PARTY_MAX_SPAWN_ID = 65535;   // a spawn id is 16 bits on the wire
 const PARTY_TIMER_MAX_MS = { buff: 20 * 60_000, debuff: 20 * 60_000, charm: 3 * 3600_000 };
 const PARTY_TARGET_RX = /^[A-Za-z0-9 '`-]{1,64}$/;
 const PARTY_MAX_ROWS = 80, PARTY_MAX_TEXT = 120, PARTY_MAX_FIRES = 20, PARTY_MAX_NUM = 1e12, PARTY_MAX_FRAME = 32 * 1024;
@@ -79486,6 +79672,8 @@ function partyCcFrom(st, now = Date.now()) {
   if (rz.length) { out.rez = rz; any = true; }
   return any ? out : null;
 }
+// A Zeal spawn id fit to share, or 0. 0 is also Zeal's "no target".
+function _partySpawnId(v) { const n = Number(v); return Number.isInteger(n) && n > 0 && n <= PARTY_MAX_SPAWN_ID ? n : 0; }
 function partyBuildPub(src, now = Date.now()) {
   const out = { type: 'pub' };
   const rows = [];
@@ -79522,7 +79710,9 @@ function partyBuildPub(src, now = Date.now()) {
       if (!t || !PARTY_TIMER_KINDS.includes(t.kind) || !spell || spell.length > PARTY_MAX_SPELL || !PARTY_TARGET_RX.test(target) || !PARTY_NAME_RX.test(caster)) continue;
       if (src.character && caster !== src.character) continue;
       if (!Number.isFinite(endsAt) || endsAt <= now) continue;
-      tm.push({ kind: t.kind, spell, target, caster, endsAt: Math.round(Math.min(endsAt, now + PARTY_TIMER_MAX_MS[t.kind])), may_break: t.may_break === true });
+      const row = { kind: t.kind, spell, target, caster, endsAt: Math.round(Math.min(endsAt, now + PARTY_TIMER_MAX_MS[t.kind])), may_break: t.may_break === true };
+      if (_partySpawnId(t.targetId)) row.targetId = _partySpawnId(t.targetId);   // relay 1.5.0; an older relay leaves it out and keeps the row
+      tm.push(row);
     }
     tm.sort((a, b) => a.endsAt - b.endsAt || (a.spell < b.spell ? -1 : 1));
     out.timers = tm.slice(0, PARTY_MAX_TIMERS);
@@ -79808,7 +79998,7 @@ function _partyOwnTimers(ch, now) {
       if (e && (Number(e.durf) === 50 || Number(e.durf) === 51)) continue;
       const endsAt = b.landed_at + b.dur_ticks * 6000;
       if (endsAt <= now) continue;
-      out.push({ kind: _spellGood(b.name) === 1 ? 'buff' : 'debuff', spell: b.name, target: b.target_name || tk, caster: ch, endsAt, may_break: false });
+      out.push({ kind: _spellGood(b.name) === 1 ? 'buff' : 'debuff', spell: b.name, target: b.target_name || tk, targetId: b.target_id || undefined, caster: ch, endsAt, may_break: false });
     }
   }
   for (const c of _charmTickTracker.values()) {
@@ -79816,7 +80006,7 @@ function _partyOwnTimers(ch, now) {
     if (!(c.duration_sec > 0) || !(c.started_at > 0)) continue;
     const endsAt = c.started_at + c.duration_sec * 1000;
     if (endsAt <= now) continue;
-    out.push({ kind: 'charm', spell: c.charm_spell || 'Charm', target: c.pet, caster: ch, endsAt, may_break: true });
+    out.push({ kind: 'charm', spell: c.charm_spell || 'Charm', target: c.pet, targetId: c.pet_id || undefined, caster: ch, endsAt, may_break: true });
   }
   return out;
 }
@@ -79903,7 +80093,9 @@ function _partyStateForDashboard() {
 // The setting alone, for the dashboard card (partyView is null while idle). `waiting`: on, and no group or raid to share with yet.
 function _partyShareState() {
   const on = !!(_partyClientInst && _partyClientInst.status().share);
-  return { on, waiting: on && _partyClientInst.status().status === 'off' };
+  // `people`: how many are in this character's group or raid, itself included; `can`: nothing on this PC stops sharing. The
+  // dashboard asks once only when both say an answer would do something.
+  return { on, waiting: on && _partyClientInst.status().status === 'off', people: (_partyMembers() || []).length, can: !_partyBlocked() };
 }
 // Returns true when it answered. Called from the dashboard router, after the local guard.
 async function _partyRoute(req, res) {

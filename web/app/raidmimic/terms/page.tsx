@@ -4,14 +4,12 @@
 //
 // ⚠ Deliberately NO governing-law or venue clause. Which jurisdiction's law and courts apply is a lawyer's call, and a
 // guessed one is worse than none. test/legal-pages.test.js holds that the words are not on the page.
-// ⚠ Payments are not live (no billing code exists): the Pro section says "coming" and nothing is charged. Say it until it is
-// not true. Version/date: web/lib/legal.ts. Changing the terms in a way people should agree to again means a new TERMS_VERSION.
+// ⚠ Nothing is sold (the guild lead, 2026-12-24) and no billing code exists. Version/date: web/lib/legal.ts. Changing the terms in a way people should agree to again means a new TERMS_VERSION.
 import { headers } from 'next/headers';
 import type { Metadata } from 'next';
 import { isRaidmimicHost, raidmimicSeo } from '@/lib/raidmimicHost';
 import { CONTACT_EMAIL, CONTACT_HREF, LEGAL_META, MIN_AGE, TERMS_VERSION, YOUR_DATA_PATH, legalPaths } from '@/lib/legal';
 import { REPO_URL, RIGHTS_NOTICE } from '@/lib/raidmimicLanding';
-import { GUILD_PRICE_SENTENCE } from '@/lib/raidmimicStory';
 import { B, Bullets, LEGAL_LINK, LegalShell, Section } from '../_legal/LegalParts';
 
 export function generateMetadata(): Metadata {
@@ -53,25 +51,19 @@ export default function RaidmimicTermsPage() {
             game can change under it. Do not lean on it for anything that matters outside a game.
           </li>
           <li>
-            <B>Hosting other guilds is coming.</B> Today one guild, Wolf Pack, runs on the platform.
+            <B>Live group and raid sharing.</B> A free service we run for now, for people running Mimic.
+          </li>
+          <li>
+            <B>A guild’s own website.</B> A guild that wants one runs it itself from the open-source code. Guilds already
+            started on raidmimic.com keep working, with fights kept there about 9 days.
           </li>
         </Bullets>
       </Section>
 
-      <Section title="Pro plans and billing">
-        <p><B>Payments are coming. Nothing is charged today, and nothing here bills you until billing opens.</B> When it does:</p>
-        <Bullets>
-          <li><B>Pro · Guild</B> is {GUILD_PRICE_SENTENCE}, monthly only. Registering a guild is free; only hosting is paid.</li>
-          <li>It renews every month until you cancel.</li>
-          <li><B>Cancel any time, in one click.</B> You keep Pro until the end of the month you have paid for.</li>
-          <li>A price change takes effect at a renewal after we have told you, never in the middle of a paid month. That includes
-            an early-bird price moving to the list price.</li>
-          <li>
-            Going back to Free keeps parse totals for 60 days and the last 7 days in full; anything older goes. Write to us if
-            you want a guild’s records removed. There are no refunds: see the{' '}
-            <a href={p.refunds} className={LEGAL_LINK}>Refunds page</a>.
-          </li>
-        </Bullets>
+      <Section title="What it costs">
+        <p>
+          <B>Nothing is sold.</B> We do not charge for anything here. Write to us if you want a guild’s records removed.
+        </p>
       </Section>
 
       <Section title="Accounts and guilds">

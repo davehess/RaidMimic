@@ -4,12 +4,12 @@
 //   - web/lib/legal.ts: the contact address, the terms version and date, the minimum age, and where the pages live per host;
 //   - the three Raid Mimic pages (privacy, terms, refunds) and wolfpack.quest/terms exist, name themselves (the tab AND the
 //     Discord card, web/lib/pageMeta.ts), and are served on the raidmimic hosts by the REAL middleware;
-//   - the words that must be there ("coming" for payments and self-serve delete, the AI-training promise, the age floor) and
+//   - the words that must be there ("nothing is sold", self-serve delete, the AI-training promise, the age floor) and
 //     the words that must NOT be (a governing-law or venue clause, placeholder text);
 //   - the terms-acceptance record: the migration (RLS on, no policies, the key), the helper (fail-open, one row per version),
 //     and both sign-in callbacks calling it after the session is good and without letting its result gate sign-in;
 //   - the agreement line next to every sign-up button on the raidmimic surfaces, the "Animated with AI tools" label, the
-//     renewal line under the Pro Guild price, the footer links, the sitemap.
+//     footer links, the sitemap.
 //
 // Source-text assertions run over COMMENT-STRIPPED source (CLAUDE.md "comments satisfy text assertions"); behaviour is run, not
 // read, wherever it can be. Root tests must not need react or next (DECISIONS §501), so pages are read as text.
@@ -24,7 +24,7 @@ import * as L from '../web/lib/legal.ts';
 import { metaForPath } from '../web/lib/pageMeta.ts';
 import { recordTermsAcceptance, termsAcceptanceRow } from '../web/lib/termsAcceptance.ts';
 import { raidmimicLandingTarget, raidmimicSeo } from '../web/lib/raidmimicHost.ts';
-import { STORY_WORDS, GUILD_PRICE } from '../web/lib/raidmimicStory.ts';
+import { STORY_WORDS } from '../web/lib/raidmimicStory.ts';
 
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const code = (rel) => stripJs(read(rel));
@@ -124,18 +124,13 @@ describe('what the pages must say', () => {
     expect(src).toMatch(/href=\{YOUR_DATA_PATH\}/);
     expect(src).toMatch(/Anything else/);
   });
-  it('terms: free tier, Pro billing (monthly, renews, cancel in one click, keep Pro to the paid month’s end, payments coming), acceptable use, the fan-site notice, AGPL, lock-out, as-is, age', () => {
+  it('terms: nothing is sold, live sharing for now, own site run by the guild, acceptable use, the fan-site notice, AGPL, lock-out, as-is, age', () => {
     const src = code(PAGES.terms);
-    expect(src).toMatch(/Payments are coming\. Nothing is charged today/);
-    expect(src).toMatch(/monthly only/i);
-    expect(src).not.toMatch(/first month/i);   // no free month since 2026-11-17 (§612)
-    expect(src).toMatch(/Registering a guild is free; only hosting is paid/);
-    expect(src).toMatch(/renews every month until you cancel/i);
-    expect(src).toMatch(/Cancel any time, in one click/);
-    expect(src).toMatch(/keep Pro until the end of the month you have paid for/);
-    expect(src).toMatch(/\{GUILD_PRICE_SENTENCE\}/);
-    expect(GUILD_PRICE).toBe(5);
-    expect(src).toMatch(/early-bird price moving to the list price/);   // the guild lead, 2026-11-18: raise it if it blows the budget
+    expect(src).toMatch(/Nothing is sold\./);
+    expect(src).toMatch(/A free service we run for now/);
+    expect(src).toMatch(/runs it itself from the open-source code/);
+    expect(src).toMatch(/keep working, with fights kept there about 9 days/);
+    expect(src).not.toMatch(/\bPro\b|renews|early.?bird|a month|cancel any time|Payments are/i);
     expect(src).toMatch(/What you must not do/);
     expect(src).toMatch(/Scrape the service/);
     expect(src).toMatch(/\{RIGHTS_NOTICE\}/);
@@ -150,19 +145,12 @@ describe('what the pages must say', () => {
     expect(mod.RIGHTS_NOTICE).toMatch(/registered trademark of Daybreak Game Company LLC/);
     expect(code(PAGES.terms)).toMatch(/import \{[^}]*RIGHTS_NOTICE[^}]*\} from '@\/lib\/raidmimicLanding'/);
   });
-  it('refunds: payments are not live at the top, monthly only, no free month, cancel any time, no refunds (§651, pick A), how to ask', () => {
+  it('refunds: one short statement that nothing is sold, with who to write to', () => {
     const src = code(PAGES.refunds);
-    expect(src.indexOf('Payments are not live yet.')).toBeGreaterThan(-1);
-    expect(src.indexOf('Payments are not live yet.')).toBeLessThan(src.indexOf('How billing works'));
-    expect(src).toMatch(/Monthly only/);
-    expect(src).not.toMatch(/first month/i);
-    expect(src).toMatch(/Cancel any time, in one click/);
-    expect(src).toMatch(/keep Pro until the end of the month you have paid for/);
-    expect(src).toMatch(/There are no refunds\./);
-    expect(src).not.toMatch(/within 7 days|get that charge back|money back|the law where you live|full refunds/i);
+    expect(src).toMatch(/We do not charge for anything\./);
+    expect(src).not.toMatch(/\bPro\b|renews|monthly|there are no refunds|within 7 days|money back|the law where you live/i);
     expect(src).toMatch(/CONTACT_EMAIL/);
-    expect(L.LEGAL_META.refunds.description).toMatch(/no refunds/);
-    expect(L.LEGAL_META.refunds.description).not.toMatch(/7 days/);
+    expect(L.LEGAL_META.refunds.description).toMatch(/sells nothing/);
   });
   it('NO governing-law, venue or jurisdiction clause on any page (that is a lawyer’s call), and no placeholder text', () => {
     const t = legalText();
@@ -418,9 +406,9 @@ describe('the agreement line', () => {
     expect(s).toMatch(/label=\{W\.signUp\}[^\n]*\/><\/div>\s*<AgreeLine onHost=\{onHost\} \/>/);
     expect(s).toMatch(/import AgreeLine from '@\/components\/AgreeLine'/);
   });
-  it('sits right under the Pro Guild sign-up button in the pricing tiles', () => {
+  it('sits right under the sign-up button in the free tile', () => {
     const s = code('web/app/raidmimic/_landing/StoryParts.tsx');
-    expect(s).toMatch(/<SignUp className=\{`\$\{PRIMARY_BTN\} w-full`\} \/>\s*<AgreeLine onHost=\{onHost\} \/>/);
+    expect(s).toMatch(/<SignUp className=\{`\$\{PRIMARY_BTN\} mt-2 w-full`\} \/>\s*<AgreeLine onHost=\{onHost\} \/>/);
   });
   it('sits under the "Continue with Discord" button on the sign-in page: raidmimic host and Wolf Pack (pointing at Wolf Pack’s own /privacy)', () => {
     const s = code('web/app/auth/signin/page.tsx');
@@ -442,13 +430,6 @@ describe('the landing page additions', () => {
     const v = code('web/app/raidmimic/_landing/StoryVideo.tsx');
     expect(v).toMatch(/<span data-story-ai [^>]*>\{W\.aiLabel\}<\/span>/);
     expect(v.indexOf('data-story-ai')).toBeGreaterThan(v.indexOf('data-story-controls'));
-  });
-  it('under the Pro Guild price: "Renews monthly until you cancel · cancel any time · no refunds", linked to the refunds page', () => {
-    expect(`${STORY_WORDS.renews} ${STORY_WORDS.refunds}`).toBe('Renews monthly until you cancel · cancel any time · no refunds');
-    const s = code('web/app/raidmimic/_landing/StoryParts.tsx');
-    expect(s).toMatch(/\{t\.id === 'guild' && \(\s*<p data-renewal [^>]*>\{W\.renews\} <a href=\{legal\.refunds\}>\{W\.refunds\}<\/a><\/p>/);
-    expect(s.indexOf('data-renewal')).toBeGreaterThan(s.indexOf('{t.note}'));
-    expect(s.indexOf('data-renewal')).toBeLessThan(s.indexOf('t.points.map'));
   });
   it('the footer carries Privacy · Security · Terms · Refunds · Contact, from the shared component, and the page passes the host through', () => {
     const f = code('web/app/raidmimic/_landing/Parts.tsx');

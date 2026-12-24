@@ -16,7 +16,7 @@ Nothing until you sign in. After that, see [Privacy](Privacy). Officer, group, c
 Yes. Mimic can offer to import their triggers.
 
 **Is it free?**
-Yes. Mimic is free and open source. Hosting for a guild is the paid part, and payments are not live yet. See [Running it for your guild](Running-it-for-your-guild).
+Yes. Mimic is free and open source, and so is live group and raid sharing, which we run for now. A guild that wants its own website runs it itself. See [Running it for your guild](Running-it-for-your-guild).
 
 **How do I stop it starting with Windows?**
 Tray menu, Behaviour, **Start with Windows**.

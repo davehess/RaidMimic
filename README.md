@@ -104,7 +104,7 @@ See the site without signing in:
 - [wolfpack.quest/pop/events](https://wolfpack.quest/pop/events): Planes of Power event pages.
 - [raidmimic.com/demo/raid](https://raidmimic.com/demo/raid): a click-through of an invented guild.
 
-Wolf Pack was the first guild to run the server side. You can run your own for free, or have one hosted: [free, Pro and self-hosting](docs/setup/pricing.md), [what it costs to run](https://raidmimic.com/costs).
+Wolf Pack was the first guild to run the server side. You can run your own for free: [free and self-hosting](docs/setup/pricing.md), [what it costs to run](https://raidmimic.com/costs).
 
 ---
 
@@ -119,7 +119,7 @@ Running a guild?
 - [Discord bot setup](docs/setup/discord-bot.md): install, channel layout, deployment, permissions.
 - [Parser setup](docs/setup/parser.md): stream a log without Mimic.
 - [Bot commands](docs/setup/commands.md)
-- [Free, Pro and self-hosting](docs/setup/pricing.md) and [`docs/SELFHOSTING.md`](docs/SELFHOSTING.md)
+- [Free and self-hosting](docs/setup/pricing.md) and [`docs/SELFHOSTING.md`](docs/SELFHOSTING.md)
 - Contributors: [`CLAUDE.md`](CLAUDE.md) is the architecture map and release playbook.
 
 Timer data from [PQDI.cc](https://www.pqdi.cc/instances). If this saves your raid some grief, you can [buy the maintainer a coffee](https://ko-fi.com/davehess).
@@ -129,8 +129,8 @@ Timer data from [PQDI.cc](https://www.pqdi.cc/instances). If this saves your rai
 ## License
 
 **Free and open source under the GNU Affero General Public License v3 or later
-(AGPL-3.0-or-later).** Run it for your guild for free, no time limit. Hosting is
-what is paid; the software is not for sale.
+(AGPL-3.0-or-later).** Run it for your guild for free, no time limit. The
+software is not for sale.
 
 If you modify it and let other people use your version **over a network**, you
 must offer them your source (AGPL **§13**). Hosting a modified version

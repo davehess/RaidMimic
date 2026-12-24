@@ -10,7 +10,7 @@ export type FightsGuild = { guild_id: string; display_name: string; plan: string
 // DECISIONS §733: a Commons (free) guild's fights are kept 9 days (tuning key hub_free_keep_days, default 9).
 // The web has no tuning reader, so the default is spelled out here; change both together.
 export const HUB_FREE_KEEP_DAYS = 9;
-export const FREE_PLAN_LINE = `Free plan: fights are kept ${HUB_FREE_KEEP_DAYS} days.`;
+export const FREE_PLAN_LINE = `Fights are kept here ${HUB_FREE_KEEP_DAYS} days.`;
 
 export async function memberGuild(slug: string, discordId: string | null): Promise<FightsGuild | null> {
   if (!discordId) return null;

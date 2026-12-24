@@ -116,7 +116,7 @@ export const DOORS: Door[] = [
   },
   {
     id: 'guild', label: 'Door 2 · My guild raids together', name: 'Guild', head: 'One picture of the night', tone: 'hub',
-    story: 'Your raiders start on their own, free. When enough of them run it, a guild hub adds them up.',
+    story: 'Run Mimic together and your group or raid shares live numbers for free. Reviews and replays need your guild’s own server.',
     points: [
       'Raid review and parses merged from every log',
       'Command Center and a hail board for the whole raid',
@@ -132,7 +132,7 @@ export const DOORS: Door[] = [
     points: [
       'Free software; the hosting bill is yours',
       'About a day of work to stand it up today',
-      'Hosting it for you is coming, at cost',
+      'Your guild’s own website, bot and history',
     ],
     next: 'Read the self-hosting guide',
     nextNote: 'On GitHub',

@@ -37,6 +37,18 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    key: 'raidmimic-nothing-sold-2026-12-24',
+    title: 'Raid Mimic: no paid plan',
+    version: 'Web',
+    date: '2026-12-24',
+    headline: 'Nothing on Raid Mimic is sold. Mimic and live sharing are free, and a guild website you run yourself.',
+    features: [
+      { name: 'Live sharing, free', blurb: 'People running Mimic can share live numbers and timers in a group or raid, on any guild. We run it for the server, for now.' },
+      { name: 'Your own guild site', blurb: 'For your guild\'s own website, bot and history, run it yourself from the open-source code.' },
+    ],
+    fixes: [],
+  },
+  {
     key: 'raidmimic-guild-fights-2026-12-18',
     title: 'Fights for every guild on Raid Mimic',
     version: 'Bot 4.1.55 · Web 2.2.90',

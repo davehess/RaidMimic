@@ -5,7 +5,7 @@
 // ships with the [beta] tag (CLAUDE.md, DECISIONS §135).
 //
 // RULE for editing it: say what the software does TODAY, checked in the code (the file or migration behind each claim is in
-// a comment beside it), and say "coming" for what does not exist yet (payments). A promise goes in only once the code keeps
+// a comment beside it), and say "coming" for what does not exist yet. A promise goes in only once the code keeps
 // it. Nothing on this page points at wolfpack.quest (test/raidmimic-no-wolfpack.test.js). Keep it a two-minute read.
 import { headers } from 'next/headers';
 import type { Metadata } from 'next';
@@ -191,7 +191,7 @@ export default function RaidmimicPrivacyPage() {
             <B>The numbers live in memory only</B> and are never written anywhere. A member’s numbers count for 30 seconds, about 20 minutes of
             history is kept, a charm timer can run to 3 hours, and an empty party is dropped after 15 minutes. A restart empties it.
           </li>
-          <li>The service checks the character is yours with a read-only lookup. The first time you create a party it also records when your 14-day trial started. That date stays with your account after a delete, with no name.</li>
+          <li>The service checks the character is yours with a read-only lookup. The first time you create a party it also records that date, and a date 14 days later, with your account. Nothing is limited or charged by them. Those dates stay after a delete, with no name.</li>
         </Bullets>
       </Section>
 
@@ -203,8 +203,8 @@ export default function RaidmimicPrivacyPage() {
             who belongs, with their roles. Owners hand a guild over before they can delete their account.
           </li>
           <li>
-            <B>What members’ Mimic sends a guild:</B> PoP flags on every plan; on a Pro guild also its fights (damage, heals and deaths for
-            everyone in them, pets included). Pro billing is <B>coming</B>; nothing is charged today.
+            <B>What members’ Mimic sends a guild:</B> PoP flags and its fights (damage, heals and deaths for everyone in them,
+            pets included). A guild started on raidmimic.com keeps fights about 9 days.
           </li>
           <li>
             <B>Other raiders’ Mimic records you.</B> Even if you never install Mimic, raiders who run it record what their game shows them:
@@ -225,8 +225,7 @@ export default function RaidmimicPrivacyPage() {
         <p>A guild that connects one of these also sends it what the connection needs:</p>
         <Rows rows={IF_CONNECTED.map(([who, why, gets]) => ({ head: <><B>{who}</B><div className="text-xs text-dim">{why}</div></>, body: gets }))} />
         <p>
-          <B>Ko-fi.</B> A donation is handled by Ko-fi, not by us. We see only what Ko-fi shows us. <B>Payments for Pro are coming:</B> we will name the
-          payment company here first, and we will never see or store your card number.
+          <B>Ko-fi.</B> A donation is handled by Ko-fi, not by us. We see only what Ko-fi shows us.
         </p>
       </Section>
 
