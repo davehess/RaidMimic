@@ -106,67 +106,25 @@ describe('the marks (logos that fade in as the story goes on)', () => {
   });
 });
 
-describe('the money', () => {
-  it('priceLabel: a null price says "price at launch"', () => {
-    expect(S.priceLabel(null)).toBe('price at launch');
-  });
-  it('a number formats as dollars a month; Pro · Guild is $5 / $10, shown crossed out above the early-bird $3 / $6 (§640)', () => {
-    expect(S.priceLabel(7)).toBe('$7 / month');
-    expect([S.GUILD_PRICE, S.GUILD_HISTORY_PRICE, S.EARLY_GUILD_PRICE, S.EARLY_GUILD_HISTORY_PRICE]).toEqual([5, 10, 3, 6]);
+describe('nothing is sold', () => {
+  it('two cards: Raid Mimic, free, and a guild site you run yourself', () => {
     const t = S.TIERS();
-    expect(t.map(x => x.id)).toEqual(['free', 'guild']);
-    const g = t.find(x => x.id === 'guild');
-    expect(g.price).toBe('$3 / month');
-    expect(g.prices.map(p => [p.was, p.now])).toEqual([[5, 3], [10, 6]]);
-    expect(g.prices[0].label).toBe(`last ${S.GUILD_HISTORY_DAYS} days of raids`);
-    expect(S.GUILD_HISTORY_DAYS).toBe(60);
-    expect(g.prices[1].label).toBe('last 60 days, second by second, with replays');
-    expect(g.note).toBe('Early-bird prices. Monthly only.');   // no free month since 2026-11-17 (§612)
-    expect(S.GUILD_PRICE_SENTENCE).toBe('$3 a month (early bird; $5 list) with the last 60 days of raids, or $6 ($10 list) with the same 60 days second by second, replays included');
-    expect(t.find(x => x.id === 'free').price).toBe('$0');
+    expect(t.map(x => [x.id, x.price])).toEqual([['free', '$0'], ['selfhost', 'Free']]);
+    expect(t[1].note).toMatch(/Run it yourself\. Open source \(AGPL-3\.0-or-later\)/);
+    expect(t[0].points.join(' ')).toMatch(/Live group and raid sharing/);
+    expect(t[0].points.join(' ').match(/for now/g)).toHaveLength(1);
+    expect(t[0].points).toContain('Your PoP flags and boss kills, synced');
+    expect(t[1].points.join(' ')).toMatch(/Your guild's own website, Discord bot and raid history/);
+    expect(t[1].points.join(' ')).toMatch(/Not turnkey yet/);
   });
-  it('there is no individual tier or price (DECISIONS §552), and no live pricing copy sells storage or "costs us money"', () => {
-    expect(S.INDIVIDUAL_PRICE).toBeUndefined();
-    expect(S.TIERS().some(x => x.id === 'individual' || /individual/i.test(x.name))).toBe(false);
-    const live = JSON.stringify([S.STORY_TEXT, F.START_FREE, F.FREE_ROWS, F.PAID_ROWS]);
-    expect(live).not.toMatch(/costs? us money|cost money|Pro · Individual|or for you/i);
-    expect(JSON.stringify([S.STORY_WORDS.pricingLead, S.TIERS(), F.START_FREE, F.PAID_ROWS])).not.toMatch(/storage/i);
+  it('no paid plan, price, early bird or trial is left in the words, and spawn ids are not claimed', () => {
+    const words = JSON.stringify([S.STORY_TEXT, F.START_FREE, F.FREE_ROWS, F.OWN_ROWS]);
+    expect(words).not.toMatch(/\bPro\b|early.?bird|\/ ?month|a month|trial|renews|refund|subscription|spawn id/i);
+    expect([...words.matchAll(/\$\d+(?:\.\d+)?/g)].map(m => m[0])).toEqual(['$0']);
+    expect(words).not.toMatch(/testimonial|customers|\d+ guilds|trusted by/i);
   });
-  it('invents no other figure: the only dollar amounts in the words are $0 and the guild early-bird $3', () => {
-    const t = JSON.stringify(S.STORY_TEXT);
-    expect([...t.matchAll(/\$\d+(?:\.\d+)?/g)].map(m => m[0]).sort()).toEqual(['$0', '$3']);
-    expect(t).not.toMatch(/testimonial|customers|\d+ guilds|trusted by/i);
-  });
-  it('anything unbuilt is chipped “coming”: other guilds, cloud backup', () => {
-    const t = S.TIERS();
-    expect(t.find(x => x.id === 'guild').coming).toMatch(/other guilds is coming/i);
+  it('anything unbuilt is still chipped “coming”: cloud backup', () => {
     expect(S.featureById('sync').chip).toMatch(/coming/i);
-    // Free flag and kill syncing (pick A, 2026-11-02) is listed in Free, and chipped coming until it works outside Wolf Pack.
-    const free = t.find(x => x.id === 'free');
-    expect(free.points).toContain('Your PoP flags and boss kills, synced');
-    expect(free.coming).toMatch(/outside Wolf Pack are coming/);
-    // Keeping is what Pro sells (DECISIONS §650): every guild feature is free for tonight, totals are kept 60 days, the
-    // last 7 days are kept in full as a trial, and only the larger Pro size keeps 60 days second by second.
-    expect(free.points.join(' ')).toMatch(/Tonight's raid, all of it: merged parses, raid review, replay and spectator, Command Center/);
-    expect(free.points).toContain('Parse totals for 60 days');
-    expect(free.points).toContain('The last 7 days in full, second by second, as a trial');
-    expect(S.FULL_TRIAL_DAYS).toBe(7);
-    // The "what each plan keeps" table shows the difference: only the larger size keeps the detail past the trial.
-    const detail = S.KEEP_ROWS.find(r => /second-by-second/i.test(r.what));
-    expect([detail.free, detail.guild, detail.history]).toEqual(['7 days', '7 days', '60 days']);
-    expect(S.KEEP_NOTE).toMatch(/trial .* while we can/);
-    expect(stripJs(fs.readFileSync(path.join(ROOT, 'web/app/raidmimic/_landing/StoryParts.tsx'), 'utf8'))).toMatch(/<KeepTable \/>/);
-    expect(S.STORY_WORDS.pricingLead).toBe("Free gives you all of tonight's raid. Pro keeps it.");
-    // No size promises to keep raids forever (§650): every pricing line names the window, none says "every raid".
-    const g = t.find(x => x.id === 'guild');
-    expect(g.points.filter(p => p !== 'Everything in Free' && p !== S.GUILD_SITE_POINT).every(p => /60 days/.test(p))).toBe(true);
-    // A guild's own hosted website is Pro, not Free (§654): on the card, in the keep table and in the onboarding table.
-    expect(g.points).toContain(S.GUILD_SITE_POINT);
-    expect(S.KEEP_ROWS.find(r => /own website/.test(r.what))).toMatchObject({ free: 'no', guild: 'yes', history: 'yes' });
-    expect(F.PAID_ROWS.some(r => /own website/.test(r.what))).toBe(true);
-    expect(F.FREE_ROWS.some(r => /own website/.test(r.what))).toBe(false);
-    const words = JSON.stringify([S.TIERS(), S.GUILD_PRICE_SENTENCE, F.START_FREE, F.FREE_ROWS, F.PAID_ROWS]);
-    expect(words).not.toMatch(/every raid kept|every raid and its|forever|indefinite/i);
   });
 });
 
@@ -179,8 +137,8 @@ describe('raid management (the guild side)', () => {
     }
     expect(S.STORY_WORDS.menu.map(x => x.href)).toContain(`#${S.RAID_MGMT_HEAD.id}`);
   });
-  it('says hosting another guild is coming, and the page renders the section once', () => {
-    expect(S.RAID_MGMT_HEAD.chip).toMatch(/coming/);
+  it('says another guild runs it itself, and the page renders the section once', () => {
+    expect(S.RAID_MGMT_HEAD.chip).toMatch(/Run it yourself/);
     const page = stripJs(read('web/app/raidmimic/page.tsx'));
     expect(page.match(/<RaidManagement \/>/g)).toHaveLength(1);
   });
@@ -198,7 +156,7 @@ describe('the words stay short', () => {
   });
   it('names the sign-up exactly as the guild lead asked, and no real-looking people', () => {
     expect(S.STORY_WORDS.signUp).toBe('Sign up with Discord');
-    expect(S.STORY_WORDS.startFree).toBe('Start free · Pro for your guild');
+    expect(S.STORY_WORDS.startFree).toBe('Free, with live group and raid sharing');
     expect(S.STORY_WORDS.skip).toBe('Skip');
     expect(S.STORY_WORDS.hide).toBe('Hide');
     expect(JSON.stringify(S.STORY_TEXT)).not.toMatch(/bard|Hitya/i);   // the bard has no mana: the cleric example replaces it

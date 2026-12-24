@@ -107,13 +107,13 @@ export const STEPS: Step[] = [
   {
     id: 'for-a-guild',
     title: 'Running it for a guild',
-    lead: 'A hosted hub gives a guild one shared picture.',
+    lead: 'Live sharing is free. A guild website you run yourself.',
     items: [
-      'Shared raid boards, flags and lockouts, loot, merged parses and the same overlays for everyone.',
+      'Your group or raid can share live numbers and timers: sign in, then turn on “Share with my in-game group and raid”. It is a free service we run, for now.',
+      'For your guild’s own website, bot and history, run it yourself. The code is open source; setting it up is not turnkey yet.',
       'The guild’s data is the guild’s. A player’s data is the player’s. Each member opts in; signing out stops uploads at once.',
-      'Hosting for other guilds is not built yet. The landing page has a form to register interest.',
     ],
-    link: { label: 'See what a guild gets and register interest', href: '' },   // filled in by the page: the address differs by host
+    link: { label: 'See what a guild gets', href: '' },   // filled in by the page: the address differs by host
   },
   {
     id: 'privacy',
@@ -121,7 +121,7 @@ export const STEPS: Step[] = [
     lead: 'Local mode stays on your PC.',
     items: [
       'Logs, chat, tells, inventory and replays never leave your PC.',
-      'Nothing uploads until you join a guild’s server yourself, and even then private chat (officer, group, custom channels, say, OOC, shout, auction) is dropped on your PC first.',
+      'Nothing uploads until you join a guild’s server or turn on live sharing yourself, and even then private chat (officer, group, custom channels, say, OOC, shout, auction) is dropped on your PC first.',
       'A raid file you hand to someone is the only thing that leaves on purpose.',
       'Mimic checks GitHub for updates; no game data goes with it.',
       'No account to delete: uninstall Mimic and delete its folder.',

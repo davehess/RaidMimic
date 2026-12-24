@@ -15,6 +15,7 @@ import HostFrame from '@/components/RaidmimicFrame';
 import StartFree from '@/components/StartFree';
 import { startFreeVariant } from '@/lib/raidmimicStartFree';
 import { LANDING_PATH_ON_HOST, LANDING_PATH_ON_WOLFPACK } from '@/lib/raidmimicSetup';
+import { SELFHOST_GUIDE_URL } from '@/lib/raidmimicPlayer';
 
 export const metadata: Metadata = {
   title: '[beta] Start a guild',
@@ -37,6 +38,10 @@ export default async function NewGuildPage({ searchParams }: { searchParams?: { 
       <h1 className="text-2xl text-gold">Start a guild</h1>
       <p className="mt-1 text-sm text-dim">
         You become its owner and can make invite codes. One guild a day per person.
+      </p>
+      <p className="mt-1 text-sm text-dim">
+        Fights are kept here about 9 days. For your guild’s own website, bot and history,{' '}
+        <a href={SELFHOST_GUIDE_URL} target="_blank" rel="noreferrer">run it yourself</a>.
       </p>
       {startFree && (
         <div className="mt-4">

@@ -305,7 +305,7 @@
       <g transform="${FRONT(600,330,107)}">
         ${[0,1,2,3,4].map(r => `<rect class="face recess" x="5" y="${6 + r*16}" width="50" height="12" rx="2"/>
           <circle class="led" id="mm-rk-${r}" filter="url(#soft)" cx="10" cy="${12 + r*16}" r="1.5"/>${slits(16, 50, 3, 9 + r*16, 15 + r*16)}`).join('')}
-        <text class="label" x="55" y="95" font-size="4.4" text-anchor="end" letter-spacing=".6">HOSTED · COMING</text>
+        <text class="label" x="55" y="95" font-size="4.4" text-anchor="end" letter-spacing=".6">LIVE SHARING · OURS</text>
       </g>
       <g transform="${SIDE(660,330,107)}">${slits(8, 62, 6, 10, 90)}</g></g>`);
 
@@ -467,7 +467,7 @@
         1: live ? `${live} timer${live > 1 ? 's' : ''} · next ${next[0].toLowerCase()} ${next[1].toFixed(0)}s · ${st.hailed.size}/8 hailed` : `space to pull · h to hail · ${st.hailed.size}/8 hailed`,
         2: st.busy ? 'to the hub' : rLeft ? `${NAMES[st.src].toLowerCase()} saw it · 8 screens · ${rLeft.toFixed(0)}s` : 'click a raider · 1–8',
         3: st.busy ? 'sending the fight' : pr ? 'kill 2:41 · damage, attendance, raid dps posted' : 'space ends the fight',
-        4: hon ? (self ? 'self-hosted · free · your box, your data' : 'hosted · coming · not built yet') : looking ? 'finding the hub' : 's your box · h hosted (coming)',
+        4: hon ? (self ? 'self-hosted · free · your box, your data' : 'our server · live group and raid sharing · free for now') : looking ? 'finding the hub' : 's your box · h our sharing server',
       };
       api.readout(R[step]);
     }
@@ -510,7 +510,7 @@
     ['mm-1', 'Overlays', 'Space pulls · H or click a name to hail', 'One raider\'s screen with Mimic overlays: Command Center with target and hail list, timers and a damage meter. Press space to pull, H to hail.'],
     ['mm-2', 'The raid', 'Click any raider, or press 1–8', 'The camera pulls back to eight raiders wired to a hub. Click a raider: what their Mimic saw goes to the hub and back out to the others.'],
     ['mm-3', 'Raid leader', 'Space ends the fight', 'The camera turns to the guild site\'s raid review. Press space to end the fight: damage, attendance and raid DPS fill in.'],
-    ['mm-4', 'Hosting', 'S your box · H hosted (coming) · space connects', 'The camera pulls back to where the hub runs: a box your guild runs, or hosting we run for you, which is coming. Press S or H.'],
+    ['mm-4', 'Hosting', 'S your box · H our sharing server · space connects', 'The camera pulls back to where the hub runs: a box your guild runs, or the server we run for live sharing. Press S or H.'],
   ];
   STEPS.forEach(([id, name, hint, aria], i) => FIGS.push({ id, name, hint, aria, css: i === 0 ? CSS : '', mount: (stage, api) => mountWorld(i + 1, stage, api) }));
 })();
@@ -681,7 +681,7 @@ const AUDIO = (() => {
       'Overlays': '<b>What every raider gets.</b> Mimic reads the log EverQuest already writes and draws what matters over the game: the Command Center with your target and the hail list, timers that speak when they run out, a damage meter. This part runs on your own PC.',
       'The raid': '<b>What the raid shares.</b> Pull back and there are eight of you. When every raider runs Mimic, a guild hub can add up what each log saw and send it back out: the hail board, the buff and debuff queue and the extended target list work that way today. Click any raider.<i>The timers here are drawn to show the idea.</i>',
       'Raid leader': '<b>What the raid leader gets.</b> With a hub running, a fight can land on your guild\'s own site: damage per raider, who was there for each tick and the raid\'s damage over the fight. Press space to end the fight.<i>Needs a guild hub.</i>',
-      'Hosting': '<b>Where the hub runs.</b> Pull back once more: the hub is a server. Today a guild runs its own, for free, with our help; it is not turnkey yet. A guild lookup and hosting we run for you are <b>coming</b>. Press S or H.<i>Hosting for other guilds is not built yet.</i>',
+      'Hosting': '<b>Where the hub runs.</b> Pull back once more: the hub is a server. Today a guild runs its own, for free, with our help; it is not turnkey yet. We run only the live group and raid sharing, free. A guild lookup is <b>coming</b>. Press S or H.<i>Your guild’s own website is one you run yourself.</i>',
     };
     const name = document.getElementById('figname'), out = document.getElementById('figtext');
     const sync = () => { out.innerHTML = TEXT[name.textContent.trim()] || ''; };

@@ -12,11 +12,11 @@ import { myGuildRoles } from '@/lib/myGuildRoles';
 import HostFrame from '@/components/RaidmimicFrame';
 import HomePanelGate from '../_landing/HomePanelGate';
 import { DOWNLOAD_URL, STORY_BUTTON } from '@/lib/raidmimicPlayer';
-import { GUILD_PRICE_SENTENCE } from '@/lib/raidmimicStory';
+import { SELFHOST_GUIDE_URL } from '@/lib/raidmimicPlayer';
 
 const TITLE = 'Register your guild';
 const DESCRIPTION =
-  'Free to register: tell us about your raid guild, its game, size, raid nights and DKP tool. No sign-in, no card. Only guild hosting costs money, and only if you choose it.';
+  'Free to register: tell us about your raid guild, its game, size, raid nights and DKP tool. No sign-in, no card. Nothing is sold.';
 
 // Indexed on the raidmimic apex hosts with https://raidmimic.com/register as the canonical address; noindex on the
 // Wolf Pack hosts and on b.raidmimic.com (web/lib/raidmimicHost.ts raidmimicSeo()).
@@ -52,13 +52,13 @@ export default async function RaidmimicRegisterPage() {
       <header className="mb-5">
         <p className="text-xs uppercase tracking-widest text-gold">Raid Mimic</p>
         <h1 className="mt-1 text-3xl leading-tight text-text">Register your guild</h1>
-        {/* Free to register, said first and plainly (the guild lead, 2026-11-17: "make it very clear that registering up
-            front is free and only the hosting bits cost money"; no free month, §612). */}
+        {/* Free to register, said first and plainly (the guild lead, 2026-11-17); nothing is sold (2026-12-24). */}
         <div className="mt-4 rounded-md border border-green/60 bg-panel px-4 py-3 text-sm leading-6 text-text" data-free-note>
           <p className="font-semibold text-green">Registering is free.</p>
           <p className="mt-1">
-            No sign-in, no card, no commitment. Only hosting costs money: Pro · Guild is {GUILD_PRICE_SENTENCE}, once guild
-            hosting opens, and only if you choose it. The overlays stay free.
+            No sign-in, no card, no commitment. The overlays and live group and raid sharing are free. For your guild’s own
+            website, bot and history,{' '}
+            <a href={SELFHOST_GUIDE_URL} target="_blank" rel="noreferrer">run it yourself</a> from the open-source code.
           </p>
         </div>
         <p className="mt-3 max-w-[60ch] text-sm leading-6 text-text">Only the guild name is required.</p>

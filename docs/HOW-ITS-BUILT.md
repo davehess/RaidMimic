@@ -1728,6 +1728,7 @@ Tests: `test/feedback-log-slice.test.js` (agent + card), `test/feedback-ingest.t
   `HowItWorks` and the `?v=b`/`?v=c`/`?v=d` previews are deleted). `web/app/raidmimic/page.tsx` → `_landing/StoryStage.tsx` (first screen: the video, edges faded
   into the page colour, cues on the video's clock) + `StoryVideo.tsx` (the one client piece: sound, CC, Skip, Hide, reduced-motion and no-script show everything)
   + `StoryParts.tsx` / `StoryBits.tsx` (feature pictures, Raid management, pricing, register band) + `FeatureIcons.tsx`. Words and cue times: `web/lib/raidmimicStory.ts`.
+  Nothing is sold (2026-12-24): the two cards are Raid Mimic (free, live sharing run by us) and a guild site you run yourself.
   Classes `.rm-stage` / `.rm-frame` in `web/app/globals.css`. Pictures: `web/public/raidmimic/shots/` (made by `scripts/raidmimic-shots/shoot*.mjs`). Tests:
   `test/raidmimic-landing.test.js`, `test/raidmimic-landing-variants.test.js`.
 - **Register your guild:** `web/app/raidmimic/register/` (page, `RegisterForm.tsx`, `actions.ts`), rules in `web/lib/guildInterest.ts` + `guildInterestFields.ts`, table

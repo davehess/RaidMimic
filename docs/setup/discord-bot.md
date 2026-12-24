@@ -2,7 +2,7 @@
 
 For a guild that runs its own bot, site and database. You do not need any of this to use Mimic. Back to the [front page](../../README.md). Commands: [commands.md](commands.md). Stream your own log: [parser.md](parser.md).
 
-Everything below is for a guild that runs its own bot, site and database. You do not need any of it to use Mimic or Pro · Guild.
+Everything below is for a guild that runs its own bot, site and database. You do not need any of it to use Mimic.
 
 The pieces:
 

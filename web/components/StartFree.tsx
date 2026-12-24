@@ -1,7 +1,6 @@
 // The "Free to start" block at the top of the raidmimic.com onboarding pages (preview on beta, web/lib/raidmimicStartFree.ts).
-// ?v=b: one short card, readable at a glance. ?v=c: a two-column table of what Free gives and what Pro gives. A server component; the words live in the lib file.
-import { FREE_ROWS, PAID_ROWS, START_FREE as W, type StartFreeVariant } from '@/lib/raidmimicStartFree';
-import { EARLY_GUILD_PRICE, EARLY_GUILD_HISTORY_PRICE } from '@/lib/raidmimicStory';
+// ?v=b: one short card, readable at a glance. ?v=c: a two-column table of what we run and what you run. A server component; the words live in the lib file.
+import { FREE_ROWS, OWN_ROWS, START_FREE as W, type StartFreeVariant } from '@/lib/raidmimicStartFree';
 
 function Chip() {
   return (
@@ -31,7 +30,7 @@ export default function StartFree({ variant, pricingHref }: { variant: StartFree
         <Chip />
         <p className="mt-2 max-w-[62ch] text-base leading-7 text-text">{W.lead}</p>
         <p className="mt-1 max-w-[62ch] text-sm leading-6 text-text">{W.free}</p>
-        <p className="mt-1 max-w-[62ch] text-sm leading-6 text-dim">{W.planned} <strong className="font-semibold text-text">{W.promise}</strong></p>
+        <p className="mt-1 max-w-[62ch] text-sm leading-6 text-dim">{W.own} <strong className="font-semibold text-text">{W.promise}</strong></p>
         <p className="mt-2"><a href={pricingHref} className="inline-flex min-h-11 items-center text-sm">{W.more} →</a></p>
       </section>
     );
@@ -43,12 +42,12 @@ export default function StartFree({ variant, pricingHref }: { variant: StartFree
       <p className="mt-1 max-w-[62ch] text-sm leading-6 text-text">{W.tableLead}</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="rounded-md border border-green/50 bg-bg p-3">
-          <h3 className="m-0 text-sm text-green">Free · $0</h3>
+          <h3 className="m-0 text-sm text-green">Raid Mimic · free</h3>
           <Rows rows={FREE_ROWS} />
         </div>
         <div className="rounded-md border border-blue/50 bg-bg p-3">
-          <h3 className="m-0 text-sm text-blue">Pro · Guild · ${EARLY_GUILD_PRICE} or ${EARLY_GUILD_HISTORY_PRICE} / month <span className="text-dim">(early bird, planned)</span></h3>
-          <Rows rows={PAID_ROWS} />
+          <h3 className="m-0 text-sm text-blue">Your own guild site · run it yourself</h3>
+          <Rows rows={OWN_ROWS} />
         </div>
       </div>
       <p className="mt-3 text-sm leading-6 text-text"><strong className="font-semibold">{W.promise}</strong></p>

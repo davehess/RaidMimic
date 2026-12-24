@@ -328,21 +328,21 @@ describe('honesty: "coming" means coming', () => {
     expect(Object.keys(C.STATUS_LABEL).sort()).toEqual(['alpha', 'coming', 'live']);
     expect(C.STATUS_LABEL.coming).toBe('Coming');
   });
-  it('the shared trial and the other games are NOT marked live', () => {
-    expect(C.COST.trialStatus).toBe('coming');
+  it('the other games are NOT marked live', () => {
     for (const w of C.WORLDS.list.filter(w => /Monsters|Warcraft/.test(w.name))) expect(w.status, w.name).toBe('coming');
     expect(C.WORLDS.list.find(w => w.name === 'EverQuest').status).toBe('live');
   });
-  it('the doors say hosting for you is coming and the guild door needs a hub; nothing in them claims hosting or a lookup is live', () => {
+  it('the doors offer no hosting for sale and the guild door needs a hub; nothing in them claims a lookup is live', () => {
     const selfhost = PL.DOORS.find(d => d.id === 'selfhost');
-    expect(selfhost.points.join(' ')).toMatch(/Hosting it for you is coming/);
+    expect(JSON.stringify(PL.DOORS)).not.toMatch(/Hosting it for you/);
+    expect(selfhost.points.join(' ')).toMatch(/Your guild’s own website, bot and history/);
     expect(selfhost.story).toMatch(/not turnkey yet/);
     expect(PL.DOORS.find(d => d.id === 'guild').tone).toBe('hub');
-    expect(C.COMING.join(' ')).toMatch(/multi-guild hosting/);
+    expect(C.COMING.join(' ')).not.toMatch(/multi-guild|shared trial/i);
   });
   it('the inventory of promises names each of them', () => {
     const inv = C.COMING.join(' ');
-    for (const re of [/other than Wolf Pack|multi-guild/i, /shared between guilds/i, /shared trial/i, /setup wizard/i, /Monsters & Memories/, /Warcraft/]) expect(inv).toMatch(re);
+    for (const re of [/shared between guilds/i, /setup wizard/i, /Monsters & Memories/, /Warcraft/]) expect(inv).toMatch(re);
     expect(C.DATA.aside).toMatch(/is coming/);
     expect(C.COMING_TITLE).toBe('What is not built yet');
   });
@@ -357,7 +357,7 @@ describe('honesty: "coming" means coming', () => {
     expect(t).not.toMatch(/\bper (?:month|year|seat|user|raider)\b|\/\s?(?:mo|month|yr|year)\b|% off|free trial|money-back/i);
     expect(t).not.toMatch(/\b\d[\d,]*\+? (?:guilds|customers|raiders|users|teams)\b/i);
     expect(t).not.toMatch(/testimonial|trusted by|loved by|“|”|\bsaid\b|\bcalls it\b/);
-    expect(C.COST.scale).toMatch(/No price list yet/);
+    expect(C.COST.lead).toBe('Nothing is sold.');
     expect(C.COST.scale).toMatch(/not a quote/);
     expect(code('web/app/raidmimic/_landing/Parts.tsx') + sceneSrc()).not.toMatch(/\$\d/);
   });
@@ -366,12 +366,11 @@ describe('honesty: "coming" means coming', () => {
     expect(C.COST.scale).toMatch(/about \$30 a month in September 2026/);
     expect(EQ.COSTS.measured).toMatch(/September 2026/);
   });
-  it('says what is true of the cost model: pass-through hosting by size, a small development share, a trial', () => {
+  it('says what is true of the cost: nothing sold, live sharing run by us, a guild site you run', () => {
     const t = JSON.stringify(C.COST);
-    expect(t).toMatch(/own cloud account/);
-    expect(t).toMatch(/by the size of your guild/);
-    expect(t).toMatch(/small amount on top|small development share/i);
-    expect(t).toMatch(/shared trial/);
+    expect(t).toMatch(/live group and raid sharing/);
+    expect(t).toMatch(/run it yourself/);
+    expect(t).not.toMatch(/development share|trial|price/i);
     expect(C.COST.notTurnkey).toMatch(/not turnkey/);
   });
   it('the consent model is the one the platform runs: opt in, revoke, private chat on the PC, shown where it lives', () => {

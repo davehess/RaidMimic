@@ -2,15 +2,14 @@
 
 You do not need any of this to use Mimic on your own. A guild runs the bot, website and database to share one picture across everyone.
 
-## Three ways
+## Two things
 
 | | What it is |
 |---|---|
-| **Free** | The Mimic app, plus tonight's raid for your guild |
-| **Pro · Guild** | We host your guild's site, bot and data. Hosting for other guilds is coming |
-| **Run it yourself** | The code is open source. You host it |
+| **Raid Mimic** | The Mimic app, plus live group and raid sharing on any guild. Free; we run the sharing for now |
+| **Your own guild site** | Website, Discord bot and history. The code is open source and free. You host it |
 
-Payments are not live yet. See [raidmimic.com](https://raidmimic.com) for pricing and to register interest, and the [costs page](https://wolfpack.quest/costs) (beta) for what it costs to run.
+Nothing is sold. The [costs page](https://wolfpack.quest/costs) (beta) shows what one guild's hosting costs to run.
 
 ## Run it yourself
 
