@@ -37,7 +37,7 @@ A client publishing faster than every 500 ms has the extra frames dropped.
 
 A shared stream of the buff, debuff and charm timers members cast, so the party sees one another's. Every tier gets it, free included (§588).
 
-- **Frame:** `timers: [{kind: 'buff'|'debuff'|'charm', spell, target, caster, endsAt, may_break?}]`, at most 100 per frame. `spell` is plain
+- **Frame:** `timers: [{kind: 'buff'|'debuff'|'charm', spell, target, targetId?, caster, endsAt, may_break?}]`, at most 100 per frame. `spell` is plain
   text up to 60 characters; `target` is a mob or player name (letters, digits, space, apostrophe, backtick, hyphen, up to 64); `caster` is a
   name; `endsAt` is an absolute epoch in ms and must be in the future.
 - **Own casts only:** `caster` must equal the publishing member's character from the hello. An observed timer of someone else is dropped.
@@ -45,8 +45,11 @@ A shared stream of the buff, debuff and charm timers members cast, so the party 
 - **Per-item drops:** unlike rows, a bad timer drops only itself, not the frame (a snapshot of 100 timers is worth keeping for one bad entry).
 - **Snapshot:** a frame with a `timers` list replaces that member's previous set (a timer it no longer lists is removed; `[]` clears).
   A frame with no `timers` field changes nothing.
-- **Party map** keyed `kind|spell|target|caster`; expired entries are pruned on every view. A member leaving keeps its timers until `endsAt`.
-- **View:** `timers: [{kind, spell, target, caster, endsAt, may_break}]` sorted by `endsAt`, at most 200. History does not carry timers.
+- **Spawn id (relay 1.5.0, agent 4.1.53):** `targetId` is the mob's Zeal spawn id, 1 to 65535, sent only when the caster's agent can prove which
+  mob it hit. A bad or missing id is left out and the timer kept. Either side may be older: an old relay drops the field, an old Mimic ignores
+  it. Target Info skips a shared timer whose id is another spawn's.
+- **Party map** keyed `kind|spell|target|caster|targetId`; expired entries are pruned on every view. A member leaving keeps its timers until `endsAt`.
+- **View:** `timers: [{kind, spell, target, targetId?, caster, endsAt, may_break}]` sorted by `endsAt`, at most 200. History does not carry timers.
 
 ## Auto mode and ownership (relay 1.2.0, 2026-11-15)
 

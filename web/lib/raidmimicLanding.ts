@@ -64,19 +64,17 @@ export const DATA = {
 };
 
 // ─── What it costs ──────────────────────────────────────────────────────────────────────────────────
-// ⚠ NO PRICE LIST. The one number is Wolf Pack's own measured hosting bill (docs/COSTS.md, September 2026), given
-// as scale and labelled as not a quote. test/raidmimic-landing.test.js checks it still matches eqmimic's COSTS.
+// ⚠ NOTHING IS SOLD (the guild lead, 2026-12-24). The one number is Wolf Pack's own measured hosting bill (docs/COSTS.md,
+// September 2026), given as scale for someone running their own. test/raidmimic-landing.test.js checks it still matches eqmimic's COSTS.
 export const COST = {
   title: 'What it costs',
-  lead: 'We price to recover what it costs to run it and to build it.',
+  lead: 'Nothing is sold.',
   points: [
-    { head: 'Hosting, passed through', body: 'Your guild runs on its own cloud account, so the hosting is billed by the provider to you, by the size of your guild, and the data lives in your name.' },
-    { head: 'A small development share', body: 'A small amount on top, to keep building it.' },
-    { head: 'A shared trial, to start', body: 'A small group of guilds can start on a shared trial that we run, then move to a cloud account of their own.' },
+    { head: 'Raid Mimic', body: 'The app is free, and so is live group and raid sharing, a service we run for the server.' },
+    { head: 'Your own guild site', body: 'You run it yourself from the open-source code, on your own cloud account, so the provider bills you and the data lives in your name.' },
   ],
-  trialStatus: 'coming' as Status,
   scale:
-    'No price list yet. For a sense of scale only, Wolf Pack’s own hosting measured about $30 a month in September 2026. ' +
+    'For a sense of scale only, Wolf Pack’s own hosting measured about $30 a month in September 2026. ' +
     'That is one guild’s bill, not a quote.',
   notTurnkey:
     'Standing up your own copy is not turnkey today: the setup wizard is designed, not built.',
@@ -264,11 +262,9 @@ export { RIGHTS_NOTICE, FAN_PROJECT_LINE } from './eqmimicLanding';
 // Everything the page says is coming, in one list. Shown on the page as "What is not built yet", and the
 // test fails if a status of 'coming' appears anywhere that this list does not name.
 export const COMING: string[] = [
-  'Running it for guilds other than Wolf Pack (multi-guild hosting).',
   "Free PoP flag and boss-kill syncing for players outside Wolf Pack, and a guild's feed into its own site or bot.",
   'Raid boards shared between guilds.',
   'Sharing between guilds under the same opt-in rule.',
-  'The shared trial for a small group of guilds.',
   'A setup wizard that stands a guild up on its own cloud account.',
   'Other EverQuest servers and classic-era Warcraft.',
   'Monsters & Memories, once its rules allow a combat parser.',

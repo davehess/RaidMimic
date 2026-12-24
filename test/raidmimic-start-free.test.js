@@ -1,12 +1,10 @@
 // test/raidmimic-start-free.test.js — the "Free to start" block on the raidmimic.com onboarding pages (DECISIONS §531).
-// Pins: only ?v=b / ?v=c turn it on (no ?v= = production), the planned price is the one the landing page shows, the
-// promise line is there, and both pages render it only behind the switch. Source text is comment-stripped.
+// Pins: only ?v=b / ?v=c turn it on (no ?v= = production), it says nothing is sold, and both pages render it only behind the switch. Source text is comment-stripped.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, stripJs } from './_source-slice.js';
 import * as F from '../web/lib/raidmimicStartFree.ts';
-import { EARLY_GUILD_PRICE, priceLabel } from '../web/lib/raidmimicStory.ts';
 
 const src = (p) => stripJs(fs.readFileSync(path.join(ROOT, p), 'utf8'));
 
@@ -17,11 +15,11 @@ describe('Free to start', () => {
     for (const v of [undefined, '', 'a', 'B', 'bc']) expect(F.startFreeVariant(v)).toBeNull();
   });
 
-  it('says the planned guild price the landing page says, and that nothing is charged until a plan is chosen', () => {
-    expect(F.START_FREE.planned).toContain(priceLabel(EARLY_GUILD_PRICE));
-    expect(F.START_FREE.promise).toBe('Nothing is charged until you choose a plan.');
+  it('says nothing is sold, and that a guild’s own site is one it runs itself', () => {
+    expect(F.START_FREE.own).toMatch(/run it yourself/);
+    expect(F.START_FREE.promise).toBe('Nothing is sold.');
     expect(F.FREE_ROWS.length).toBeGreaterThan(0);
-    expect(F.PAID_ROWS.every(r => r.gives.length > 0)).toBe(true);
+    expect(F.OWN_ROWS.every(r => r.gives.length > 0)).toBe(true);
   });
 
   it.each(['web/app/raidmimic/setup/page.tsx', 'web/app/guilds/new/page.tsx'])('%s renders it only behind the switch', (p) => {

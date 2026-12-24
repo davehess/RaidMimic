@@ -44,11 +44,11 @@ export const LEGAL_META = {
   },
   terms: {
     title: 'Raid Mimic terms',
-    description: 'The short, plain terms for using Raid Mimic: the free tier, Pro billing, what is not allowed, who owns what, and how an account can end.',
+    description: 'The short, plain terms for using Raid Mimic: what is free, what is not allowed, who owns what, and how an account can end.',
   },
   refunds: {
     title: 'Raid Mimic refunds',
-    description: 'How Pro billing and cancelling work for Raid Mimic: a monthly subscription, cancel any time, no refunds.',
+    description: 'Raid Mimic sells nothing, so there is nothing to bill, cancel or refund.',
   },
 } as const;
 

@@ -88,7 +88,7 @@ export default function RegisterForm({ downloadHref, setupHref }: { downloadHref
       <section role="status" className="rounded-md border border-green/50 bg-panel p-5 sm:p-6">
         <h2 className="text-xl text-text">You are on the list.</h2>
         <p className="mt-2 max-w-[60ch] text-sm leading-6 text-text">
-          Nothing is charged and nothing is sent to your guild.
+          Nothing is sent to your guild.
         </p>
         <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
           <a href={downloadHref} target="_blank" rel="noreferrer" className={PRIMARY}>Download Mimic</a>
@@ -208,7 +208,7 @@ export default function RegisterForm({ downloadHref, setupHref }: { downloadHref
 
       <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         <button type="submit" disabled={pending} className={PRIMARY}>{pending ? 'Sending…' : 'Count us in, free'}</button>
-        <span className="text-xs text-dim">No sign-in, no account, nothing charged.</span>
+        <span className="text-xs text-dim">No sign-in, no account.</span>
       </p>
     </form>
   );
