@@ -143,6 +143,11 @@ different failure for a raid night) and current egress against the 250 GB. The
 Management API exposes neither. Do not quote an egress figure until someone does.
 
 ## 3. Decisions already made that the wizard must carry
+- **2026-12-24 — nothing is sold; a guild that wants its own website runs it; live group and raid sharing is ours, free, for now**
+  (DECISIONS §740, §741): self-hosting is the only way to a guild site, so the wizard is the product's front door and "not turnkey
+  yet" is its biggest gap. A self-hosted guild's raiders must still share timers and spawn IDs with people from other guilds, so
+  by default its Mimics keep using our relay; the wizard asks only whether to run a private one. Open: how a Mimic signed in to its
+  own guild's bot proves who it is to our relay (Desk card `selfhost-sync`).
 - **2026-12-18 — every guild gets every feature; plans differ in how long storage-heavy data is kept** (DECISIONS §733): on
   our hosted service the free plan keeps the fight feed, merged parses, chat and buff landings for a short window (one to
   seven days, open on the Desk), and each view says so. The window is a hosting-bill number: a self-hosted guild pays for

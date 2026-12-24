@@ -573,9 +573,10 @@ describe('surfaces', () => {
   const dash = stripJs(read('packages/wolfpack-logsync/dashboard.html'));
   const main = stripJs(read('apps/mimic/main.js'));
 
-  it('the dashboard has the card (above Rebuild), a rail button, a render hook and the #raidcode link', () => {
-    expect(dash).toMatch(/<div id="wpRaidCode" class="card wide"><\/div>[^]*?<div id="wpRebuild" class="card wide"><\/div>/);
-    expect(dash).toMatch(/id="wpLocalRaid"[^>]*onclick="wpRaidCodeOpen\(\)"/);
+  it('the Group & raid window holds it, folded, with a render hook and the #raidcode link; no rail button of its own', () => {
+    expect(dash).toMatch(/<dialog id="wpTogether"[^]*?<details id="wpTgOff">[^]*?<div id="wpRaidCode"><\/div>[^]*?<\/dialog>/);
+    expect(dash).not.toMatch(/wpLocalRaid/);
+    expect(dash).toMatch(/function wpRaidCodeOpen\(\) \{ wpTogetherOpen\('code'\); \}/);
     expect(dash).toMatch(/\['raidcode', renderRaidCodeCard\]/);
     expect(dash).toMatch(/'#raidcode'/);
     expect(dash).toMatch(/fetch\('\/api\/raid-code'/);

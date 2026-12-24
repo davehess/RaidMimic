@@ -3750,6 +3750,13 @@ Personal data lives on each player's PC; the hub keeps the shared raid record. N
   `autoTick` (connect when grouped, leave after 2 min alone / setting off), `not_your_character` stop; `partyShare` on `/api/state`,
   `POST /api/party {action:'share'}`; dashboard card checkbox + "Or share by code", Settings `partyShareBox`, tray checkbox
   (`_partySetShare`, IPC `party-share-get/set`).
+  **Group & raid window (agent 4.1.53, beta):** `#wpParty` and `#wpRaidCode` left the Logsync tab for `<dialog id="wpTogether">` in `dashboard.html`,
+  opened by the title-row button `#wpTgBtn`, the tray, Settings, `#party` and `#raidcode` (`wpTogetherOpen`). `wpTogetherAskDue` decides the one
+  question it asks (in a group, sharing off, `partyShare.people` / `.can`; rests 14 days). Shared timers carry `targetId` (`_partySpawnId`, relay
+  1.5.0), used by `_withPartyTimers` in `mobinfo.html`. Test: `test/dashboard-panes.test.js`.
+- **Dashboard tab groups (agent 4.1.53, beta).** `WP_PANES` in `dashboard.html` splits a long tab into groups that fit the window (`wpPanesSync`,
+  `wpPanesApply`, `wpPaneGo` for jumps); a card with `data-pane="*"` shows on every group, and a card no group names gets a chip of its own.
+  Looks A (chips) and B (stacked titles): `?v=a|b` or the Look switch, until one is picked. Test: `test/dashboard-panes.test.js`.
 - **Raid codes (3.8.48).** A code (`BC-7KQ2`: two to four letters, a dash, four to six letters or numbers) is a six-hour label
   kept in `logsync.raidcode.json` (`GET/POST /api/raid-code`). While active, `enqueueUpload` HOLDS the raid-wide kinds
   (`RAID_HOLD_KINDS`) so a member standing in another guild's raid is in neither hub's raid tables; streams about the

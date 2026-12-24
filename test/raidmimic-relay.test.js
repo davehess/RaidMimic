@@ -344,6 +344,15 @@ describe('shared timers', () => {
     expect(v.ok).toBe(true);
     expect(v.pub.timers).toEqual([{ kind: 'debuff', spell: 'Tashan', target: "a Shik`nar Forager", caster: 'Aldenmar', endsAt: T0 + 5 * MIN, may_break: true }]);
   });
+  it('a spawn id keeps one spell on two mobs of the same name apart, and a bad or missing id never drops the timer (1.5.0)', () => {
+    const t = run([tm({ targetId: 501 }), tm({ targetId: 502 }), tm()]).pub.timers;
+    expect(t.map((x) => x.targetId)).toEqual([501, 502, undefined]);
+    for (const bad of [0, -1, 1.5, 65536, '501', null, NaN]) {
+      const one = run([tm({ targetId: bad })]).pub.timers;
+      expect(one).toHaveLength(1);
+      expect('targetId' in one[0]).toBe(false);
+    }
+  });
   it('a frame without timers leaves them null (keep the previous set); [] is a snapshot', () => {
     expect(lib.validatePub({ type: 'pub' }, T0, 'Aldenmar').pub.timers).toBeNull();
     expect(run([]).pub.timers).toEqual([]);

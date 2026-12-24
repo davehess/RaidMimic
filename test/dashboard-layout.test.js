@@ -43,7 +43,7 @@ describe('the rail folds into five sections', () => {
     expect(groups).toEqual([
       { sec: 'setup', title: 'Setup', items: ['overlays', 'triggers', 'voice', 'buffs', 'optin', 'wpLocalInv', 'wpLocalRebuild'] },
       { sec: 'live', title: 'Live', items: ['dash', 'fights'] },
-      { sec: 'raid', title: 'Raid', items: ['raid', 'loot', 'wpLocalFlags', 'wpLocalRaid'] },
+      { sec: 'raid', title: 'Raid', items: ['raid', 'loot', 'wpLocalFlags'] },
       { sec: 'recap', title: 'Recap', items: ['myparses', 'stats', 'replay', 'wpLocalFights', 'wpLocalReplay'] },
       { sec: 'diag', title: 'Diagnostics', items: ['diag', 'info'] },
     ]);
