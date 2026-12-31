@@ -428,19 +428,16 @@ The guild lead makes a call — a default, a threshold, a policy, a "we don't do
 that" — write it down before the session ends, and fold anything that outlives
 the week into this file. Each entry: the call, why, and where it landed.
 
-**Decisions live by feature set in `docs/decisions/`** (the guild lead, 2026-10-28: *"one directory of
-decisions per feature set. we can still carry forward new decision docs but they should get periodically
-merged into our structure"*; §456):
-- **New entry:** append `### <N>. [<set>] <title>` to `docs/decisions/inbox/<YYYY-MM-DD>.md`, where `<N>` is
-  `npm run -s decisions:next` (the running § number) and `<set>` is a slug from `docs/decisions/README.md`.
-- **Open items:** `docs/decisions/OPEN.md`, kept current in place; it is what the next session reads first.
-- **Merge:** `npm run decisions:merge` folds the inbox into the set files and rebuilds the ID index. Do it at
-  least weekly (the session digest names the oldest inbox file), in a docs-only commit.
-- **Citations do not change:** `DECISIONS §117` still means entry 117; older logs' entries are `<date>/<n>`.
-  The old `docs/DECISIONS-<date>.md` files are pointers to where their entries went.
-- The guild lead's **Decision Desk** artifact has an "All decisions" tab built from these files
-  (`node scripts/decisions/build.js json <out>`, published as its `data/decisions.json`); a session that
-  merges the inbox republishes it.
+**Decisions never go in this public repo** (the guild lead, 2026-12-31). The record lives in the private repo
+`davehess/raidmimic-decisions`; clone it beside this one (`../raidmimic-decisions`), or attach it to a cloud session:
+- **New entry:** append `### <N>. [<set>] <title>` to `docs/decisions/inbox/<YYYY-MM-DD>.md` there, where `<N>` is
+  `npm run -s decisions:next` in that repo (the running § number) and `<set>` is a slug from its index.
+- **Open items:** `docs/decisions/OPEN.md` there, kept current in place; it is what the next session reads first.
+- **Merge:** `npm run decisions:merge` there, at least weekly.
+- **Citations do not change:** `DECISIONS §117` in the code still means entry 117; older logs' entries are `<date>/<n>`.
+- The guild lead's **Decision Desk** artifact is built from that repo; a session that merges the inbox republishes it.
+- **No access to the private repo?** Show the entry in chat instead. Never commit it here:
+  `test/no-decision-logs.test.js` fails if a decision log comes back.
 
 Retrieval is automatic and cheap: `.claude/hooks/session-digest.sh` runs on
 SessionStart and prints the open-items table + doc index + live versions, and
@@ -475,8 +472,7 @@ never carries its link) holds:
   **Even that tab carries no addresses, tokens, open ports or "this box is unpatched" statements**: a
   hardening list there is a checklist the guild lead ticks, never a record of what is exposed.
 
-Everything else still goes in the public decisions (`docs/decisions/`). A private call gets a
-one-line public pointer only when other sessions need to know that it exists.
+Every other decision goes in the private decisions repo (above).
 
 ### Working rule — deployment decisions write to the self-host epic
 **Every design or infrastructure decision that changes how the platform is
@@ -865,7 +861,7 @@ repo access, producing draft text a human carries back.)
   tailnet as `tag:claude-cloud`. The credentials are the `TS_AUTHKEY` / `TOWER_*` /
   `COOLIFY_*` environment variables. How to bring the tunnel up, and the two
   traps (`no_proxy`, and a `pgrep` guard that never starts the daemon), are in
-  `docs/DECISIONS-2026-09-21.md` §9.
+  DECISIONS §9.
 
 Rules that keep them married:
 1. **Durable state lives in committed docs, never chat.** Status + durable
@@ -1424,7 +1420,7 @@ rows at 52%, so it has added ~299k stale rows in three weeks.
 **This one table is 72% of all database growth** (+494 MB of the +690 MB the
 database gained in that period, ~23 MB/day of ~33). Fixing the sweep reclaims
 **~890 MB immediately**, putting the database *below* where it stood on
-2026-09-01. Still unfixed; see `docs/DECISIONS-2026-09-01.md` and the trend
+2026-09-01. Still unfixed; see DECISIONS 2026-09-01/4 and the trend
 table in `docs/COSTS.md` §3a.
 
 
