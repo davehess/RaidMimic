@@ -8,7 +8,7 @@ project (§5) to be checked against the real code, hardened, tested and merged.
 
 *Snapshot date: 2026-12-11 (Mimic 3.2.4 stable, 3.3.0 on beta · agent 4.1.0 on
 main, 4.1.2 on beta · bot 4.1.37 · web 2.2.62 · Bristlebane 1.0.0). The live work
-list is `docs/STATUS.md` plus the open-items table in `docs/decisions/OPEN.md`;
+list is `docs/STATUS.md` plus the open items in the guild lead's private decision record;
 the member-facing version is wolfpack.quest/roadmap. The guardrails below are
 stable.*
 
@@ -221,7 +221,7 @@ raid. The reviewer checks every assumption against the code, so say plainly
 what you are assuming.
 <!-- menu refreshed 2026-12-11: removed shipped items (countdown mute silences its
      warning; Zeal/UI zip guard; gzip of the three heavy routes) and the moot
-     pet Death Touch line; added items from docs/decisions/OPEN.md + STATUS.md -->
+     pet Death Touch line; added items from the decision record + STATUS.md -->
 
 **Mimic and agent drafts (destination `beta`):**
 - **#210 — A CH heal that was interrupted turns blue again.** In the full CH
