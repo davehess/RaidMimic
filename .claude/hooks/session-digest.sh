@@ -19,19 +19,26 @@ echo "conversation. Read the file before concluding anything is missing."
 echo
 
 # ── Open decisions + the inbox waiting to be merged ─────────────────────────
-if [ -f docs/decisions/OPEN.md ]; then
-  echo "### Open decisions — \`docs/decisions/OPEN.md\`"
+# The record is in the private repo davehess/raidmimic-decisions, never in this one.
+DEC="${RAIDMIMIC_DECISIONS_DIR:-../raidmimic-decisions}/docs/decisions"
+if [ -f "$DEC/OPEN.md" ]; then
+  echo "### Open decisions — \`$DEC/OPEN.md\` (private repo)"
   echo
   # The open-items table is the highest-value block; print it and nothing else,
   # so the digest stays short enough to always be read.
-  awk '/^\| /{flag=1} flag' docs/decisions/OPEN.md | head -40
+  awk '/^\| /{flag=1} flag' "$DEC/OPEN.md" | head -40
   echo
-  INBOX_FILES="$(ls -1 docs/decisions/inbox/*.md 2>/dev/null | sort)"
+  INBOX_FILES="$(ls -1 "$DEC"/inbox/*.md 2>/dev/null | sort)"
   if [ -n "$INBOX_FILES" ]; then
     OLDEST="$(basename "$(echo "$INBOX_FILES" | head -1)" .md)"
-    echo "_Decision inbox: $(echo "$INBOX_FILES" | wc -l | tr -d ' ') file(s), oldest $OLDEST. Merge weekly: \`npm run decisions:merge\`._"
+    echo "_Decision inbox: $(echo "$INBOX_FILES" | wc -l | tr -d ' ') file(s), oldest $OLDEST. Merge weekly, in that repo: \`npm run decisions:merge\`._"
   fi
-  echo "_All decisions by feature set, with the ID index: \`docs/decisions/README.md\`._"
+  echo "_All decisions by feature set, with the ID index: \`$DEC/README.md\`._"
+  echo
+else
+  echo "### Open decisions"
+  echo
+  echo "The decision record is in the private repo \`davehess/raidmimic-decisions\`. Clone it beside this one, or attach it, and read \`docs/decisions/OPEN.md\` there. Never write a decision log in this repo."
   echo
 fi
 

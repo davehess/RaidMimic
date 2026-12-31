@@ -22,10 +22,8 @@ folly** — it's here.*
 >
 > **Decisions are a fourth thing and they go somewhere else** (2026-08-08): a
 > call, a default, a threshold, a "we don't do that" is appended to
-> **`docs/DECISIONS-<YYYY-MM-DD>.md`** the same session. That file's
-> "Open — read this first" table is what `.claude/hooks/session-digest.sh`
-> prints at SessionStart, so it is the first thing the next session reads;
-> anything that outlives the week also lands here and in `CLAUDE.md`.
+> the private decision record, `davehess/raidmimic-decisions`, the same session, and
+> never to this repo (`CLAUDE.md`, "decisions get WRITTEN DOWN").
 
 ---
 
@@ -74,7 +72,7 @@ folly** — it's here.*
 | `pop-raids-local.md` | Local-session playbook: capture PoTime slideshow stubs | Actionable pending local task |
 | `spell-levels-local.md` | Local-session playbook: fill `spell_level_seed` via PQDI scrape | Actionable; seed still used |
 | `pvp-capture-audit.md` | Reusable local runbook for PvP kill/assist recovery (`scripts/pvp-audit.js`) | Diagnostic runbook |
-| `decisions/` | **The decision record, one file per feature set** (2026-10-28, §456): `README.md` lists the sets and indexes every ID (`§N`, or `<date>/<n>` for the older logs), `OPEN.md` holds what is still waiting, `inbox/` the newest entries until the weekly `npm run decisions:merge`. The old `DECISIONS-<date>.md` files are pointers to where their entries went | **Read `OPEN.md` first** (the SessionStart digest prints it) |
+| (private) | **The decision record** moved out of this repo on 2026-12-31, to the private `davehess/raidmimic-decisions` | When a doc cites `DECISIONS §N` |
 | `DESIGN-SKILLS.md` | Which design skills are installed, what each ACTUALLY earned (incl. impeccable's 357k-line documenter failure and its one real finish-review catch), what to load for a new dashboard, and the open palette question | Written 2026-09-16 |
 | `DESIGN-night-timeline-and-central-hud.md` | Night timeline (web), Central HUD + reuse timers / casts-left (Mimic) — inventory of what exists, options with four-number costs, order | Designed 2026-09-13; nothing built; the guild lead's picks pending |
 | `DESIGN-fight-timeline.md` | Fight timeline v2 — boss HP curve + MT/RAMP swimlanes + class/player highlighting; the data audit, the two paid-for correctness traps, and the two-tier storage model | Data layer BUILT 2026-08-09; chart unbuilt. ⚠ its 2026-08-06 "CORRECTION" block is WRONG and is flagged in-place |
