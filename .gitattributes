@@ -10,5 +10,4 @@
 # right for a ledger nobody rewrites in place. It is deliberately NOT applied to
 # code or to CLAUDE.md: there, a conflict is real information and silently
 # unioning it would be how you lose work.
-docs/DECISIONS-*.md merge=union
 docs/STATUS.md      merge=union

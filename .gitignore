@@ -104,3 +104,7 @@ zeal-update-why.png
 graphify-out/
 packages/wolfpack-logsync/logsync.notes-seen.json
 packages/wolfpack-logsync/logsync.notes-seen.json.tmp
+
+# Decision logs live in a private repo, never here (test/no-decision-logs.test.js).
+docs/decisions/
+docs/DECISIONS-*.md
